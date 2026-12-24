@@ -285,6 +285,7 @@ class WorldMapHolder(
                 if (!unitView.tryMovePreparingAttack(attackableTile)) return
                 if (!SoundPlayer.play(UncivSound(attackerCombatant.getCombatantName())))
                     SoundPlayer.play(attackerCombatant.getAttackSound())
+                projection3D?.prepareAttack()
                 val (damageToDefender, damageToAttacker) = unitView.attackOrNuke(attackableTile)
                 val defenderCombatant = attackableTile.getCombatant()
                 if (defenderCombatant != null)
@@ -396,6 +397,7 @@ class WorldMapHolder(
         val tileGroup = tileGroups[previousTileView]!!
 
         // Steal the current sprites to our new group
+        val duration = projection3D?.getMovementDuration(pathToTile.size) ?: 0.5f
         val unitSpriteAndIcon = Group().apply { setPosition(tileGroup.x, tileGroup.y) }
         val unitSpriteSlot = tileGroup.layerUnitArt.getSpriteSlot(selectedUnit) ?: return
 
@@ -417,7 +419,7 @@ class WorldMapHolder(
                     Actions.moveTo(
                         tileGroups[tileView]!!.x,
                         tileGroups[tileView]!!.y,
-                        0.5f / pathToTile.size
+                        duration / pathToTile.size
                     )
                 }.toTypedArray(),
                 Actions.run {

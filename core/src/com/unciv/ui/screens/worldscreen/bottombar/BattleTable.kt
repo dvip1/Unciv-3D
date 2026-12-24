@@ -365,6 +365,7 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
         if (!SoundPlayer.play(UncivSound(attacker.getCombatantName())))
             SoundPlayer.play(attacker.getAttackSound())
 
+        worldScreen.mapHolder.projection3D?.prepareAttack()
         val (damageToDefender, damageToAttacker) = when (attacker) {
             is MapUnitCombatantView -> attacker.getUnitView().tryGetMapUnitView()!!.attackOrNuke(attackableTileView)
             is CityCombatantView -> attacker.getCityView().tryGetCityView()!!.tryBombard(attackableTileView)

@@ -21,6 +21,8 @@ class SandboxOptions(args: Array<String>) {
     val wrap = values["wrap"] == "true"
     /** All improvements, features and natural wonders instead of a landscape */
     val showcase = values["showcase"] == "true"
+    /** In the showcase: captures units moving and attacking instead, as rows of pictures */
+    val battle = values["battle"] == "true"
     /** Borders, highlights and arrows */
     val overlays = values["overlays"] == "true"
     /** Start with the look-dev drawer open */

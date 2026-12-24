@@ -72,7 +72,7 @@ class WorldAmbience(private val load: (name: String) -> Music = ::loadInternal) 
                 it.volume = 0f
                 it.play()
             }
-            music.volume = layer.level * getDrift(index) * volume
+            music.volume = min(1f, layer.level * GAIN) * getDrift(index) * volume
         } catch (ex: Exception) {
             Log.error("Could not play ${layer.name}", ex)
             layer.hasFailed = true
@@ -101,6 +101,8 @@ class WorldAmbience(private val load: (name: String) -> Music = ::loadInternal) 
         const val MAX_LAYERS = 4
         /** Time after which about two thirds of a change have happened */
         const val FADE_SECONDS = 1.6
+        /** The recordings are quiet, and mostly there is only little of each */
+        private const val GAIN = 1.7f
         private const val SILENT = 0.01f
 
         private fun loadInternal(name: String) = Gdx.audio.newMusic(Gdx.files.internal("sounds/$name.ogg"))

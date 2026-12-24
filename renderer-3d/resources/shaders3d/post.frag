@@ -1,7 +1,7 @@
 #version 330
 in vec2 v_uv;
 uniform sampler2D u_scene;
-uniform sampler2D u_water; // not premultiplied
+uniform sampler2D u_water; // premultiplied, and whatever is in the air above
 uniform float u_exposure;
 out vec4 o_color;
 
@@ -23,7 +23,7 @@ vec3 neutral(vec3 color) {
 
 void main() {
     vec4 water = texture(u_water, v_uv);
-    vec3 c = mix(texture(u_scene, v_uv).rgb, water.rgb, water.a);
+    vec3 c = texture(u_scene, v_uv).rgb * (1.0 - water.a) + water.rgb;
     c = clamp(neutral(c * u_exposure), 0.0, 1.0);
     c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
     // Breaks up banding in smooth areas

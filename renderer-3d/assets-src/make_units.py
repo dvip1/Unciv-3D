@@ -3,12 +3,15 @@
 Built in meters and scaled down at the end, with large heads and weapons to be readable from far above. Units face -y.
 The alpha of vertex colors is not sway here but tells unit.vert what a vertex belongs to, see code().
 """
-import math, os, sys
+import contextlib, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_structures import *
 
 SCALE = .118
 LEFT_LEG, RIGHT_LEG, FRONT_LEG, BACK_LEG = 1, 2, 3, 4
+# Moved by unit.vert around the pivot in UnitModel.kt: the arm with a weapon, both arms with a gun or the string of a bow,
+# what recoils, what throws, cloth in the wind, what spins
+ARM, ARMS, BARREL, THROWER, FLAG, ROTOR = 5, 6, 7, 8, 9, 10
 def code(limb=0, team=0): return (limb * 4 + team) * 2 / 255
 def team(shade=1.0): return (shade, shade, shade, code(0, 1))       # replaced by the nation's outer color
 def second(shade=1.0): return (shade, shade, shade, code(0, 2))     # and by its inner color
@@ -20,6 +23,18 @@ KHAKI, OLIVE, HAUL_GREY, ARMOR_GREY = (.27, .22, .12, 0), (.115, .135, .065, 0),
 HORSES = dict(bay=((.21, .095, .045, 0), HAIR), white=((.62, .58, .52, 0), (.42, .38, .33, 0)), black=((.065, .05, .042, 0), HAIR))
 
 class Unit(Build):
+    limb = 0
+    def face(self, points, uvs, cell, colors, normals=None):
+        """Everything belongs to the limb set by part(), unless its color says otherwise"""
+        if self.limb and isinstance(colors, tuple) and not colors[3] >= code(1): colors = of(colors, self.limb)
+        super().face(points, uvs, cell, colors, normals)
+
+    @contextlib.contextmanager
+    def part(self, limb):
+        before, self.limb = self.limb, limb
+        yield
+        self.limb = before
+
     def sweep(self, points, radii, sides, cell, color, cap=True):
         """Tube of elliptical rings along points; radii are (across, along the other axis)"""
         points = [Vector(p) for p in points]
@@ -48,7 +63,9 @@ class Unit(Build):
     def plate(self, points, cell, color):
         """Visible from both sides"""
         p = [Vector(q) for q in points]
-        self.wall(p, cell, color, 1.6); self.wall(p[::-1], cell, color, 1.6)
+        # Not quite in the same place, or both sides would flicker
+        d = (p[1] - p[0]).cross(p[2] - p[0]).normalized() * .008
+        self.wall([q + d for q in p], cell, color, 1.6); self.wall([q - d for q in p[::-1]], cell, color, 1.6)
 
     def wheel(self, x, y, r, width=.10, spokes=True, color=WOOD, cell=PLANKS):
         n = 12
@@ -70,8 +87,8 @@ class Unit(Build):
 # ---------------------------------------------------------------- people
 
 def person(b, at=(0, 0, 0), legs=LINEN, boots=DARK_LEATHER, top=None, skirt=None, sleeves=None, head='bare', hat=None, right=(-.36, -.30, 1.12), left=(.36, -.22, 1.10),
-           mounted=False, robe=None, belt=DARK_LEATHER, cape=None):
-    """right and left are where the hands are"""
+           mounted=False, robe=None, belt=DARK_LEATHER, cape=None, both=False):
+    """right and left are where the hands are, which move independently unless both"""
     o = Vector(at)
     top = top or team()
     sleeves = sleeves or top
@@ -92,9 +109,10 @@ def person(b, at=(0, 0, 0), legs=LINEN, boots=DARK_LEATHER, top=None, skirt=None
     for s, hand in ((-1, right), (1, left)):
         shoulder, hand = P(s * .29, 0, 1.42), P(*hand)
         elbow = (shoulder + hand) / 2 + Vector((s * .07, .06, -.09))
-        b.sweep([shoulder, elbow], [.095, .075], 6, CLOTH, sleeves)
-        b.sweep([elbow, hand], [.072, .055], 6, CLOTH, sleeves if robe else SKIN)
-        b.block(hand, (.13, .13, .13), CLOTH, SKIN)
+        with b.part(ARMS if both else ARM if s < 0 else 0):
+            b.sweep([shoulder, elbow], [.095, .075], 6, CLOTH, sleeves)
+            b.sweep([elbow, hand], [.072, .055], 6, CLOTH, sleeves if robe else SKIN)
+            b.block(hand, (.13, .13, .13), CLOTH, SKIN)
     # Head
     b.sweep([P(0, 0, 1.52), P(0, 0, 1.60)], [.08, .08], 6, CLOTH, SKIN, False)
     b.sweep([P(0, -.01, 1.57), P(0, -.02, 1.64), P(0, -.01, 1.78), P(0, 0, 1.90), P(0, 0, 1.95)], [(.08, .08), (.125, .135), (.145, .155), (.12, .13), (.05, .05)], 8, CLOTH, SKIN)
@@ -127,17 +145,19 @@ def person(b, at=(0, 0, 0), legs=LINEN, boots=DARK_LEATHER, top=None, skirt=None
     if cape: b.plate([P(-.24, .18, 1.46), P(.24, .18, 1.46), P(.33, .36, .55), P(-.33, .36, .55)], CLOTH, cape)
 
 def spear(b, x, y, low, high, lean=.0, r=.022, tip=IRON, color=PALE_WOOD):
-    a, c = Vector((x, y, low)), Vector((x, y - lean, high))
-    b.sweep([a, c], [r, r], 5, PLANKS, color)
-    d = (c - a).normalized()
-    b.sweep([c, c + d * .10, c + d * .32], [(.02, .02), (.065, .022), .004], 4, METAL, tip, False)
+    with b.part(ARM):
+        a, c = Vector((x, y, low)), Vector((x, y - lean, high))
+        b.sweep([a, c], [r, r], 5, PLANKS, color)
+        d = (c - a).normalized()
+        b.sweep([c, c + d * .10, c + d * .32], [(.02, .02), (.065, .022), .004], 4, METAL, tip, False)
 
 def blade(b, hand, tip, width=.05, color=IRON, guard=BRONZE):
-    h, t = Vector(hand), Vector(tip)
-    d = (t - h).normalized()
-    b.sweep([h - d * .12, h + d * .08], [.028, .028], 5, CLOTH, DARK_LEATHER)
-    b.sweep([h + d * .08, h + d * .12], [(.13, .035), (.13, .035)], 4, METAL, guard)
-    b.sweep([h + d * .12, h + (t - h) * .85, t], [(.018, width), (.016, width * .85), .003], 4, METAL, color, False)
+    with b.part(ARM):
+        h, t = Vector(hand), Vector(tip)
+        d = (t - h).normalized()
+        b.sweep([h - d * .12, h + d * .08], [.028, .028], 5, CLOTH, DARK_LEATHER)
+        b.sweep([h + d * .08, h + d * .12], [(.13, .035), (.13, .035)], 4, METAL, guard)
+        b.sweep([h + d * .12, h + (t - h) * .85, t], [(.018, width), (.016, width * .85), .003], 4, METAL, color, False)
 
 def round_shield(b, x, y, z, r, color, boss=BRONZE):
     ring = lambda q, d: [Vector((x + q * math.cos(6.2832 * k / 14), y - d, z + q * math.sin(6.2832 * k / 14))) for k in range(14)]
@@ -164,11 +184,19 @@ def bow(b, x, y, z, size=.62, color=LEATHER):
     b.sweep([points[0], points[-1]], [.006, .006], 3, PLASTER, LINEN, False)
 
 def gun(b, hand, muzzle, bayonet=False, wood=WOOD):
-    h, m = Vector(hand), Vector(muzzle)
-    d = (m - h).normalized()
-    b.sweep([h - d * .42 + Vector((0, 0, -.07)), h - d * .05, h + d * .45], [(.03, .075), (.03, .045), (.026, .03)], 5, PLANKS, wood)
-    b.sweep([h, m], [.024, .020], 5, METAL, (.12, .12, .13, 0))
-    if bayonet: b.sweep([m, m + d * .30], [(.012, .022), .003], 3, METAL, IRON)
+    with b.part(ARMS):
+        h, m = Vector(hand), Vector(muzzle)
+        d = (m - h).normalized()
+        b.sweep([h - d * .42 + Vector((0, 0, -.07)), h - d * .05, h + d * .45], [(.03, .075), (.03, .045), (.026, .03)], 5, PLANKS, wood)
+        b.sweep([h, m], [.024, .020], 5, METAL, (.12, .12, .13, 0))
+        if bayonet: b.sweep([m, m + d * .30], [(.012, .022), .003], 3, METAL, IRON)
+
+def banner(b, x, y, low, high, length, color, emblem):
+    with b.part(FLAG):
+        n = 5
+        at = lambda i, t: Vector((x, y + length * i / n, low + (high - low) * t - .10 * i / n))
+        for i in range(n):
+            for t in (0, 1 / 3, 2 / 3): b.plate([at(i, t), at(i + 1, t), at(i + 1, t + 1 / 3), at(i, t + 1 / 3)], CLOTH, emblem if t == 1 / 3 and 0 < i < 4 else color)
 
 def quiver(b, at=(.10, .20, 1.30)):
     x, y, z = at
@@ -179,7 +207,7 @@ def soldier(kind):
     b = Unit(100)
     if kind == 'warrior':
         person(b, legs=SKIN, boots=LEATHER, top=SKIN, skirt=team(), right=(-.44, -.28, 1.30))
-        b.sweep([(-.44, -.20, 1.10), (-.46, -.36, 1.55), (-.48, -.52, 1.95)], [.035, .06, .11], 6, PLANKS, WOOD)
+        with b.part(ARM): b.sweep([(-.44, -.20, 1.10), (-.46, -.36, 1.55), (-.48, -.52, 1.95)], [.035, .06, .11], 6, PLANKS, WOOD)
         round_shield(b, .36, -.30, 1.05, .30, team(), LEATHER)
     if kind == 'spearman':
         person(b, legs=SKIN, boots=LEATHER, top=(.55, .36, .16, 0), skirt=team(), sleeves=SKIN, head='crest', right=(-.42, -.18, 1.20), cape=team(.8))
@@ -206,15 +234,15 @@ def soldier(kind):
         b.sweep([(-.42, -.60, 1.31), (-.22, -.76, 1.32), (-.02, -.82, 1.32), (.18, -.76, 1.32), (.38, -.60, 1.31)], [.015, .027, .03, .027, .015], 5, METAL, STEEL)
         b.sweep([(-.42, -.60, 1.31), (.38, -.60, 1.31)], [.007, .007], 3, PLASTER, LINEN, False)
     if kind == 'musketman':
-        person(b, legs=LINEN, boots=BLACK, top=team(), skirt=team(), sleeves=team(), head='tricorne', right=(-.22, -.30, 1.10), left=(.14, -.46, 1.28), belt=LINEN)
+        person(b, legs=LINEN, boots=BLACK, top=team(), skirt=team(), sleeves=team(), head='tricorne', right=(-.22, -.30, 1.10), left=(.14, -.46, 1.28), belt=LINEN, both=True)
         gun(b, (-.22, -.30, 1.10), (.42, -.72, 1.72), True)
         for s in (-1, 1): b.sweep([(s * .20, -.13, 1.45), (0, -.20, 1.2), (-s * .19, -.16, .98)], [(.035, .012)] * 3, 4, CLOTH, LINEN)
     if kind == 'rifleman':
-        person(b, legs=(.12, .13, .17, 0), boots=BLACK, top=team(), skirt=team(), sleeves=team(), head='shako', right=(-.24, -.28, 1.12), left=(.12, -.52, 1.26), belt=LINEN)
+        person(b, legs=(.12, .13, .17, 0), boots=BLACK, top=team(), skirt=team(), sleeves=team(), head='shako', right=(-.24, -.28, 1.12), left=(.12, -.52, 1.26), belt=LINEN, both=True)
         gun(b, (-.24, -.28, 1.12), (.32, -.95, 1.50), True); b.block((0, .26, 1.28), (.36, .18, .40), CLOTH, LEATHER)
     if kind in ('infantry', 'modern'):
         cloth = KHAKI if kind == 'infantry' else OLIVE
-        person(b, legs=cloth, boots=BLACK, top=cloth, skirt=None if kind == 'modern' else cloth, sleeves=cloth, head='steel', hat=cloth, right=(-.20, -.30, 1.16), left=(.12, -.54, 1.24))
+        person(b, legs=cloth, boots=BLACK, top=cloth, skirt=None if kind == 'modern' else cloth, sleeves=cloth, head='steel', hat=cloth, right=(-.20, -.30, 1.16), left=(.12, -.54, 1.24), both=True)
         gun(b, (-.20, -.30, 1.16), (.16, -1.02, 1.36), wood=WOOD if kind == 'infantry' else BLACK)
         b.block((0, .27, 1.25), (.40, .22, .48), CLOTH, team()); b.sweep([(0, 0, 1.84), (0, 0, 1.88)], [(.200, .212), (.192, .204)], 10, CLOTH, team(), False)
         for s in (-1, 1): b.block((s * .12, -.19, 1.12), (.13, .08, .18), CLOTH, DARK_LEATHER)
@@ -223,8 +251,10 @@ def soldier(kind):
         b.sweep([(-.42, -.28, .02), (-.42, -.32, 2.05)], [.03, .025], 5, PLANKS, WOOD); b.block((.24, .16, .86), (.24, .18, .26), CLOTH, LEATHER)
     if kind == 'worker':
         person(b, legs=(.16, .17, .22, 0), boots=LEATHER, top=LINEN, sleeves=LINEN, head='brim', hat=(.66, .48, .20, 0), right=(-.38, -.34, 1.22))
-        b.block((0, -.17, 1.12), (.30, .06, .46), CLOTH, team()); b.sweep([(-.38, -.22, .92), (-.40, -.48, 1.78)], [.028, .024], 5, PLANKS, PALE_WOOD)
-        b.sweep([(-.40, -.86, 1.62), (-.40, -.48, 1.80), (-.40, -.12, 1.82)], [.012, .045, .012], 5, METAL, IRON)
+        b.block((0, -.17, 1.12), (.30, .06, .46), CLOTH, team())
+        with b.part(ARM):
+            b.sweep([(-.38, -.22, .92), (-.40, -.48, 1.78)], [.028, .024], 5, PLANKS, PALE_WOOD)
+            b.sweep([(-.40, -.86, 1.62), (-.40, -.48, 1.80), (-.40, -.12, 1.82)], [.012, .045, .012], 5, METAL, IRON)
     if kind == 'settler':
         person(b, robe=team(), top=team(), head='hood', hat=LINEN, right=(-.30, -.32, 1.10), left=(.32, -.30, 1.06)); b.block((.34, -.36, 1.00), (.34, .30, .24), THATCH, (.62, .44, .20, 0))
     if kind == 'pilgrim':
@@ -273,11 +303,11 @@ def rider(kind):
         blade(b, hand(-.46, -.22, 1.52), hand(-.56, -.66, 2.42), .05); b.sweep([hand(s * .30, 0, 1.45) for s in (-1, 1)], [(.09, .13)] * 2, 5, CLOTH, GOLD)
     if kind == 'lancer':
         horse(b, 'bay', team()); person(b, seat, team(.6), BLACK, IRON, team(), team(), 'kettle', mounted=True, right=(-.44, -.20, 1.16), left=(.22, -.34, 1.10)); spear(b, -.44, .10, .95, 3.35, .8)
-        b.plate([(-.44, -.50, 3.10), (-.44, -.58, 3.28), (-.44, .06, 3.16), (-.44, .04, 2.98)], CLOTH, second())
+        with b.part(ARM): b.plate([(-.44, -.50, 3.10), (-.44, -.58, 3.28), (-.44, .06, 3.16), (-.44, .04, 2.98)], CLOTH, second())
     if kind == 'general':
         horse(b, 'white', team()); person(b, seat, LINEN, BLACK, team(), team(), team(), 'crest', GOLD, mounted=True, right=(-.42, -.22, 1.24), left=(.22, -.34, 1.10), cape=second(), belt=GOLD)
-        b.sweep([(-.42, -.18, .9), (-.42, -.18, 3.45)], [.03, .025], 5, PLANKS, WOOD); b.plate([(-.42, -.16, 3.38), (-.42, .82, 3.28), (-.42, .74, 2.68), (-.42, -.16, 2.62)], CLOTH, team())
-        b.block((-.42, .28, 3.0), (.03, .34, .34), CLOTH, second()); b.sweep([(-.42, -.18, 3.44), (-.42, -.18, 3.62)], [.06, .01], 5, METAL, GOLD)
+        b.sweep([(-.42, -.18, .9), (-.42, -.18, 3.45)], [.03, .025], 5, PLANKS, WOOD); banner(b, -.42, -.16, 2.62, 3.38, .98, team(), second())
+        b.sweep([(-.42, -.18, 3.44), (-.42, -.18, 3.62)], [.06, .01], 5, METAL, GOLD)
     if kind == 'camel':
         fur = (.46, .29, .14, 0)
         b.sweep([(0, .75, 1.40), (0, .40, 1.50), (0, 0, 1.62), (0, -.40, 1.46), (0, -.72, 1.42)], [(.10, .12), (.26, .30), (.24, .40), (.25, .30), (.12, .16)], 9, CLOTH, fur)
@@ -324,8 +354,10 @@ def tracks(b, x, length, width, height, color=BLACK):
 
 def barrel(b, p, q, r, color=ARMOR_GREY, brake=True, cell=METAL):
     p, q = Vector(p), Vector(q)
-    b.sweep([p, q], [r * 1.25, r], 8, cell, color)
-    if brake: b.sweep([q - (q - p) * .10, q], [r * 1.5, r * 1.5], 8, cell, color)
+    with b.part(BARREL):
+        # Longer than visible, as it recoils
+        b.sweep([p - (q - p).normalized() * .15, q], [r * 1.25, r], 8, cell, color)
+        if brake: b.sweep([q - (q - p) * .10, q], [r * 1.5, r * 1.5], 8, cell, color)
 
 def machine(kind):
     b = Unit(300)
@@ -335,7 +367,8 @@ def machine(kind):
             for y in (-.72, .72): b.wheel(s * .62, y, .42)
         for y in (-.95, 0, .95): b.block((0, y, .62), (.86, .12, .14), PLANKS, DARK_WOOD)
         b.sweep([(-.52, -.22, 1.60), (.52, -.22, 1.60)], [.08, .08], 6, PLANKS, WOOD); b.sweep([(-.42, .05, .72), (.42, .05, .72)], [.13, .13], 8, THATCH, (.55, .42, .24, 0))
-        b.sweep([(0, .02, .70), (0, .55, 1.45), (0, .95, 1.95)], [.075, .06, .05], 6, PLANKS, PALE_WOOD); b.sweep([(0, .92, 1.90), (0, 1.02, 2.08)], [.10, .21], 8, PLANKS, WOOD); b.sweep([(0, .96, 1.96), (0, 1.03, 2.12), (0, 1.07, 2.22)], [.14, .15, .05], 7, ROCK, GREY_STONE)
+        
+        with b.part(THROWER): b.sweep([(0, .02, .70), (0, .55, 1.45), (0, .95, 1.95)], [.075, .06, .05], 6, PLANKS, PALE_WOOD); b.sweep([(0, .92, 1.90), (0, 1.02, 2.08)], [.10, .21], 8, PLANKS, WOOD); b.sweep([(0, .96, 1.96), (0, 1.03, 2.12), (0, 1.07, 2.22)], [.14, .15, .05], 7, ROCK, GREY_STONE)
         b.block((0, -1.02, .80), (.70, .05, .30), CLOTH, team())
     if kind == 'trebuchet':
         for s in (-1, 1):
@@ -343,17 +376,17 @@ def machine(kind):
             for y in (-1.0, 1.0): b.sweep([(s * .55, y, .16), (s * .35, 0, 2.55)], [.075, .06], 5, PLANKS, WOOD)
             b.sweep([(s * .47, -.55, 1.2), (s * .47, .55, 1.2)], [.05, .05], 5, PLANKS, DARK_WOOD)
         for y in (-1.1, 1.1): b.block((0, y, .12), (1.1, .16, .16), PLANKS, DARK_WOOD)
-        b.sweep([(-.48, 0, 2.55), (.48, 0, 2.55)], [.07, .07], 6, METAL, IRON); b.sweep([(0, -.85, 2.05), (0, 0, 2.55), (0, 2.1, 3.75)], [.10, .09, .04], 6, PLANKS, PALE_WOOD)
-        b.block((0, -.85, 1.62), (.62, .60, .72), PLANKS, team()); b.sweep([(0, 2.1, 3.75), (0, 2.0, 2.75)], [.012, .012], 3, PLASTER, LINEN); b.sweep([(0, 2.0, 2.78), (0, 2.0, 2.62), (0, 2.0, 2.5)], [.06, .15, .06], 7, ROCK, GREY_STONE)
+        b.sweep([(-.48, 0, 2.55), (.48, 0, 2.55)], [.07, .07], 6, METAL, IRON)
+        with b.part(THROWER): b.sweep([(0, -.85, 2.05), (0, 0, 2.55), (0, 2.1, 3.75)], [.10, .09, .04], 6, PLANKS, PALE_WOOD); b.block((0, -.85, 1.62), (.62, .60, .72), PLANKS, team()); b.sweep([(0, 2.1, 3.75), (0, 2.0, 2.75)], [.012, .012], 3, PLASTER, LINEN); b.sweep([(0, 2.0, 2.78), (0, 2.0, 2.62), (0, 2.0, 2.5)], [.06, .15, .06], 7, ROCK, GREY_STONE)
     if kind == 'ram':
         for s in (-1, 1):
             for y in (-.8, .8): b.wheel(s * .66, y, .38); b.sweep([(s * .55, y, .40), (s * .45, y, 1.55)], [.06, .06], 5, PLANKS, WOOD)
             b.plate([(s * .82, -1.30, 1.36), (s * .82, 1.20, 1.36), (0, 1.20, 1.98), (0, -1.30, 1.98)], CLOTH, team())
             b.plate([(s * .60, -1.2, .45), (s * .60, 1.1, .45), (s * .62, 1.1, 1.0), (s * .62, -1.2, 1.0)], PLANKS, WOOD)
-        b.sweep([(0, 1.15, .95), (0, -1.55, .95)], [.17, .17], 8, BARK, WOOD); b.sweep([(0, -1.50, .95), (0, -1.78, .95), (0, -2.02, .95)], [.21, .18, .06], 8, METAL, IRON)
+        with b.part(BARREL): b.sweep([(0, 1.15, .95), (0, -1.55, .95)], [.17, .17], 8, BARK, WOOD); b.sweep([(0, -1.50, .95), (0, -1.78, .95), (0, -2.02, .95)], [.21, .18, .06], 8, METAL, IRON)
     if kind == 'cannon':
         for s in (-1, 1): b.wheel(s * .46, 0, .58, .11); b.sweep([(s * .20, .05, .66), (s * .12, 1.45, .10)], [(.055, .09), (.05, .07)], 5, PLANKS, team())
-        b.sweep([(0, .62, .74), (0, .48, .78), (0, .10, .83), (0, -.95, .98), (0, -1.02, .99)], [.10, .20, .185, .12, .15], 10, METAL, BRONZE); b.sweep([(0, -1.02, .99), (0, -1.025, .99)], [.085, .08], 8, PLASTER, BLACK)
+        with b.part(BARREL): b.sweep([(0, .62, .74), (0, .48, .78), (0, .10, .83), (0, -.95, .98), (0, -1.02, .99)], [.10, .20, .185, .12, .15], 10, METAL, BRONZE); b.sweep([(0, -1.02, .99), (0, -1.025, .99)], [.085, .08], 8, PLASTER, BLACK)
     if kind in ('artillery', 'at_gun'):
         low = kind == 'at_gun'
         for s in (-1, 1): b.wheel(s * .58, 0, .42 if low else .52, .15, False, BLACK, METAL); b.sweep([(s * .14, .10, .50), (s * .52, 1.85, .08)], [(.06, .09), (.05, .07)], 5, METAL, OLIVE)
@@ -422,7 +455,7 @@ def machine(kind):
         b.sweep([(0, -1.30, z + .18), (0, -.95, z + .40), (0, -.55, z + .46)], [(.12, .06), (.24, .16), (.20, .12)], 8, PLASTER, (.03, .06, .08, 0)); b.sweep([(0, 0, z + .5), (0, 0, z + .82)], [.13, .06], 7, METAL, BLACK)
         for k in range(4):
             a = .4 + k * 1.5708; d, n = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0)) * .08; c = Vector((0, 0, z + .82))
-            b.plate([c - n, c + d * 2.1 - n + UP * .05, c + d * 2.1 + n + UP * .05, c + n], METAL, BLACK)
+            with b.part(ROTOR): b.plate([c - n, c + d * 2.1 - n + UP * .05, c + d * 2.1 + n + UP * .05, c + n], METAL, BLACK)
         b.plate([(0, 2.15, z + .2), (0, 2.6, z + .85), (0, 2.8, z + .85), (0, 2.5, z + .15)], METAL, team())
         for s in (-1, 1): b.plate([(s * .25, -.15, z + .10), (s * 1.0, -.10, z), (s * 1.0, .25, z), (s * .25, .35, z + .10)], METAL, OLIVE); b.sweep([(s * .78, -.55, z - .14), (s * .78, .45, z - .14)], [.13, .13], 8, METAL, ARMOR_GREY); b.block((s * .37, .25, z + .16), (.06, .40, .30), PLASTER, team())
     if kind == 'rocket_part':
@@ -471,7 +504,9 @@ def mast(b, y, base, height, sails, sail_color, width=1.0, r=.05, flag=True):
         belly = lambda i, t: Vector(((i / n * 2 - 1) * half * (1 + .06 * (1 - t)), y - .06 - .26 * w * math.sin(math.pi * min(t + .12, 1)) * (1 - .35 * (i / n * 2 - 1) ** 2), low + (high - low) * t))
         for i in range(n):
             for t in (0, .5): b.plate([belly(i, t), belly(i + 1, t), belly(i + 1, t + .5), belly(i, t + .5)], CLOTH, sail_color)
-    if flag: b.plate([(0, y, height), (0, y + .48, height - .05), (0, y + .48, height - .26), (0, y, height - .24)], CLOTH, team())
+    if flag:
+        with b.part(FLAG):
+            for t in (0, .16, .32): b.plate([(0, y + t, height - t * .1), (0, y + t + .16, height - t * .1 - .016), (0, y + t + .16, height - .24 - t * .04), (0, y + t, height - .24 - t * .04)], CLOTH, team())
 
 def oars(b, count, x, z, length=.75):
     for i in range(count):

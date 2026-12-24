@@ -77,15 +77,18 @@ enum class UnitModel(val model: String, val figures: Int = 6, val scale: Float =
 
     /** How it fights from afar, or [Weapon.None] if it has to get close */
     val weapon get() = when (this) {
-        Archer, Longbowman, Crossbowman, HorseArcher, Camel, Chariot, Galley -> Weapon.Bow
+        Archer, Longbowman, Crossbowman, HorseArcher, Camel, Chariot, Elephant, Galley, Dromon -> Weapon.Bow
         Catapult, Trebuchet -> Weapon.Stone
-        Musketman, Rifleman, Infantry, ModernInfantry, Cavalry, GatlingGun, MachineGun, MechanizedInfantry -> Weapon.Gun
+        Musketman, Rifleman, Infantry, ModernInfantry, GatlingGun, MachineGun, MechanizedInfantry -> Weapon.Gun
         Cannon, Artillery, AntiTankGun, AntiAircraftGun, Landship, Tank, ModernArmor -> Weapon.Cannon
         RocketArtillery, MobileSam, DeathRobot, MissileCruiser, Helicopter -> Weapon.Rocket
         Submarine -> Weapon.Torpedo
-        Dromon, in Caravel..Carrier -> Weapon.Cannon
+        in Caravel..Carrier -> Weapon.Cannon
         else -> Weapon.None
     }
+
+    /** Has its guns at the sides */
+    val hasBroadside get() = this in Caravel..TurtleShip
 
     /** Name of the sound it makes when moving, from assets-src/make_sounds.py */
     val movementSound get() = when (this) {

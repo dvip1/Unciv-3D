@@ -8,6 +8,7 @@ import com.unciv.UncivGame
 import com.unciv.logic.map.HexCoord
 import com.unciv.logic.map.TileMap
 import com.unciv.models.UncivSound
+import com.unciv.renderer3d.map.CityStyle
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.OverlayGrid
 import com.unciv.renderer3d.map.normalizeWrapped
@@ -17,6 +18,7 @@ import com.unciv.renderer3d.render.StrategyCamera
 import com.unciv.renderer3d.terrain.ChunkData
 import com.unciv.renderer3d.terrain.ChunkKey
 import com.unciv.renderer3d.terrain.TerrainField
+import com.unciv.renderer3d.units.Fight
 import com.unciv.renderer3d.units.PlacedUnit
 import com.unciv.renderer3d.units.UnitModel
 import com.unciv.renderer3d.units.Weapon
@@ -77,6 +79,9 @@ class GameMapRenderer3D : WorldMapRenderer3D {
             field = null
             heights.clear()
             placedUnits = emptyList()
+            doomed.clear()
+            doomedFor.clear()
+            heldFrames = 0
             renderer.units.reset()
             arrows = emptyList()
             renderer.overlays.set(OverlayGrid.EMPTY)
@@ -140,12 +145,71 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         return UncivSound(name)
     }
 
+    /** While positive, the frames for which units stay as they are, because the results of an attack are not to be seen yet */
+    private var heldFrames = 0
+    /** Units that are gone already, but fall only when they get hit */
+    private val doomed = ArrayList<PlacedUnit>()
+    private val doomedFor = ArrayList<Float>()
+
+    override fun prepareAttack() {
+        heldFrames = MAX_HELD_FRAMES
+        Gdx.graphics.requestRendering()
+    }
+
+    override fun startAttack(attacker: CombatantView, defender: CombatantView): Float {
+        heldFrames = 0
+        fun find(combatant: CombatantView) = (combatant as? MapUnitCombatantView)?.let { view -> placedUnits.firstOrNull { it.id == view.getUnitView().id } }
+        val attackingUnit = find(attacker)
+        val defendingUnit = find(defender)
+        // On maps that wrap around there may be several copies, the units tell which one we are looking at
+        fun shift(x: Float): Float {
+            if (snapshot.wrapColumns == 0) return x
+            val width = snapshot.wrapColumns * HexGeometry.COLUMN_WIDTH
+            return x + Math.round((camera.targetX - x) / width) * width
+        }
+        val from = attacker.getTile().position()
+        val to = defender.getTile().position()
+        val x = shift(HexGeometry.centerX(from))
+        val y = HexGeometry.centerY(from)
+        var targetX = shift(HexGeometry.centerX(to)) - x
+        val targetY = HexGeometry.centerY(to) - y
+        if (snapshot.wrapColumns > 0) {
+            val width = snapshot.wrapColumns * HexGeometry.COLUMN_WIDTH
+            targetX -= Math.round(targetX / width) * width
+        }
+        val fight: Fight
+        if (attacker is MapUnitCombatantView) {
+            val weapon = attackingUnit?.model?.weapon ?: Weapon.None
+            fight = Fight(weapon, (attackingUnit?.x ?: x) - x, (attackingUnit?.y ?: y) - y, targetX, targetY)
+            // Without a model it may be an aircraft, or not to be seen
+            if (attackingUnit == null) return 0f
+            renderer.units.attack(attackingUnit.id, fight)
+        } else {
+            // Shots must not tell where an unknown city is
+            val style = snapshot.get(from.x, from.y)?.city?.style ?: return 0f
+            fight = Fight(if (style >= CityStyle.Renaissance) Weapon.Cannon else Weapon.Bow, 0f, 0f, targetX, targetY)
+            renderer.units.bombard(fight, x, y, getHeight(from) + 0.35f)
+        }
+        for ((combatant, unit) in listOf(attacker to attackingUnit, defender to defendingUnit)) if (unit != null) {
+            renderer.units.hitAfter(unit.id, fight.hitAt)
+            if (!combatant.isDefeated()) continue
+            // Stays where it was. An attacker's position is relative to the tile it attacks from.
+            doomed += if (unit === attackingUnit) PlacedUnit(unit.id, unit.model, x, y, 0f, 0f, unit.health, unit.first, unit.second, 0f, unit.spot) else unit
+            doomedFor += fight.hitAt
+        }
+        return fight.hitAt - Fight.MIN_WINDUP
+    }
+
     override fun setUnits(units: List<UnitOnMap3D>) {
+        if (heldFrames > 0) {
+            heldFrames--
+            return
+        }
         placedUnits = units.map { unit ->
             // White is the usual tint of images, and red what they get when hit
             val flash = (1 - (unit.color.g + unit.color.b) / 2).coerceIn(0f, 1f)
             PlacedUnit(unit.id, UnitModel.valueOf(unit.model), unit.worldX, unit.worldY, unit.attackX * LUNGE, unit.attackY * LUNGE,
-                unit.health, unit.outerColor, unit.innerColor, flash, unit.spot)
+                unit.health, unit.outerColor, unit.innerColor, flash, unit.spot, unit.isWorking)
         }
     }
 
@@ -157,13 +221,21 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         }
         scheduler.update(UPLOAD_BUDGET_NANOS, ::getDistance)
         // Without continuous rendering there may have been a long pause
-        val delta = min(Gdx.graphics.deltaTime, 0.05f)
+        // At most as much as for Scene2D, so its part of an attack stays in step with ours
+        val delta = min(Gdx.graphics.deltaTime, 1 / 30f)
         renderer.update(delta)
+        for (i in doomed.indices.reversed()) {
+            doomedFor[i] -= delta
+            // The last time it is passed on, all of its figures fall
+            if (doomedFor[i] <= 0 && doomed[i].health > 0) doomed[i] = doomed[i].copy(health = 0)
+            else if (doomedFor[i] < -0.2f) { doomed.removeAt(i); doomedFor.removeAt(i) }
+        }
+        renderer.units.idleTime = if (Gdx.graphics.isContinuousRendering) renderer.units.idleTime + delta else 0f
         val currentField = field
-        renderer.units.update(placedUnits, delta) { x, y -> currentField?.height(x, y) ?: DEFAULT_HEIGHT }
+        renderer.units.update(if (doomed.isEmpty()) placedUnits else placedUnits.filter { unit -> doomed.none { it.id == unit.id } } + doomed, delta) { x, y -> currentField?.height(x, y) ?: DEFAULT_HEIGHT }
         updateSounds()
         renderer.render(null, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
-        if (scheduler.isBusy || renderer.units.isAnimating) Gdx.graphics.requestRendering()
+        if (scheduler.isBusy || renderer.isAnimating || heldFrames > 0) Gdx.graphics.requestRendering()
     }
 
     /** Only when something has changed, as frames are frequent and sounds are not */
@@ -226,6 +298,8 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         const val DEFAULT_HEIGHT = 0.14f
         /** Attacking units move farther than their 2D images */
         const val LUNGE = 2.5f
+        /** Enough to get from an attack to its animation, but short should there be none */
+        const val MAX_HELD_FRAMES = 6
         /** Industrial */
         const val FIRST_MODERN_ERA = 4
         const val UPLOAD_BUDGET_NANOS = 4_000_000L

@@ -66,6 +66,13 @@ interface WorldMapRenderer3D : Disposable {
     /** @return What to hear when an attack hits, in addition to the sound of the attack itself. Call it after the damage was dealt. */
     fun getImpactSound(attacker: CombatantView, defender: CombatantView): UncivSound?
 
+    /** To be called right before the results of an attack get known, so units don't disappear before they were hit */
+    fun prepareAttack()
+
+    /** Shows an attack, after [prepareAttack] and once its results are known
+     *  @return Seconds by which it takes longer than in 2D until the blow lands */
+    fun startAttack(attacker: CombatantView, defender: CombatantView): Float
+
     /** All units to be shown by the next [render], which must not modify or keep them */
     fun setUnits(units: List<UnitOnMap3D>)
 

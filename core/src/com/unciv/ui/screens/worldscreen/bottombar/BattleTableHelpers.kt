@@ -192,9 +192,11 @@ object BattleTableHelpers {
         val hideDefenderDamage = defender.isDefeated() &&
                 attacker.getTile().position() == defender.getTile().position()
 
+        val delayIn3D = mapHolder.projection3D?.startAttack(attacker, defender) ?: 0f
         stage.addAction(
             Actions.sequence(
                 MoveActorsAction(actorsToMove, attackVectorWorldCoords),
+                Actions.delay(delayIn3D),
                 Actions.run {
                     mapHolder.projection3D?.getImpactSound(attacker, defender)?.let { SoundPlayer.play(it) }
                     createDamageLabel(damageToAttacker, attackerGroup, mapHolder)

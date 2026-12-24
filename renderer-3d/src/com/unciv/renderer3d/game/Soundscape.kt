@@ -85,5 +85,5 @@ object Soundscape {
     }
 
     /** Rises quickly at first and never exceeds 1 */
-    private fun saturate(share: Float) = min(1f, share).let { it * (2 - it) }
+    private fun saturate(share: Float) = 1 - (1 - min(1f, share)).let { it * it * it * it }
 }

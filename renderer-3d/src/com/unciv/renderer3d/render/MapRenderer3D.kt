@@ -20,6 +20,7 @@ import com.unciv.renderer3d.terrain.ChunkData
 import com.unciv.renderer3d.terrain.ChunkMesher
 import com.unciv.renderer3d.terrain.PropType
 import com.unciv.renderer3d.terrain.TerrainField
+import com.unciv.renderer3d.units.BattleEffects
 import com.unciv.renderer3d.units.UnitLayer
 import kotlin.math.PI
 import kotlin.math.cos
@@ -46,7 +47,10 @@ class QualitySettings(val shadowMapSize: Int = 2048, val multisampling: Int = 4)
 class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: QualitySettings = QualitySettings()) : Disposable {
     var look = LookPreset()
     val camera = StrategyCamera()
-    val units = UnitLayer()
+    private val effects = EffectLayer()
+    val units = UnitLayer(BattleEffects(effects))
+    /** Whether something is moving that will come to rest */
+    val isAnimating get() = units.isAnimating || effects.isActive
     /** Map plane center of the highlighted hex */
     var selected: Pair<Float, Float>? = null
 
@@ -89,6 +93,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
     fun reset(wrapColumns: Int) {
         clearChunks()
         wrapWidth = wrapColumns * HexGeometry.COLUMN_WIDTH
+        effects.clear()
     }
 
     /** Uploads chunks, replacing what was there for the same [key] */
@@ -160,6 +165,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
 
     fun update(delta: Float) {
         time += delta
+        effects.update(delta)
         camera.update(delta)
     }
 
@@ -193,6 +199,13 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         Gdx.gl.glClearColor(0f, 0f, 0f, 0f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
         renderWater()
+        if (effects.isActive) {
+            val effect = shaders.get("effect")
+            bindScene(effect)
+            effect.sampler("u_sceneDepth", 4) { resolved!!.textureAttachments[1].bind(it) }
+            effect.setUniformf("u_planes", camera.near, camera.far)
+            effects.draw(effect, camera)
+        }
         waterLayer!!.end()
 
         if (target != null) target.begin() else Gdx.gl.glViewport(0, 0, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
@@ -269,7 +282,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         shader.put("u_hazeStart", look.hazeStart)
         cascades.near.projViewTrans.`val`.copyInto(shadowMatrices, 0)
         cascades.far.projViewTrans.`val`.copyInto(shadowMatrices, 16)
-        shader.setUniformMatrix4fv("u_shadowMatrix", shadowMatrices, 0, 32)
+        if (shader.has("u_shadowMatrix[0]") || shader.has("u_shadowMatrix")) shader.setUniformMatrix4fv("u_shadowMatrix", shadowMatrices, 0, 32)
         if (shader.has("u_shadowTexel")) shader.setUniformf("u_shadowTexel", cascades.near.texelSize, cascades.far.texelSize)
         shader.put("u_shadowStrength", look.shadowStrength)
         shader.put("u_shadowBias", look.shadowBias)
@@ -455,6 +468,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         clearChunks()
         disposeTargets()
         units.dispose()
+        effects.dispose()
         cascades.dispose()
         textures.dispose()
         overlays.dispose()

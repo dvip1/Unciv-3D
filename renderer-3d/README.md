@@ -16,7 +16,7 @@ use a real one. Its options are described in `GameHarness`. As always when runni
 Without a GPU, `dev/software.sh <command>` does so on a virtual screen with software rendering (needs xvfb). Judge looks there, not speed.
 
 Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--quality=low|medium|high|ultra`, `--msaa=0|2|4`, `--shadows=1024|2048|4096`,
-`--preset=file.json`, `--overlays` (borders, highlights and arrows), `--drawer` (open sliders), `--views=text` (capture only views with that in their name), `--seconds=N` (measurement time per view when capturing, 0 to skip).
+`--preset=file.json`, `--overlays` (borders, highlights and arrows), `--showcase --battle` (all units attacking, as series of pictures), `--drawer` (open sliders), `--views=text` (capture only views with that in their name), `--seconds=N` (measurement time per view when capturing, 0 to skip).
 
 ## In the game
 
@@ -40,6 +40,12 @@ Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--qual
 - Cities: `make_cities.py` makes the buildings by era, `CityPlan` decides what stands where. Size (4 steps by population), era of the owner and
   walls come from `CityLook`, which only holds what the 2D map shows of any known city. Lots decide for themselves, so growing only adds.
 - Improvements, natural wonders: `make_structures.py`. Units: `make_units.py`; which unit uses which model is in `UnitModel.kt`.
+- Movement of units: `make_units.py` marks legs, arms, barrels, flags and rotors in the vertex colors, `UnitMotion` says how a model fights,
+  and `unit.vert` moves them. `Fight` is the timeline of an attack, `UnitLayer` lets figures fall when they are hit, `BattleEffects` makes smoke,
+  shots, dust and wakes out of the particles of `EffectLayer`. Idle movement needs the setting for continuous rendering; everything else ends by
+  itself, after which the GPU is idle again. The harness checks that.
+- Sounds: `make_sounds.py` cuts them from CC0 recordings, which are listed in `docs/Credits.md`. `Soundscape` decides what is to be heard from
+  what is in view, `WorldAmbience` in `:core` mixes that.
 - Leaves, needles and grass: drawn by `make_textures.py`.
 - Surfaces: [Poly Haven](https://polyhaven.com) scans, CC0, 1k JPG. The script expects `<name>.diff.jpg`, `<name>.nor.jpg` (OpenGL) and
   `<name>.disp.jpg`. Ground: grass_ground, withered_grass, aerial_beach_01, aerial_grass_rock, snow_02, rock_face_03, forrest_ground_01,

@@ -34,6 +34,9 @@ import com.unciv.renderer3d.render.LookPreset
 import com.unciv.renderer3d.render.MapRenderer3D
 import com.unciv.renderer3d.render.ShaderLibrary
 import com.unciv.renderer3d.terrain.TerrainField
+import com.unciv.renderer3d.units.Fight
+import com.unciv.renderer3d.units.PlacedUnit
+import com.unciv.renderer3d.units.UnitModel
 import com.unciv.ui.screens.basescreen.TextureArraySpriteBatch
 import java.io.File
 import java.util.Locale
@@ -278,19 +281,59 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
         stage.viewport.update(width, height, true)
         status.setText("Unciv 3D sandbox    HUD drawn with Unciv's own sprite batch")
         if (options.drawer) toggleDrawer()
+        if (options.battle) return captureBattle(directory, target)
         for (view in views.filter { options.views in it.name }) {
             jumpTo(view)
             repeat(3) { frame(1 / 60f, target, width, height) }
-            target.begin()
-            val pixmap = Pixmap.createFromFrameBuffer(0, 0, width, height)
-            target.end()
-            PixmapIO.writePNG(FileHandle(File(directory, "${view.name}.png")), pixmap, 1, true)
-            pixmap.dispose()
+            save(target, File(directory, "${view.name}.png"))
             println("${view.name}: ${renderer.drawnTriangles / 1000}k triangles")
             check(Gdx.gl.glGetError() == GL20.GL_NO_ERROR) { "GL error while drawing ${view.name}" }
         }
         if (options.seconds > 0) for (view in views.take(3)) measure(view, target)
         measureShadowStability()
+        target.dispose()
+    }
+
+    private fun save(target: FrameBuffer, file: File) {
+        target.begin()
+        val pixmap = Pixmap.createFromFrameBuffer(0, 0, target.width, target.height)
+        target.end()
+        PixmapIO.writePNG(FileHandle(file), pixmap, 1, true)
+        pixmap.dispose()
+    }
+
+    /** Every unit walks up a little and then attacks whoever stands south of it. One picture per moment. */
+    private fun captureBattle(directory: File, target: FrameBuffer) {
+        val showcase = map as ShowcaseMap
+        for ((name, column, row) in listOf(Triple("a", 1, 20), Triple("b", 6, 20), Triple("c", 11, 20), Triple("d", 2, 22), Triple("e", 8, 22)).filter { options.views in it.first }) {
+            renderer.units.reset()
+            renderer.units.idleTime = 1f
+            jumpTo(View(name, column, row, 0f))
+            var time = 0f
+            var shot = 0
+            val moments = listOf(0.35f, 0.75f, 0.98f, 1.08f, 1.3f, 1.55f, 1.9f, 2.4f)
+            val before = showcase.units().filter { it.id < 200 }
+            while (shot < moments.size) {
+                val delta = 1 / 40f
+                time += delta
+                renderer.units.idleTime += delta
+                val start = 0.6f
+                if (time >= start && time < start + delta) for (unit in before) {
+                    renderer.units.attack(unit.id, Fight(unit.model.weapon, 0f, 0f, 0f, -HexGeometry.SQRT3))
+                    renderer.units.hitAfter(unit.id, 0.5f)
+                }
+                renderer.units.update(before.map {
+                    // Arriving from the side
+                    val x = it.x - 1.2f * max(0f, 1 - time / 0.5f)
+                    PlacedUnit(it.id, it.model, x, it.y, 0f, 0f, if (time < start) 100 else if (it.id % 3 == 0) 0 else 45, it.first, it.second, isWorking = it.model == UnitModel.Worker)
+                }, delta, field::height)
+                renderer.update(delta)
+                if (time < moments[shot]) continue
+                repeat(2) { frame(0f, target, target.width, target.height) }
+                save(target, File(directory, "battle-$name-${shot++}.png"))
+                check(Gdx.gl.glGetError() == GL20.GL_NO_ERROR) { "GL error while drawing $name" }
+            }
+        }
         target.dispose()
     }
 

@@ -16,6 +16,9 @@ import com.unciv.UncivGame
 import com.unciv.json.json
 import com.unciv.logic.GameInfo
 import com.unciv.logic.GameStarter
+import com.unciv.logic.battle.Battle
+import com.unciv.logic.battle.MapUnitCombatant
+import com.unciv.logic.battle.TargetHelper
 import com.unciv.logic.civilization.NotificationCategory
 import com.unciv.logic.civilization.PlayerType
 import com.unciv.logic.map.MapShape
@@ -28,6 +31,7 @@ import com.unciv.models.metadata.GameSettings
 import com.unciv.models.metadata.GameSetupInfo
 import com.unciv.models.metadata.Player
 import com.unciv.renderer3d.map.OverlayGrid
+import com.unciv.renderer3d.render.MapRenderer3D
 import com.unciv.ui.components.tilegroups.layers.TileLayerCityButton
 import com.unciv.ui.popups.Popup
 import com.unciv.ui.screens.cityscreen.CityScreen
@@ -51,7 +55,7 @@ import kotlin.system.exitProcess
  * Input goes through the stage's input processor like that of a player.
  *
  * Options: `--data-dir=` (required, gets its own settings and saves), `--out=` (required), `--2d`, `--radius=12`, `--hotseat`, `--turns=5`,
- * `--hud[=language]` for just the user interface in several window sizes
+ * `--sound` with sounds at their usual volumes, `--hud[=language]` for just the user interface in several window sizes
  */
 object GameHarness {
     private lateinit var out: File
@@ -68,7 +72,7 @@ object GameHarness {
         dataDir.mkdirs()
         out.mkdirs()
         System.setProperty("user.home", dataDir.path) // Saves may be looked up there, too
-        writeSettings(dataDir, "2d" !in options)
+        writeSettings(dataDir, "2d" !in options, "sound" in options)
         thread(isDaemon = true, name = "Harness") {
             try {
                 play(options)
@@ -85,16 +89,18 @@ object GameHarness {
         exitProcess(0)
     }
 
-    private fun writeSettings(dataDir: File, use3D: Boolean) {
+    private fun writeSettings(dataDir: File, use3D: Boolean, isAudible: Boolean) {
         val settings = GameSettings().apply {
             worldMap3D = use3D
             showTutorials = false
             screenSize = GameSettings.ScreenSize.Large
             windowState = GameSettings.WindowState(1600, 900)
-            soundEffectsVolume = 0f
-            citySoundsVolume = 0f
-            musicVolume = 0f
-            voicesVolume = 0f
+            if (!isAudible) {
+                soundEffectsVolume = 0f
+                citySoundsVolume = 0f
+                musicVolume = 0f
+                voicesVolume = 0f
+            }
             autoUnitCycle = false
             multiplayer.setServer("http://127.0.0.1:9") // No contact to the outside
             multiplayer.setUserId("00000000-0000-0000-0000-000000000000")
@@ -617,7 +623,43 @@ object GameHarness {
         Thread.sleep(200)
         capture("attack-flash")
         Thread.sleep(1500)
+        checkKill(attacker, defender)
         scroll(1f, 7)
+    }
+
+    /** Someone dies in an attack like one by click. In 3D it takes until the blow, after which nothing must keep the GPU busy. */
+    private fun checkKill(attacker: MapUnit, defender: MapUnit) {
+        fun Any.read(field: String) = javaClass.getDeclaredField(field).apply { isAccessible = true }.get(this)!!
+        val renderer = onGL { WorldMapRenderer3D.getIfEnabled() }?.read("renderer") as MapRenderer3D?
+        onGL {
+            defender.health = 1
+            attacker.health = 100
+            attacker.currentMovement = 2f
+            attacker.attacksThisTurn = 0
+            val attackerView = world.selectedGameView.getMapUnitView(attacker)
+            val target = TargetHelper.getAttackableEnemies(attacker, attacker.movement.getDistanceToTiles()).first { it.tileToAttack == defender.getTile() }
+            val defenderView = world.selectedGameView.getMapUnitView(defender).asCombatant()
+            map.projection3D?.prepareAttack()
+            val damage = Battle.attackOrNuke(MapUnitCombatant(attacker), target)
+            world.battleAnimationDeferred(attackerView.asCombatant(), damage.defenderDealt, defenderView, damage.attackerDealt)
+            world.shouldUpdate = true
+        }
+        var mostFallen = 0
+        for (i in 0 until 12) {
+            Thread.sleep(120)
+            if (i % 3 == 0) capture("kill")
+            if (renderer != null) mostFallen = maxOf(mostFallen, onGL { renderer.units.fallenCount })
+        }
+        check("the attack was deadly", defender.isDestroyed)
+        if (renderer == null) return
+        check("$mostFallen figures fell", mostFallen > 0)
+        waitFor("end of the animation") { !renderer.isAnimating }
+        Thread.sleep(3000)
+        // Asking makes for a frame as well
+        val before = onGL { Gdx.graphics.frameId }
+        Thread.sleep(6000)
+        val frames = onGL { Gdx.graphics.frameId } - before
+        check("$frames frames in 6 s without anything happening", frames <= 3)
     }
 
     /** Movement range, an enemy in reach, and arrows for past and planned moves */

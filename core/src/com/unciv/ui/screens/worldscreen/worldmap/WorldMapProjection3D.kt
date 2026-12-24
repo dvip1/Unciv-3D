@@ -112,10 +112,21 @@ internal class WorldMapProjection3D(
         }
     }
 
-    //region Sounds
+    //region Sounds and animations
 
     fun getMovementSound(unit: ForeignMapUnitView) = renderer.getMovementSound(unit)
     fun getImpactSound(attacker: CombatantView, defender: CombatantView) = renderer.getImpactSound(attacker, defender)
+
+    fun prepareAttack() = guarded { renderer.prepareAttack() }
+
+    fun startAttack(attacker: CombatantView, defender: CombatantView): Float {
+        var delay = 0f
+        if (hasMap) guarded { delay = renderer.startAttack(attacker, defender) }
+        return delay
+    }
+
+    /** In seconds. Slower than in 2D, where a unit is just an icon. */
+    fun getMovementDuration(tiles: Int) = min(0.4f + 0.25f * tiles, 1.5f)
 
     //endregion
     //region Camera

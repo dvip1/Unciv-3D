@@ -118,5 +118,6 @@ void main() {
     color = mix(color, finish(fogOfWar(vec3(0.72, 0.75, 0.74) * (light * 0.5 + 0.1), fog), v_position), foam);
 
     color = drawOverlay(color, p, pixel, 1.0);
-    o_color = vec4(color, alpha * (1.0 - smoothstep(0.40, 0.5, v_state.x)));
+    alpha *= 1.0 - smoothstep(0.40, 0.5, v_state.x);
+    o_color = vec4(color * alpha, alpha);
 }

@@ -1,0 +1,32 @@
+#version 330
+in vec2 a_position; // corners from -1 to 1
+in vec4 i_place;    // xyz, size
+in vec4 i_color;    // linear rgb, opacity
+in vec4 i_shape;    // direction with length for what is stretched, else its x is a turn; kind, see EffectLayer
+uniform mat4 u_viewProjection;
+uniform vec3 u_cameraPosition;
+uniform vec3 u_right;
+uniform vec3 u_up;
+out vec2 v_corner;
+out vec4 v_tone;
+out vec3 v_position;
+flat out int v_kind;
+flat out float v_seed;
+void main() {
+    v_kind = int(i_shape.w + 0.5);
+    vec3 position = i_place.xyz;
+    if (v_kind == 2) {
+        // A streak, always showing its broad side
+        vec3 side = normalize(cross(i_shape.xyz, u_cameraPosition - position));
+        position += a_position.x * i_shape.xyz + a_position.y * side * i_place.w;
+    } else if (v_kind == 3) {
+        float c = cos(i_shape.x), s = sin(i_shape.x);
+        vec2 corner = vec2(a_position.x * c - a_position.y * s, a_position.x * s + a_position.y * c);
+        position += vec3(corner.x, 0.0, corner.y) * i_place.w;
+    } else position += (a_position.x * u_right + a_position.y * u_up) * i_place.w;
+    v_corner = a_position;
+    v_tone = i_color;
+    v_position = position;
+    v_seed = i_shape.x;
+    gl_Position = u_viewProjection * vec4(position, 1.0);
+}

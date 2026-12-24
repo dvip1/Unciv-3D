@@ -3,6 +3,7 @@ package com.unciv.ui.screens.worldscreen.worldmap
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.unciv.view.ForeignMapUnitView
+import com.unciv.view.isMoving
 import com.unciv.view.isCivilian
 
 /**
@@ -24,6 +25,9 @@ class UnitOnMap3D(
         private set
     var spot = Spot.Center
         private set
+    /** Building an improvement. Only known of one's own units. */
+    var isWorking = false
+        private set
 
     /** Where on its tile a unit stands, relative to the center, in the renderer's coordinates */
     enum class Spot(val x: Float, val y: Float, val scale: Float) {
@@ -39,6 +43,7 @@ class UnitOnMap3D(
     fun update(unit: ForeignMapUnitView) {
         val tile = unit.getTile()
         health = unit.unitHealth
+        isWorking = isCivilian && tile.improvementInProgress != null && unit.tryGetMapUnitView()?.isMoving() == false
         val isSharingTile = tile.civilianUnit != null && tile.militaryUnit != null
         spot = when {
             tile.isCityCenter() -> if (isCivilian && isSharingTile) Spot.GateRight else Spot.Gate
