@@ -28,6 +28,7 @@ import com.unciv.ui.popups.Popup
 import com.unciv.ui.screens.cityscreen.CityScreen
 import com.unciv.ui.screens.mainmenuscreen.MainMenuScreen
 import com.unciv.ui.screens.worldscreen.PlayerReadyScreen
+import com.unciv.ui.screens.worldscreen.UndoHandler
 import com.unciv.ui.screens.worldscreen.WorldScreen
 import com.unciv.ui.screens.worldscreen.worldmap.WorldMapHolder
 import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
@@ -309,7 +310,7 @@ object GameHarness {
         settle("move")
         capture("moved")
 
-        val settler = civ.units.getCivUnits().first { it.name == "Settler" }
+        val settler = world.viewingCiv.units.getCivUnits().first { it.name == "Settler" }
         val settlerFrom = settler.getTile()
         val near = onGL { settler.movement.getReachableTilesInCurrentTurn().firstOrNull { it != settlerFrom && settler.movement.canMoveTo(it) } }
         if (near != null) {
@@ -344,6 +345,27 @@ object GameHarness {
         capture("back-from-city")
     }
 
+    private fun checkUndo() {
+        val unit = world.viewingCiv.units.getCivUnits().first { it.isMilitary() }
+        val from = unit.getTile()
+        onGL { map.setCenterPosition(from.position, immediately = true, selectUnit = false) }
+        // Moves that reveal something can't be undone
+        val target = onGL { unit.movement.getReachableTilesInCurrentTurn().firstOrNull { target -> target != from && unit.movement.canMoveTo(target)
+            && target.getTilesInDistance(2).all { it.isExplored(world.viewingCiv) } } } ?: return println("HARNESS nowhere to move for undo")
+        onGL { world.bottomUnitTable.selectUnit(world.selectedGameView.getMapUnitView(unit)); world.shouldUpdate = true }
+        Thread.sleep(200)
+        click(target, 1)
+        Thread.sleep(900)
+        val movedScreen = world
+        check("can undo move from ${from.position} to ${unit.getTile().position}", onGL { with(UndoHandler) { movedScreen.canUndo() } })
+        onGL { with(UndoHandler) { movedScreen.restoreUndoCheckpoint() } }
+        waitFor("undo") { UncivGame.Current.worldScreen.let { it != null && it !== movedScreen } && UncivGame.Current.screen is WorldScreen }
+        settle("undo")
+        closePopups()
+        capture("undone")
+        check("undone", world.viewingCiv.units.getCivUnits().first { it.id == unit.id }.getTile().position == from.position)
+    }
+
     private fun nextTurn() {
         val before = world
         val turn = before.gameInfo.turns
@@ -365,6 +387,7 @@ object GameHarness {
         closePopups()
         capture("explored")
         checkClicks()
+        checkUndo()
         measure()
         // Once around the world
         val tileMap = world.gameInfo.tileMap

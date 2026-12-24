@@ -112,7 +112,8 @@ class ChunkHashes(private val map: MapSnapshot) {
         const val REACH = 3
 
         private fun scramble(value: Long): Long {
-            var h = value * -0x61c8864680b583ebL
+            // The offset prevents 0, which has no effect in sums, for anything that occurs in practice such as hex (0,0)
+            var h = (value + 0x123456789ABCDEFL) * -0x61c8864680b583ebL
             h = (h xor (h ushr 30)) * -0x40a7b892e31b1a47L
             return h xor (h ushr 27)
         }

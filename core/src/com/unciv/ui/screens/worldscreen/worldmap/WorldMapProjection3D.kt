@@ -93,7 +93,7 @@ internal class WorldMapProjection3D(
             action()
         } catch (ex: Exception) {
             hasMap = false
-            WorldMapRenderer3D.abandon(ex)
+            WorldMapRenderer3D.abandon(renderer, ex)
         }
     }
 

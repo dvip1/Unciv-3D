@@ -69,8 +69,9 @@ interface WorldMapRenderer3D : Disposable {
             release()
         }
 
-        /** Falls back to 2D for the remainder of this session */
-        internal fun abandon(ex: Throwable) {
+        /** Falls back to 2D for the remainder of this session, because [renderer] has thrown [ex] */
+        internal fun abandon(renderer: WorldMapRenderer3D, ex: Throwable) {
+            if (renderer !== instance) return // It was released already, but its last screen is not gone yet
             onFailure(ex)
             Concurrency.run("Leave3D") { UncivGame.Current.reloadWorldscreen() }
         }
