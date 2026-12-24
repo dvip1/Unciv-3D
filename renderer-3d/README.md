@@ -23,7 +23,7 @@ Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--qual
 - Borders, highlights and arrows: `WorldMapOverlays3D` reads what the 2D layers would show, `OverlayGrid` packs it into a small texture,
   and `overlay.glsl` paints that onto ground, water and props. Changes need no new meshes.
 - `WorldMapHolder` still works in the flat coordinates of the 2D map. `WorldMapProjection3D` derives the camera from its scroll position
-  and zoom, and projects the Scene2D actors (borders, units, buttons...) onto the landscape.
+  and zoom, and projects the Scene2D actors (icons, flags, buttons...) onto the landscape.
 - `MapSnapshot` is the immutable copy of what the viewing civ knows. `ChunkHashes` tells which chunks look different from before, and
   `ChunkScheduler` has these built by background threads. If `ChunkMesher` starts to read tiles from farther away, or anything new
   from a tile, `ChunkHashes` must follow - `MapSnapshotTest` checks that.
@@ -33,9 +33,10 @@ Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--qual
 `resources/models3d` and `resources/textures3d` are generated, so change the scripts rather than the files:
 
     python3 assets-src/make_textures.py <folder with Poly Haven maps>     # needs numpy and Pillow
-    blender --background --factory-startup --python assets-src/make_models.py
+    blender --background --factory-startup --python assets-src/make_models.py       # likewise make_structures.py, make_units.py
 
 - Models: made by `make_models.py` (Blender 5.3). Occlusion is baked into vertex colors; `_lod1` is the version for far away.
+- Improvements, natural wonders: `make_structures.py`. Units: `make_units.py`; which unit uses which model is in `UnitModel.kt`.
 - Leaves, needles and grass: drawn by `make_textures.py`.
 - Surfaces: [Poly Haven](https://polyhaven.com) scans, CC0, 1k JPG. The script expects `<name>.diff.jpg`, `<name>.nor.jpg` (OpenGL) and
   `<name>.disp.jpg`. Ground: grass_ground, withered_grass, aerial_beach_01, aerial_grass_rock, snow_02, rock_face_03, forrest_ground_01,
