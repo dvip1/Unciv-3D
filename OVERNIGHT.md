@@ -1,6 +1,6 @@
 # Overnight work
 
-**Status:** ACTIVE 2026-12-25 03:45 IST
+**Status:** ACTIVE 2026-12-25 03:52 IST
 
 ## Done
 - Setup: `renderer-3d/dev/software.sh` (virtual screen with software rendering), harness fixes for slow machines, and a real bug: with several background threads, terrain heights of an older map could replace the newer ones, so clicks and units were placed by outdated ground until the next change (`BackgroundField`, with test).
@@ -13,7 +13,7 @@
 - **F. Less clutter**: icons of improvements are hidden in 3D where there is a model (60 down to 4 in the test map), with a setting to get them back. Pillaged ones keep theirs. Trees make room along borders, so these stay readable in forests. Pictures: `docs/overnight/icons.jpg`.
 - **G. Unique units**: 28 new models (Samurai, Legion, Keshik, Ship of the Line, Panzer, Hoplite, Persian Immortal, Jaguar, Mohawk Warrior, Landsknecht, Berserker, Slinger, Chu-Ko-Nu, Musketeer, Janissary, Tercio, Minuteman, Norwegian Ski Infantry, Foreign Legion, Conquistador, Cataphract, Mandekalu Cavalry, Sipahi, Cossack, Hussar, Ballista, Hwach'a, Quinquereme). The common Swordsman and Spearman look plainer now, so Legion and Hoplite stand out. Pictures: `docs/overnight/unique-units.jpg`.
 - **H. City styles, fallout, resources**: from the classical to the renaissance era cities look Western, Asian, Middle Eastern, Mesoamerican or like timber villages, by nation (`MapSnapshot.cultures`; mods can use the `style` of a nation). Fallout turns the ground to ash with dead trees and puddles. 33 of the 34 resources that lie on the map have models, wild and as part of their improvement (pearls have none; jewelry and porcelain are never on the map). Resources the player lacks the technology for never reach the renderer (tested). Pictures: `docs/overnight/city-styles.jpg`, `resources.jpg`, `fallout.jpg`.
-- **I. Atmosphere**: soft cloud shadows drift over the land, faint whitecaps on open water far from the camera. With continuous rendering on, gulls circle over coasts in sight and chimneys of industrial cities smoke. Without it nothing moves, so the GPU stays idle. Sandbox: `--atmosphere`. Picture: `docs/overnight/atmosphere.jpg`.
+- **I. Atmosphere**: soft cloud shadows over land and sea. Whitecaps were tried and removed again. The hard sun glints of the original water shader looked like litter on the sea, so they are now broad and dim. With continuous rendering on, gulls circle over coasts in sight and chimneys of industrial cities smoke. Without it nothing moves, so the GPU stays idle. Sandbox: `--atmosphere`. Picture: `docs/overnight/atmosphere.jpg`.
 - **J. Camera rotation**: `[` and `]` turn the 3D map in eighths, dragging with the middle mouse button turns it freely, `\` or a click on the small compass on the minimap brings north up again (the compass only shows when the map is turned). Keys can be changed in the options. Dragging, keyboard panning, clicks, labels, move buttons and the frame on the minimap follow; the harness checks clicks and dragging from three sides. The direction is not saved.
 - **Music** (belongs to B): 10 public domain piano recordings (Bach's Goldberg Variations for the renaissance era, Chopin from the industrial era on), chosen by era and by peace or war, added to the usual ambient tracks while the map is in 3D. 18 MB in `android/assets/music3d`, credits in `docs/Credits.md`.
 - **K. Review**: read by me and by an independent reviewer. Fixed: gun units and tanks that take an enemy's place fired from that very place; icon order went stale on a turned, wrapping map; gulls survived a hotseat switch; a frame buffer was deleted twice after a quality change; forest clearings around units ignored the rotation; nothing is drawn for a window of size 0. New harness option `--soak=50` watches memory and OpenGL objects over many turns.
@@ -38,8 +38,10 @@
 - Listening to the sounds: ambienceWind, ambienceForest, ambienceJungle, ambienceSea, ambienceRiver, ambienceTown, ambienceIndustry, ambienceTraffic, moveMarch, moveHorses, moveWheels, moveEngine, moveHelicopter, moveSail, moveOars, moveSteamer, impactArrows, impactBlast, impactSplash, impactFall, select (`android/assets/sounds`). Are they too loud, too quiet, annoying after an hour?
 - Listening to the 10 music tracks in `android/assets/music3d`. Only loudness (-20 LUFS), clipping and silence were checked.
 - With a small map that wraps around, zoomed out and turned by 90 degrees, a second copy of the landscape may be in view, without units and labels.
-- Frame times on a real GPU: cloud shadows add one noise lookup per pixel of land, whitecaps two per pixel of water. If that costs too much, set `LookPreset.cloudShadows` to 0.
+- Frame times on a real GPU: cloud shadows add one noise lookup per pixel. If that costs too much, set `LookPreset.cloudShadows` to 0.
 - **Pushing is refused** (403: the Claude GitHub App has no access to dvip1/unciv-3d). Everything is committed locally; git bundles are sent in the session instead. To take one over: `git fetch <file> claude/overnight`.
+
+- Found, but left alone as it is Unciv's own and the same in 2D: every loaded game leaves an old font atlas (1024 x 1024) in graphics memory (`Fonts.resetFont`).
 
 ## Environment notes
 - Maven Central rate-limits this container, so a user-level Gradle init script points to Google's official mirror. Nothing in the repo changed for that.

@@ -807,6 +807,17 @@ object GameHarness {
         }
     }
 
+    /** Loading a game makes a new font, and Unciv never disposes the old one, in 2D or 3D. Nothing else has textures of 1024 x 1024 RGBA. */
+    private fun isFontPage(texture: Int): Boolean {
+        fun get(parameter: Int) = Class.forName("org.lwjgl.opengl.GL11C")
+            .getMethod("glGetTexLevelParameteri", Int::class.java, Int::class.java, Int::class.java)
+            .invoke(null, GL20.GL_TEXTURE_2D, 0, parameter) as Int
+        while (Gdx.gl.glGetError() != GL20.GL_NO_ERROR) { /* only ours matter here */ }
+        Gdx.gl.glBindTexture(GL20.GL_TEXTURE_2D, texture)
+        if (Gdx.gl.glGetError() != GL20.GL_NO_ERROR) return false // A texture array
+        return get(0x1000) == 1024 && get(0x1001) == 1024 && get(0x1003) == GL20.GL_RGBA
+    }
+
     /** Whether memory or OpenGL objects pile up in a long game */
     private fun soak(turns: Int) {
         class Usage(val heap: Long, val buffers: Int, val textures: Int, val chunks: Int)
@@ -817,7 +828,7 @@ object GameHarness {
             val usage = onGL {
                 fun Any.read(field: String) = javaClass.getDeclaredField(field).apply { isAccessible = true }.get(this)!!
                 val chunks = WorldMapRenderer3D.getIfEnabled()?.let { (it.read("renderer").read("chunks") as Collection<*>).size } ?: 0
-                Usage(heap, (1..100_000).count { Gdx.gl.glIsBuffer(it) }, (1..20_000).count { Gdx.gl.glIsTexture(it) }, chunks)
+                Usage(heap, (1..100_000).count { Gdx.gl.glIsBuffer(it) }, (1..20_000).count { Gdx.gl.glIsTexture(it) && !isFontPage(it) }, chunks)
             }
             println("HARNESS $what: ${usage.heap} MB, ${usage.buffers} buffers, ${usage.textures} textures, ${usage.chunks} chunks")
             return usage
@@ -850,12 +861,12 @@ object GameHarness {
         capture("soak-end")
         check("chunks stay the same: ${start.chunks}, ${end.chunks}", start.chunks == end.chunks)
         check("buffers per chunk: ${start.buffers} at first, ${end.buffers} at last", end.buffers < start.buffers * 1.25f)
-        check("textures: ${middle.textures} in the middle, ${end.textures} at last", end.textures <= middle.textures + 8)
+        check("textures: ${middle.textures} in the middle, ${end.textures} at last", end.textures <= middle.textures + 2)
         check("memory: ${middle.heap} MB in the middle, ${end.heap} MB at last", end.heap < middle.heap * 1.2f + 20)
         checkToggle()
         repeat(4) { checkToggle() }
         val toggled = measureUsage("after switching ten times")
-        check("switching leaves nothing behind", toggled.buffers < end.buffers * 1.1f && toggled.textures <= end.textures + 8 && toggled.heap < end.heap * 1.2f + 20)
+        check("switching leaves nothing behind", toggled.buffers < end.buffers * 1.1f && toggled.textures <= end.textures && toggled.heap < end.heap * 1.2f + 20)
     }
 
     private fun playHotseat() {
