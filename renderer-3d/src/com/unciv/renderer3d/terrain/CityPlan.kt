@@ -2,6 +2,7 @@ package com.unciv.renderer3d.terrain
 
 import com.unciv.renderer3d.map.CityLook
 import com.unciv.renderer3d.map.CityStyle
+import com.unciv.renderer3d.map.Culture
 import com.unciv.renderer3d.map.WorldWonder
 import com.unciv.renderer3d.terrain.PropType.*
 import kotlin.math.PI
@@ -28,7 +29,7 @@ class CityPlan(private val city: CityLook, private val isBuildable: (x: Float, y
 
     val buildings: List<Building> get() = result
     private val result = ArrayList<Building>()
-    private val kit = kits.getValue(city.style)
+    private val kit = regionalKits[city.culture]?.get(city.style) ?: kits.getValue(city.style)
     private val large = city.size >= 3
 
     /** Where wonders are, which take the place of houses */
@@ -90,7 +91,7 @@ class CityPlan(private val city: CityLook, private val isBuildable: (x: Float, y
         add(kit.landmark, 0f, 0f, 0f, kit.landmarkScale)
         val special = kit.special.take(if (large) city.size - 2 else 0).mapIndexed { i, type ->
             val angle = radians(if (i == 0) 95f else 212f)
-            Building(type, 0.37f * cos(angle), 0.37f * sin(angle), radians(if (i == 0) 5f else -20f), 1f, false)
+            Building(type, 0.37f * cos(angle), 0.37f * sin(angle), radians(if (i == 0) 5f else -20f), if (type in landmarks) 0.78f else 1f, false)
         }.filter { !isTaken(it.x, it.y, 0.10f) }
         result += special
         for ((ring, radius) in RINGS.withIndex()) {
@@ -194,5 +195,28 @@ class CityPlan(private val city: CityLook, private val isBuildable: (x: Float, y
             CityStyle.Modern to Kit(Capitol, 1f, listOf(Stadium, Factory), listOf(Deco, Slab, Office), listOf(Apartments, Apartments, Office, Tenement), listOf(Bungalow0, Bungalow1)),
             CityStyle.Future to Kit(Needle, 1f, listOf(Biodome, Stadium), listOf(Twist, Shell, Slab), listOf(Gardens, Apartments, Villa, Shell), listOf(Villa, Villa, Bungalow1)),
         )
+
+        private fun similar(classical: Kit, medieval: Kit, renaissance: Kit) = mapOf(CityStyle.Classical to classical, CityStyle.Medieval to medieval, CityStyle.Renaissance to renaissance)
+        private fun regional(landmark: PropType, special: List<PropType>, houses: List<PropType>) = Kit(landmark, 1f, special, emptyList(), houses, houses)
+        private val asianHouses = listOf(AsiaHouse0, AsiaHouse1, AsiaHouse2)
+        private val easternHouses = listOf(EastHouse0, EastHouse1, EastHouse2)
+        private val americanHouses = listOf(MayaHouse0, MayaHouse1)
+        private val regionalKits = mapOf(
+            Culture.Asian to similar(
+                regional(AsiaTemple, listOf(AsiaTemple, AsiaTemple), listOf(AsiaHouse2, AsiaHouse0)),
+                regional(Pagoda, listOf(AsiaTemple, AsiaTemple), asianHouses),
+                regional(AsiaPalace, listOf(Pagoda, AsiaTemple), asianHouses + AsiaHouse1)),
+            Culture.Eastern to similar(
+                regional(Ziggurat, listOf(Bazaar, Bazaar), listOf(EastHouse2, EastHouse0)),
+                regional(Mosque, listOf(Bazaar, Ziggurat), easternHouses),
+                regional(Mosque, listOf(Bazaar, Mosque), easternHouses + EastHouse1)),
+            Culture.American to similar(
+                regional(StepPyramid, listOf(BallCourt, StepPyramid), americanHouses),
+                regional(StepPyramid, listOf(BallCourt, StepPyramid), americanHouses + americanHouses + MayaPalace),
+                regional(StepPyramid, listOf(BallCourt, StepPyramid), americanHouses + MayaPalace)),
+            Culture.Village to regional(GreatHall, listOf(GreatHall), listOf(LongHut, LongHut, MayaHouse0, MayaHouse1, RaisedStore)).let { similar(it, it, it) },
+        )
+        /** Made for the middle, so they are too large elsewhere */
+        private val landmarks = setOf(Pagoda, Ziggurat, Mosque, StepPyramid)
     }
 }

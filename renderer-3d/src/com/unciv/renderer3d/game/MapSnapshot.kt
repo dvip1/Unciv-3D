@@ -12,12 +12,14 @@ import com.unciv.models.ruleset.tile.TerrainType
 import com.unciv.renderer3d.map.Biome
 import com.unciv.renderer3d.map.CityLook
 import com.unciv.renderer3d.map.CityStyle
+import com.unciv.renderer3d.map.Culture
 import com.unciv.renderer3d.map.Feature
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.Improvement
 import com.unciv.renderer3d.map.Relief
 import com.unciv.renderer3d.map.RenderMap
 import com.unciv.renderer3d.map.RenderTile
+import com.unciv.renderer3d.map.Resource
 import com.unciv.renderer3d.map.Road
 import com.unciv.renderer3d.map.Vegetation
 import com.unciv.renderer3d.map.Wonder
@@ -71,6 +73,7 @@ class MapSnapshot(tiles: Map<HexCoord, RenderTile>, override val wrapColumns: In
 
     companion object {
         val EMPTY = MapSnapshot(emptyMap(), 0)
+        private const val FALLOUT = "Fallout"
 
         /** The only place where game data enters the renderer. Applies the same rules for what may be seen as the 2D map, see TileGroup.update. */
         fun of(tileMap: TileMap, civView: CivView): MapSnapshot {
@@ -129,6 +132,8 @@ class MapSnapshot(tiles: Map<HexCoord, RenderTile>, override val wrapColumns: In
                 improvement = if (showImprovements) Improvement.of(tileView.getShownImprovement()) else null,
                 pillaged = showImprovements && tileView.improvementIsPillaged,
                 wonder = wonder,
+                fallout = FALLOUT in tileView.terrainFeatures,
+                resource = Resource.of(tileView.getViewableResource(civView)?.name),
                 roads = getRoads(tileView, civView, wrapColumns)
             )
         }
@@ -136,7 +141,16 @@ class MapSnapshot(tiles: Map<HexCoord, RenderTile>, override val wrapColumns: In
         /** Population, defense and era are shown to everybody who knows of a city, whether or not it is in sight - see CityButton and TileSetStrings.
          *  So are its wonders, in WonderOverviewTab. */
         private fun getCityLook(city: ForeignCityView) = CityLook(CityLook.sizeOf(city.getPopulationCount()), getStyle(city.owningCiv().getEra()), city.hasWalls(),
-            city.getBuiltWonders().mapNotNull { WorldWonder.of(it) }.distinct().sorted())
+            city.getBuiltWonders().mapNotNull { WorldWonder.of(it) }.distinct().sorted(), getCulture(city.owningCiv().getStyleOrCivName()))
+
+        /** By nation, or what mods declare it to be similar to */
+        private fun getCulture(style: String): Culture = cultures.entries.firstOrNull { style in it.value }?.key ?: Culture.Western
+        private val cultures = mapOf(
+            Culture.Asian to setOf("China", "Japan", "Korea", "Mongolia", "Siam", "The Huns", "Vietnam", "Tibet", "Kathmandu", "Lhasa", "Hanoi", "Singapore", "Hong Kong", "Manila", "Kuala Lumpur", "Almaty", "Colombo"),
+            Culture.Eastern to setOf("Babylon", "Egypt", "Arabia", "India", "The Ottomans", "Persia", "Songhai", "Carthage", "Ethiopia", "Assyria", "Morocco", "Akkad", "Kabul", "Mogadishu", "Mombasa", "Zanzibar",
+                "Ur", "Sidon", "Tyre", "Jerusalem", "Samarkand", "Marrakech"),
+            Culture.American to setOf("Aztecs", "Inca", "The Maya", "La Venta", "Cahokia"),
+            Culture.Village to setOf("Iroquois", "Polynesia", "Shoshone", "Zulu", "M'Banza-Kongo"))
 
         private fun getStyle(era: Era): CityStyle = cityStyles[era.name] ?: when (era.eraNumber) { // Eras of mods, most of which start with those we know
             in 0..5 -> CityStyle.values()[era.eraNumber]
@@ -171,7 +185,7 @@ class MapSnapshot(tiles: Map<HexCoord, RenderTile>, override val wrapColumns: In
         }
 
         /** Whether something from the rulesets has a 3D representation, which makes its 2D image obsolete */
-        fun isShown(name: String) = Improvement.of(name) != null || Wonder.of(name) != null || features.any { it.title == name }
+        fun isShown(name: String) = Improvement.of(name) != null || Wonder.of(name) != null || features.any { it.title == name } || name == FALLOUT
 
         private fun getBiome(terrain: Terrain): Biome = when {
             terrain.type == TerrainType.Water -> if (terrain.isFreshwater) Biome.Lake else if (terrain.isCoast) Biome.Coast else Biome.Ocean

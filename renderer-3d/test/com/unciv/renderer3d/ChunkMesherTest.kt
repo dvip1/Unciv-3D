@@ -163,6 +163,8 @@ class ChunkMesherTest {
             val heights = (0 until vertices).map { full.vertices[it * com.unciv.renderer3d.render.PropGeometry.FLOATS + 1] }
             assertTrue(type.name, when (type.file) {
                 "works" -> heights.minOrNull()!! > -0.35f && heights.maxOrNull()!! in 0.002f..0.6f // with foundations and legs
+                "styles" -> heights.minOrNull()!! > -0.08f && heights.maxOrNull()!! in 0.02f..0.6f
+                "resources" -> heights.minOrNull()!! > -0.03f && heights.maxOrNull()!! in 0.003f..0.15f // from puddles to dead trees
                 "city" -> when {
                     type.name.startsWith("Ground") -> heights.minOrNull()!! > 0f && heights.maxOrNull()!! in 0.002f..0.02f // lies on level terrain
                     type == com.unciv.renderer3d.terrain.PropType.Quay || type == com.unciv.renderer3d.terrain.PropType.Jetty -> heights.minOrNull()!! in -0.12f..-0.05f && heights.maxOrNull()!! in 0.02f..0.2f // in water

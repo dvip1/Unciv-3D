@@ -32,6 +32,7 @@ class TerrainSample {
     var jungle = 0f
     var fog = 0f
     var marsh = 0f
+    var fallout = 0f
     /** Still water that is not part of the sea */
     var pool = 0f
     /** Distance to the nearest river centerline, capped at [TerrainField.MAX_RIVER_DISTANCE] */
@@ -39,7 +40,7 @@ class TerrainSample {
 
     fun clearWeights() {
         grass = 0f; plains = 0f; desert = 0f; tundra = 0f; snow = 0f; sea = 0f; unexplored = 0f
-        hill = 0f; mountain = 0f; forest = 0f; jungle = 0f; fog = 0f; marsh = 0f; pool = 0f
+        hill = 0f; mountain = 0f; forest = 0f; jungle = 0f; fog = 0f; marsh = 0f; fallout = 0f; pool = 0f
     }
 }
 
@@ -227,6 +228,7 @@ class TerrainField(private val map: RenderMap, seed: Int = 1337) {
         if (tile.relief == Relief.Hill) out.hill += weight
         if (tile.relief == Relief.Mountain) out.mountain += weight
         if (tile.feature == Feature.Marsh) out.marsh += weight
+        if (tile.fallout && !tile.biome.isWater) out.fallout += weight
         if (tile.vegetation == Vegetation.Forest) out.forest += weight
         if (tile.vegetation == Vegetation.Jungle) out.jungle += weight
         return when (tile.biome) {
@@ -240,7 +242,7 @@ class TerrainField(private val map: RenderMap, seed: Int = 1337) {
     private fun normalize(out: TerrainSample, scale: Float) = out.run {
         grass *= scale; plains *= scale; desert *= scale; tundra *= scale; snow *= scale
         sea *= scale; unexplored *= scale; fog *= scale
-        hill *= scale; mountain *= scale; forest *= scale; jungle *= scale; marsh *= scale
+        hill *= scale; mountain *= scale; forest *= scale; jungle *= scale; marsh *= scale; fallout *= scale
     }
 
     /** Writes the unit normal in 3D space (Y up, Z south) to [out] */

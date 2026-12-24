@@ -2,6 +2,7 @@ package com.unciv.renderer3d
 
 import com.unciv.renderer3d.map.CityLook
 import com.unciv.renderer3d.map.CityStyle
+import com.unciv.renderer3d.map.Culture
 import com.unciv.renderer3d.map.WorldWonder
 import com.unciv.renderer3d.render.ModelLibrary
 import com.unciv.renderer3d.render.PropGeometry
@@ -15,7 +16,8 @@ import kotlin.random.Random
 
 class CityPlanTest {
     private fun plan(look: CityLook, seed: Int = 0) = CityPlan(look) { check(it in 0 until 10000); Random(seed * 10007 + it).nextFloat() }.buildings
-    private val looks = CityStyle.values().flatMap { style -> (1..CityLook.LARGEST).flatMap { listOf(CityLook(it, style, false), CityLook(it, style, true)) } }
+    private val looks = CityStyle.values().flatMap { style -> (1..CityLook.LARGEST).flatMap { listOf(CityLook(it, style, false), CityLook(it, style, true)) } } +
+        Culture.values().flatMap { culture -> CityStyle.values().map { CityLook(CityLook.LARGEST, it, culture = culture) } }
     private fun List<CityPlan.Building>.spots() = map { listOf(it.type, it.x, it.y, it.angle, it.scale) }
 
     @Test

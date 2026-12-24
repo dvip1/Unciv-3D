@@ -5,6 +5,8 @@ import com.unciv.logic.map.HexCoord
 import com.unciv.renderer3d.map.Biome
 import com.unciv.renderer3d.map.CityLook
 import com.unciv.renderer3d.map.CityStyle
+import com.unciv.renderer3d.map.Culture
+import com.unciv.renderer3d.map.Resource
 import com.unciv.renderer3d.map.WorldWonder
 import com.unciv.renderer3d.map.Feature
 import com.unciv.renderer3d.map.HexGeometry
@@ -65,6 +67,34 @@ class ShowcaseMap : RenderMap {
         for ((i, wonders) in WorldWonder.values().toList().chunked(5).withIndex())
             set(1 + i % 8 * 3, WONDER_ROW + 1, RenderTile(Biome.Grass, city = CityLook(1 + i % 4, CityStyle.values()[(i * 6 / 7).coerceAtMost(6)], walls = i % 3 == 1, wonders = wonders)))
         for (row in UNIQUE_ROW until UNIQUE_ROW + 5) for (column in 0 until COLUMNS) set(column, row, RenderTile(Biome.Grass))
+        // Cities by region from left to right, by era downwards
+        for (row in REGION_ROW until REGION_ROW + 7) for (column in 0 until COLUMNS) set(column, row, RenderTile(Biome.Grass))
+        for ((i, culture) in Culture.values().drop(1).withIndex()) for (era in 0..2)
+            set(1 + i * 6 + era % 2 * 3, REGION_ROW + 1 + era * 2, RenderTile(if (culture == Culture.Eastern) Biome.Desert else Biome.Grass, city = CityLook(3 + era % 2, CityStyle.values()[1 + era], era == 1, culture = culture)))
+        // Resources without and with their improvement
+        for (row in RESOURCE_ROW until RESOURCE_ROW + 9) for (column in 0 until COLUMNS) set(column, row, RenderTile(Biome.Plains))
+        for ((i, resource) in Resource.values().withIndex()) {
+            val biome = when (resource) {
+                Resource.Fish, Resource.Whales, Resource.Pearls, Resource.Crab -> Biome.Coast
+                Resource.Oil, Resource.Incense -> Biome.Desert
+                Resource.Deer, Resource.Furs -> Biome.Tundra
+                Resource.Horses, Resource.Cattle, Resource.Sheep, Resource.Citrus, Resource.Stone -> Biome.Grass
+                else -> Biome.Plains
+            }
+            val improvement = when (resource) {
+                Resource.Cattle, Resource.Sheep, Resource.Horses -> Improvement.Pasture
+                Resource.Deer, Resource.Bison, Resource.Ivory, Resource.Furs, Resource.Truffles -> Improvement.Camp
+                Resource.Marble, Resource.Stone -> Improvement.Quarry
+                Resource.Wheat -> Improvement.Farm
+                Resource.Oil -> Improvement.OilWell
+                Resource.Iron, Resource.Coal, Resource.Copper, Resource.Aluminum, Resource.Uranium, Resource.Gold, Resource.Silver, Resource.Gems, Resource.Salt -> Improvement.Mine
+                else -> if (biome == Biome.Coast) Improvement.FishingBoats else Improvement.Plantation
+            }
+            set(i % 12 * 2, RESOURCE_ROW + i / 12 * 3, RenderTile(biome, resource = resource, vegetation = if (resource == Resource.Deer) Vegetation.Forest else Vegetation.None))
+            set(i % 12 * 2, RESOURCE_ROW + 1 + i / 12 * 3, RenderTile(biome, resource = resource, improvement = improvement))
+        }
+        for (column in 0..5) set(column, REGION_ROW + 6, RenderTile(if (column < 4) Biome.Grass else Biome.Desert, if (column == 2) Relief.Hill else Relief.Flat, if (column == 1 || column == 3) Vegetation.Forest else Vegetation.None,
+            fallout = true, improvement = if (column == 0) Improvement.Farm else null, pillaged = true))
         for (row in UNIT_ROW until UNIT_ROW + 5) for (column in 0 until COLUMNS) set(column, row, RenderTile(if (row < UNIT_ROW + 3) Biome.Grass else Biome.Coast))
     }
 
@@ -107,11 +137,13 @@ class ShowcaseMap : RenderMap {
 
     companion object {
         const val COLUMNS = 24
-        const val ROWS = 47
+        const val ROWS = 64
         const val UNIT_ROW = 19
         const val CITY_ROW = 25
         const val WONDER_ROW = 36
         const val UNIQUE_ROW = 42
+        const val REGION_ROW = 48
+        const val RESOURCE_ROW = 55
         fun at(column: Int, row: Int) = HexGeometry.fromColumnRow(column - COLUMNS / 2, ROWS / 2 - row)
     }
 }

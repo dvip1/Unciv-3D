@@ -134,8 +134,10 @@ class ChunkMesher(private val map: RenderMap, seed: Int = 1337) {
                 terrain[offset++] = normal[0]
                 terrain[offset++] = normal[1]
                 terrain[offset++] = normal[2]
-                terrain[offset++] = pack(s.grass, s.plains, s.desert, s.tundra)
-                terrain[offset++] = pack(s.snow, s.mountain, s.forest + s.jungle + 0.8f * s.marsh, s.unexplored)
+                // Where there is fallout, the biomes don't add up. That's how the shader knows.
+                val biomes = 1 - 0.5f * s.fallout
+                terrain[offset++] = pack(s.grass * biomes, s.plains * biomes, s.desert * biomes, s.tundra * biomes)
+                terrain[offset++] = pack(s.snow * biomes, s.mountain, s.forest + s.jungle + 0.8f * s.marsh, s.unexplored)
                 terrain[offset++] = pack(s.fog, max(s.sea, if (s.marsh > 0.02f) 0f else s.pool), s.jungle + 0.5f * s.marsh, s.hill)
                 terrain[offset++] = s.river
                 if (!hasWater) continue

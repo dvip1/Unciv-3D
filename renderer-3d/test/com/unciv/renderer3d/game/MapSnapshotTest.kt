@@ -21,6 +21,8 @@ import com.unciv.models.ruleset.tile.TerrainType
 import com.unciv.renderer3d.map.Biome
 import com.unciv.renderer3d.map.CityLook
 import com.unciv.renderer3d.map.CityStyle
+import com.unciv.renderer3d.map.Culture
+import com.unciv.renderer3d.map.Resource
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.Improvement
 import com.unciv.renderer3d.map.Relief
@@ -140,7 +142,7 @@ class MapSnapshotTest {
     @Test
     fun `everything in the base rulesets that needs a model has one`() {
         createGame()
-        val withoutModel = setOf("City center", "Road", "Railroad", "Repair", "Cancel improvement order", "Fallout")
+        val withoutModel = setOf("City center", "Road", "Railroad", "Repair", "Cancel improvement order")
         val handledElsewhere = setOf(Constants.hill, Constants.forest, Constants.jungle, Constants.river)
         for (ruleset in RulesetCache.values) {
             val improvements = ruleset.tileImprovements.keys.filter { !it.startsWith(Constants.remove) }
@@ -179,6 +181,49 @@ class MapSnapshotTest {
     fun `world wonders have the names of the rulesets`() {
         val names = RulesetCache.values.flatMap { it.buildings.keys }.toSet()
         assertEquals(emptyList<String>(), WorldWonder.values().map { it.title }.filter { it !in names })
+    }
+
+    @Test
+    fun `resources are only shown to those who can see them`() {
+        val game = createGame()
+        game.exploreAll()
+        val tile = game.tileMap.values.first { it.isLand && !it.isCityCenter() }
+        tile.setTerrain(Constants.plains)
+        fun shown(resource: String): Resource? {
+            tile.setTileResource(resource)
+            tile.setTerrainTransients()
+            return game.snapshot().get(tile)!!.resource
+        }
+        assertEquals(Resource.Cattle, shown("Cattle"))
+        val without = game.snapshot().apply { assertNull(shown("Uranium")) }
+        // Nor may its hash or mesh tell that there is something
+        val hidden = game.snapshot()
+        tile.setTileResource(null as String?)
+        tile.setTerrainTransients()
+        val nothing = game.snapshot()
+        assertEquals(ChunkHashes(nothing).chunks, ChunkHashes(hidden).chunks)
+        assertFalse(ChunkHashes(without).chunks == ChunkHashes(nothing).chunks)
+        assertTrue(hidden.hasSameContent(nothing))
+        for (name in game.ruleset.tileResources.getValue("Uranium").revealedBy?.let { listOf(it) } ?: emptyList()) game.player.tech.addTechnology(name)
+        assertEquals(Resource.Uranium, shown("Uranium"))
+        val names = RulesetCache.values.flatMap { it.tileResources.values }.filter { it.name != "Jewelry" && it.name != "Porcelain" }.map { it.name }.toSet()
+        assertEquals(emptyList<String>(), names.filter { Resource.of(it) == null })
+    }
+
+    @Test
+    fun `cities are built in the style of their nation`() {
+        val game = createGame()
+        game.exploreAll()
+        val greece = game.getCivilization("Greece")
+        val tile = game.tileMap.values.first { it.isLand && !it.isImpassible() && it.getOwner() == null }
+        greece.addCity(tile.position)
+        fun culture() = game.snapshot().get(tile)!!.city!!.culture
+        assertEquals(Culture.Western, culture())
+        val nations = game.ruleset.nations
+        for ((name, expected) in listOf("Japan" to Culture.Asian, "Egypt" to Culture.Eastern, "The Maya" to Culture.American, "Iroquois" to Culture.Village)) {
+            greece.setNation(nations.getValue(name))
+            assertEquals(expected, culture())
+        }
     }
 
     @Test
@@ -342,7 +387,9 @@ class MapSnapshotTest {
             { tile -> tile.setTerrain(Constants.plains); tile.improvement = "Farm"; game.player.setLastSeenImprovement(tile.position, "Farm") },
             { it.improvementIsPillaged = !it.improvementIsPillaged },
             { tile -> tile.roadStatus = RoadStatus.Road; tile.neighbors.forEach { it.roadStatus = RoadStatus.Road } },
-            { it.setTerrain(Constants.mountain); it.naturalWonder = "Mount Fuji" }
+            { it.setTerrain(Constants.mountain); it.naturalWonder = "Mount Fuji" },
+            { it.setTerrain(Constants.plains, "Fallout") },
+            { it.setTerrain(Constants.grassland); it.improvement = null; it.setTileResource("Cattle"); it.setTerrainTransients() }
         )
         repeat(36) { round ->
             changes[round % changes.size](game.tileMap.values.random(random))

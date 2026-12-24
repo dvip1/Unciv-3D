@@ -41,6 +41,17 @@ enum class Wonder(val title: String, val inWater: Boolean = false) {
     }
 }
 
+/** What there is to be found on a tile, by the name in the rulesets */
+enum class Resource {
+    Cattle, Sheep, Deer, Bananas, Wheat, Stone, Fish, Bison, Horses, Iron, Coal, Oil, Aluminum, Uranium, Furs, Cotton, Dyes, Gems, Gold, Silver, Incense, Ivory, Silk, Spices, Wine, Sugar,
+    Marble, Whales, Pearls, Citrus, Copper, Cocoa, Crab, Salt, Truffles;
+
+    companion object {
+        private val byTitle = values().associateBy { it.name }
+        fun of(title: String?) = if (title == "Gold Ore") Gold else byTitle[title]
+    }
+}
+
 /** Wonders built in cities, as far as there is anything to be seen of them */
 enum class WorldWonder(val title: String) {
     Pyramids("The Pyramids"), Stonehenge("Stonehenge"), Artemis("Temple of Artemis"), GreatLibrary("The Great Library"), Mausoleum("Mausoleum of Halicarnassus"),
@@ -63,9 +74,13 @@ enum class Road { None, Road, Railroad }
 /** How cities of an era are built */
 enum class CityStyle { Ancient, Classical, Medieval, Renaissance, Industrial, Modern, Future }
 
+/** Where in the world a city could be, which makes a difference until industry makes them all look alike. [Village] is about building with wood and thatch. */
+enum class Culture { Western, Asian, Eastern, American, Village }
+
 /** @property size 1 to [LARGEST]
  *  @property wonders in the order of the enum */
-data class CityLook(val size: Int = 3, val style: CityStyle = CityStyle.Classical, val walls: Boolean = false, val wonders: List<WorldWonder> = emptyList()) {
+data class CityLook(val size: Int = 3, val style: CityStyle = CityStyle.Classical, val walls: Boolean = false, val wonders: List<WorldWonder> = emptyList(),
+    val culture: Culture = Culture.Western) {
     companion object {
         const val LARGEST = 4
         fun sizeOf(population: Int) = if (population < 5) 1 else if (population < 10) 2 else if (population < 17) 3 else LARGEST
@@ -91,6 +106,9 @@ data class RenderTile(
     val improvement: Improvement? = null,
     val pillaged: Boolean = false,
     val wonder: Wonder? = null,
+    val fallout: Boolean = false,
+    /** Only if the player has the technology to see it */
+    val resource: Resource? = null,
     /** Two bits per neighbor, see [roadTo] */
     val roads: Int = 0,
     /** Atlas region of a visible unit's icon */

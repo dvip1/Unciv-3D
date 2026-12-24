@@ -10,6 +10,7 @@ import com.unciv.renderer3d.map.Improvement
 import com.unciv.renderer3d.map.Relief
 import com.unciv.renderer3d.map.RenderMap
 import com.unciv.renderer3d.map.RenderTile
+import com.unciv.renderer3d.map.Resource
 import com.unciv.renderer3d.map.Road
 import com.unciv.renderer3d.map.Vegetation
 import com.unciv.renderer3d.render.PropGeometry
@@ -71,6 +72,8 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
         if (tile.roads != 0) addRoads(hex, tile)
         tile.city?.let { return addCity(hex, it) }
         if (tile.improvement != null) ImprovementKit(hex, tile).build()
+        else if (tile.resource != null) ImprovementKit(hex, tile).addWild(tile.resource)
+        if (tile.fallout && !tile.biome.isWater) ImprovementKit(hex, tile).addFallout()
         when (tile.feature) {
             Feature.Ice -> addIce(hex)
             Feature.Oasis, Feature.Lake, Feature.Atoll, Feature.Spring -> addShoreGrowth(hex, tile.feature)
@@ -128,7 +131,10 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
             }
             val pick = random(hex, attempt * 5 + 2)
             val variant = random(hex, attempt * 5 + 5000)
+            // Only some trunks are left
+            if (tile.fallout && pick < 0.45f) continue
             val type = when {
+                tile.fallout -> if (variant < 0.4f) PropType.DeadTree0 else if (variant < 0.75f) PropType.DeadTree1 else PropType.DeadTree2
                 jungle -> if (variant < 0.12f) PropType.Palm else if (variant < 0.6f) PropType.Jungle0 else PropType.Jungle1
                 pick < coniferChance -> if (variant < 0.55f) PropType.Conifer0 else PropType.Conifer1
                 else -> if (variant < 0.4f) PropType.Broadleaf0 else if (variant < 0.75f) PropType.Broadleaf1 else PropType.Broadleaf2
@@ -140,6 +146,7 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
     /** Grass, bushes and stones in loose groups, so open ground does not look empty */
     private fun addUndergrowth(hex: HexCoord, tile: RenderTile) {
         val wooded = tile.vegetation != Vegetation.None
+        if (tile.fallout) return
         for (group in 0 until 7) {
             val n = 10000 + group * 100
             val angle = random(hex, n) * 6.28f
@@ -393,20 +400,22 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
             when (tile.improvement!!) {
                 Improvement.Farm -> fields(Surface.Wheat, Surface.Crops, Surface.Soil) { building(PropType.Barn, 1.1f, 0.10f); repeat(3) { scatter(PropType.Haystack, 1f, 0.03f) } }
                 Improvement.Polder -> fields(Surface.Crops, Surface.Crops, Surface.Soil) { building(PropType.Windmill, 1.5f, 0.09f); building(PropType.Windmill, 1.4f, 0.09f); scatter(PropType.House1, 1.1f, 0.06f) }
-                Improvement.Plantation -> { building(PropType.Barn, 1f, 0.10f); orchard() }
+                Improvement.Plantation -> { building(PropType.Barn, 1f, 0.10f); orchard(crops[tile.resource]) }
                 Improvement.TerraceFarm -> terraces()
-                Improvement.Pasture -> { building(PropType.Barn, 1.05f, 0.10f); pen(); animals() }
+                Improvement.Pasture -> { building(PropType.Barn, 1.05f, 0.10f); pen(); animals() } // The herd stays inside
                 Improvement.Mine -> {
                     building(PropType.MineEntrance, 1.45f, 0.20f)
                     building(PropType.Headframe, 1.25f, 0.10f)
                     repeat(3) { scatter(PropType.Cart, 1.1f, 0.035f) }
-                    repeat(5) { scatter(PropType.Rock1, 0.9f, 0.05f) }
+                    val ore = ores[tile.resource]
+                    repeat(5) { scatter(if (it < 3 && ore != null) ore else PropType.Rock1, if (it < 3 && ore != null) 1.4f else 0.9f, 0.05f) }
                     patch(0.50f)
                 }
                 Improvement.Quarry -> {
                     building(PropType.Quarry, 1.45f, 0.24f)
                     building(PropType.Crane, 1.3f, 0.07f)
                     scatter(PropType.Crane, 1.2f, 0.07f)
+                    ores[tile.resource]?.let { ore -> repeat(3) { scatter(ore, 1.2f, 0.05f) } }
                     repeat(3) { scatter(PropType.Cart, 1.1f, 0.035f) }
                     patch(0.56f)
                 }
@@ -428,6 +437,7 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
                     scatter(PropType.Tent, 1.3f, 0.09f, 0.45f)
                     scatter(PropType.Campfire, 1.2f, 0.035f, 0.3f)
                     repeat(2) { scatter(PropType.Rack, 1.3f, 0.05f, 0.5f) }
+                    herds[tile.resource]?.let { herd(it, 4, 0.66f) }
                 }
                 Improvement.OilWell -> {
                     building(PropType.Derrick, 1.5f, 0.08f)
@@ -438,6 +448,7 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
                 Improvement.FishingBoats -> {
                     repeat(4) { val a = next(0f, 1.57f) + it * 1.57f; afloat(PropType.Boat, 1.9f, 0.46f * cos(a), 0.46f * sin(a)) }
                     repeat(2) { val a = next(0f, 3.14f) + it * 3.14f; afloat(PropType.Buoys, 1.5f, 0.42f * cos(a), 0.42f * sin(a)) }
+                    tile.resource?.let(::addInWater)
                 }
                 Improvement.Fort -> building(PropType.Fort, 1.75f, 0.24f)
                 Improvement.Citadel -> building(PropType.Citadel, 1.5f, 0.38f)
@@ -578,7 +589,7 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
         }
         private val worked = ArrayList<Spot>()
 
-        private fun orchard() {
+        private fun orchard(crop: PropType?) {
             val turn = next() * 3.14f
             for (row in -7..7) for (column in -8..8) {
                 val u = column * 0.10f + next(-0.012f, 0.012f)
@@ -586,10 +597,12 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
                 val dx = u * cos(turn) - v * sin(turn)
                 val dy = u * sin(turn) + v * cos(turn)
                 val size = next(1.15f, 1.5f)
+                // Those models are groups of plants
+                if (crop != null && (row + column) % 2 != 0) continue
                 if (tile.pillaged && next() < 0.6f) continue
                 if (dx * dx + dy * dy > 0.72f || isTaken(dx, dy, 0.05f)) continue
                 val s = land(hex, dx, dy) ?: continue
-                place(hex, dx, dy, s, PropType.Bush, size, n)
+                place(hex, dx, dy, s, crop ?: PropType.Bush, size, n)
             }
             taken += Spot(0f, 0f, 0.80f)
         }
@@ -673,8 +686,70 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
         }
 
         private fun animals() {
-            val type = if (next() < 0.5f) PropType.Sheep else PropType.Cow
-            if (!tile.pillaged) repeat(9) { scatter(type, 1.35f, 0.035f, 0.46f) }
+            val types = herds[tile.resource] ?: listOf(if (next() < 0.5f) PropType.Sheep else PropType.Cow)
+            if (!tile.pillaged) repeat(9) { scatter(types[it * 3 / 9 % types.size], 1.6f, 0.035f, 0.46f) }
+        }
+
+        /** Loosely together, off the middle, where units are */
+        private fun herd(types: List<PropType>, count: Int, distance: Float) {
+            for (attempt in 0 until 8) {
+                val angle = next() * 6.28f
+                val x = distance * cos(angle)
+                val y = distance * sin(angle)
+                if (foundation(x, y, 0.12f) == null || isTaken(x, y, 0.05f)) continue
+                val heading = next() * 6.28f
+                var placed = 0
+                for (i in 0 until count * 3) {
+                    val dx = x + next(-0.25f, 0.25f)
+                    val dy = y + next(-0.25f, 0.25f)
+                    if (isTaken(dx, dy, 0.045f)) continue
+                    val height = foundation(dx, dy, 0.035f) ?: continue
+                    taken += Spot(dx, dy, 0.045f)
+                    put(types[placed % types.size], hex, dx, dy, height - 0.003f, 2.2f * next(0.92f, 1.08f), heading + next(-0.7f, 0.7f), next())
+                    if (++placed == count) break
+                }
+                return
+            }
+        }
+
+        /** What nobody makes use of yet */
+        fun addWild(resource: Resource) {
+            if (tile.biome.isWater) return addInWater(resource)
+            herds[resource]?.let { return herd(it, if (it[0] == PropType.Elephant) 3 else 5, 0.50f) }
+            ores[resource]?.let { ore -> return patches(ore, 4, 1.8f, 0.09f) }
+            crops[resource]?.let { crop -> return patches(crop, 7, if (crop == PropType.Palm) 0.8f else 1.5f, 0.075f) }
+        }
+
+        /** Close to each other, but with units in between if need be */
+        private fun patches(type: PropType, count: Int, scale: Float, radius: Float) {
+            val direction = next() * 6.28f
+            for (i in 0 until count * 4) {
+                if (taken.count { it.radius == radius } == count) return
+                val angle = direction + next(-0.9f, 0.9f)
+                val distance = next(0.32f, 0.72f)
+                val dx = distance * cos(angle)
+                val dy = distance * sin(angle)
+                if (isTaken(dx, dy, radius)) continue
+                val height = foundation(dx, dy, radius * 0.7f) ?: continue
+                taken += Spot(dx, dy, radius)
+                put(type, hex, dx, dy, height - 0.003f, scale * next(0.85f, 1.1f), next() * 6.28f, next())
+            }
+        }
+
+        private fun addInWater(resource: Resource) {
+            val type = swimmers[resource] ?: return
+            val count = if (type == PropType.Whale) 2 else 4
+            repeat(count) {
+                val angle = (it + next(0.1f, 0.6f)) / count * 6.28f + 0.8f
+                val distance = next(0.52f, 0.66f)
+                afloat(type, if (type == PropType.Whale) 1.6f else 1.5f, distance * cos(angle), distance * sin(angle))
+            }
+        }
+
+        fun addFallout() {
+            repeat(3) { scatter(PropType.Toxic, next(0.9f, 1.4f), 0.07f, 0.70f) }
+            repeat(3) { scatter(if (it == 0) PropType.DeadTree0 else PropType.DeadTree2, 1f, 0.05f) }
+            repeat(4) { scatter(PropType.Rock1, 0.9f, 0.04f) }
         }
     }
 
@@ -692,5 +767,12 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
             Surface.Dirt to floatArrayOf(0.40f, 0.31f, 0.21f), Surface.Road to floatArrayOf(0.36f, 0.265f, 0.165f), Surface.Rail to floatArrayOf(0.46f, 0.41f, 0.35f),
             Surface.Wheat to floatArrayOf(0.44f, 0.325f, 0.11f), Surface.Crops to floatArrayOf(0.135f, 0.20f, 0.05f), Surface.Soil to floatArrayOf(0.27f, 0.19f, 0.115f), Surface.Wall to floatArrayOf(0.40f, 0.35f, 0.27f)
         )
+        val herds = mapOf(Resource.Cattle to listOf(PropType.Cow), Resource.Sheep to listOf(PropType.Sheep), Resource.Horses to listOf(PropType.Horse, PropType.Horse, PropType.WhiteHorse), Resource.Deer to listOf(PropType.Deer),
+            Resource.Bison to listOf(PropType.Bison), Resource.Ivory to listOf(PropType.Elephant), Resource.Furs to listOf(PropType.Fox))
+        val ores = mapOf(Resource.Iron to PropType.Iron, Resource.Coal to PropType.Coal, Resource.Copper to PropType.Copper, Resource.Aluminum to PropType.Aluminum, Resource.Uranium to PropType.Uranium, Resource.Gold to PropType.Gold,
+            Resource.Silver to PropType.Silver, Resource.Gems to PropType.Gems, Resource.Salt to PropType.Salt, Resource.Marble to PropType.Marble, Resource.Stone to PropType.Stone, Resource.Oil to PropType.Oil)
+        val crops = mapOf(Resource.Bananas to PropType.Palm, Resource.Wheat to PropType.Wheat, Resource.Cotton to PropType.Cotton, Resource.Dyes to PropType.Dyes, Resource.Incense to PropType.Incense, Resource.Silk to PropType.Silk,
+            Resource.Spices to PropType.Spices, Resource.Wine to PropType.Wine, Resource.Sugar to PropType.Sugar, Resource.Citrus to PropType.Citrus, Resource.Cocoa to PropType.Cocoa, Resource.Truffles to PropType.Truffles)
+        val swimmers = mapOf(Resource.Fish to PropType.Fish, Resource.Whales to PropType.Whale, Resource.Crab to PropType.Crab)
     }
 }

@@ -1,6 +1,6 @@
 # Overnight work
 
-**Status:** ACTIVE 2026-12-25 02:08 IST
+**Status:** ACTIVE 2026-12-25 02:17 IST
 
 ## Done
 - Setup: `renderer-3d/dev/software.sh` (virtual screen with software rendering), harness fixes for slow machines, and a real bug: with several background threads, terrain heights of an older map could replace the newer ones, so clicks and units were placed by outdated ground until the next change (`BackgroundField`, with test).
@@ -12,12 +12,13 @@
 - **E. Graphics settings**: Options > Display > "Quality of the 3D map" (low, medium, high, ultra), applied at once. Low also uses simpler models from closer up.
 - **F. Less clutter**: icons of improvements are hidden in 3D where there is a model (60 down to 4 in the test map), with a setting to get them back. Pillaged ones keep theirs. Trees make room along borders, so these stay readable in forests. Pictures: `docs/overnight/icons.jpg`.
 - **G. Unique units**: 28 new models (Samurai, Legion, Keshik, Ship of the Line, Panzer, Hoplite, Persian Immortal, Jaguar, Mohawk Warrior, Landsknecht, Berserker, Slinger, Chu-Ko-Nu, Musketeer, Janissary, Tercio, Minuteman, Norwegian Ski Infantry, Foreign Legion, Conquistador, Cataphract, Mandekalu Cavalry, Sipahi, Cossack, Hussar, Ballista, Hwach'a, Quinquereme). The common Swordsman and Spearman look plainer now, so Legion and Hoplite stand out. Pictures: `docs/overnight/unique-units.jpg`.
+- **H. City styles, fallout, resources**: from the classical to the renaissance era cities look Western, Asian, Middle Eastern, Mesoamerican or like timber villages, by nation (`MapSnapshot.cultures`; mods can use the `style` of a nation). Fallout turns the ground to ash with dead trees and puddles. 33 of the 34 resources that lie on the map have models, wild and as part of their improvement (pearls have none; jewelry and porcelain are never on the map). Resources the player lacks the technology for never reach the renderer (tested). Pictures: `docs/overnight/city-styles.jpg`, `resources.jpg`, `fallout.jpg`.
 
 ## In progress
-- H: city styles, Fallout, resources
+- I: atmosphere
 
 ## Next
-- H to L
+- J to L
 
 ## Decisions
 - Cities: size steps are population 1-4, 5-9, 10-16, 17+. Population, defense strength and era are visible to everybody on the 2D map (city button, tile images), also in fog, so the 3D city uses these three and nothing else. Buildings other than walls are not public and not shown. Atomic uses the modern look, information the future one.

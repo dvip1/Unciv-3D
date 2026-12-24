@@ -3,7 +3,7 @@ package com.unciv.renderer3d.terrain
 import com.unciv.renderer3d.map.Wonder
 import com.unciv.renderer3d.map.WorldWonder
 
-/** Models in resources/models3d, see assets-src/make_models.py, make_structures.py and make_cities.py */
+/** Models in resources/models3d, see assets-src/make_models.py, make_structures.py, make_cities.py, make_styles.py and make_resources.py */
 enum class PropType(val file: String, val model: String) {
     Broadleaf0("nature", "broadleaf0"), Broadleaf1("nature", "broadleaf1"), Broadleaf2("nature", "broadleaf2"),
     Conifer0("nature", "conifer0"), Conifer1("nature", "conifer1"),
@@ -31,6 +31,17 @@ enum class PropType(val file: String, val model: String) {
     Manufactory("works", "manufactory"), Customs("works", "customs"), Shrine("works", "shrine"), Moai("works", "moai"),
     Windmill("works", "windmill"), Ruin("works", "ruin"), Rubble("works", "rubble"),
     Barbarians("works", "barbarians"), Bridge("works", "bridge"), Ice0("works", "ice0"), Ice1("works", "ice1"),
+
+    AsiaHouse0("styles", "asia_house0"), AsiaHouse1("styles", "asia_house1"), AsiaHouse2("styles", "asia_house2"), AsiaPalace("styles", "asia_palace"), Pagoda("styles", "pagoda"), AsiaTemple("styles", "asia_temple"),
+    EastHouse0("styles", "east_house0"), EastHouse1("styles", "east_house1"), EastHouse2("styles", "east_house2"), Ziggurat("styles", "ziggurat"), Mosque("styles", "mosque"), Bazaar("styles", "bazaar"),
+    MayaHouse0("styles", "maya_house0"), MayaHouse1("styles", "maya_house1"), MayaPalace("styles", "maya_palace"), StepPyramid("styles", "step_pyramid"), BallCourt("styles", "ball_court"),
+
+    Horse("resources", "horse"), WhiteHorse("resources", "horse_white"), Deer("resources", "deer"), Bison("resources", "bison"), Elephant("resources", "elephant"), Fox("resources", "fox"),
+    Fish("resources", "fish"), Whale("resources", "whale"), Crab("resources", "crab"), Iron("resources", "iron"), Coal("resources", "coal"), Copper("resources", "copper"), Aluminum("resources", "aluminum"),
+    Uranium("resources", "uranium"), Gold("resources", "gold"), Silver("resources", "silver"), Gems("resources", "gems"), Salt("resources", "salt"), Marble("resources", "marble"), Stone("resources", "stone"),
+    Oil("resources", "oil"), Cotton("resources", "cotton"), Dyes("resources", "dyes"), Spices("resources", "spices"), Cocoa("resources", "cocoa"), Citrus("resources", "citrus"), Silk("resources", "silk"),
+    Incense("resources", "incense"), Truffles("resources", "truffles"), Sugar("resources", "sugar"), Wine("resources", "wine"), Wheat("resources", "wheat"),
+    Toxic("resources", "toxic"), DeadTree0("resources", "dead_tree0"), DeadTree1("resources", "dead_tree1"), DeadTree2("resources", "dead_tree2"),
 
     Fuji("wonders", "fuji"), Kilimanjaro("wonders", "kilimanjaro"), Krakatoa("wonders", "krakatoa"), Gibraltar("wonders", "gibraltar"),
     Potosi("wonders", "potosi"), Kailash("wonders", "kailash"), Sinai("wonders", "sinai"), SriPada("wonders", "sri_pada"),

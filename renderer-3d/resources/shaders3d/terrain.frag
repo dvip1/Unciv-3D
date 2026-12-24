@@ -172,6 +172,17 @@ void main() {
     }
     albedo = mix(albedo, albedo * 0.42 + vec3(0.062, 0.050, 0.030), bank * 0.85);
 
+    // What is missing from the biomes, see ChunkMesher
+    float fallout = 2.0 * (1.0 - dot(v_biomes, vec4(1.0)) - v_features.x - sea - unexplored);
+    if (fallout > 0.1) {
+        float ashen = smoothstep(0.25, 0.75, fallout + (n1.r - 0.5) * 0.9 + (n2.g - 0.5) * 0.3);
+        Ground g = ground(ROCK, uv * 1.4, dx * 1.4, dy * 1.4);
+        vec3 ash = mix(vec3(0.080, 0.074, 0.066), vec3(0.150, 0.138, 0.118), mottled);
+        ash = mix(ash, vec3(0.185, 0.200, 0.060), smoothstep(0.52, 0.68, n1.g * 0.7 + n2.r * 0.3) * 0.75);
+        albedo = mix(albedo, ash * mix(vec3(1.0), g.tint, 0.7), ashen * 0.92);
+        slope = mix(slope, g.slope * 0.7, ashen);
+    }
+
     float roughGround = mix(0.75, 1.0, max(rockiness, 0.4 * v_state.w)) * mix(0.55, 1.0, u_detail) * (1.0 - smoothstep(0.1, 0.5, unexplored));
     slope = slope * 0.75 - noiseSlope(n1) * 0.35;
     normal = normalize(normal + vec3(slope.x, 0.0, -slope.y) * roughGround);
