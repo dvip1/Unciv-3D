@@ -134,6 +134,19 @@ project(":desktop") {
     }
 }
 
+// Experimental desktop-only 3D map renderer. Android and web must not depend on this.
+project(":renderer-3d") {
+    apply(plugin = "kotlin")
+
+    dependencies {
+        "implementation"(project(":core"))
+        "implementation"(rootProject.libs.gdx)
+        "implementation"(rootProject.libs.gdx.backend.desktop)
+        "implementation"(gdxNatives("desktop"))
+        "implementation"(rootProject.libs.gdx.gltf)
+    }
+}
+
 // For server-side
 project(":server") {
     apply(plugin = "kotlin")

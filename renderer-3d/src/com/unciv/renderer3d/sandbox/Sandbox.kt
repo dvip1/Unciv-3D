@@ -1,0 +1,302 @@
+package com.unciv.renderer3d.sandbox
+
+import com.badlogic.gdx.ApplicationAdapter
+import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.Input
+import com.badlogic.gdx.InputAdapter
+import com.badlogic.gdx.InputMultiplexer
+import com.badlogic.gdx.files.FileHandle
+import com.badlogic.gdx.graphics.GL20
+import com.badlogic.gdx.graphics.Pixmap
+import com.badlogic.gdx.graphics.PixmapIO
+import com.badlogic.gdx.graphics.g2d.TextureAtlas
+import com.badlogic.gdx.graphics.glutils.FrameBuffer
+import com.badlogic.gdx.math.Vector3
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.badlogic.gdx.scenes.scene2d.Stage
+import com.badlogic.gdx.scenes.scene2d.ui.Image
+import com.badlogic.gdx.scenes.scene2d.ui.Label
+import com.badlogic.gdx.scenes.scene2d.ui.Skin
+import com.badlogic.gdx.scenes.scene2d.ui.Table
+import com.badlogic.gdx.utils.Align
+import com.badlogic.gdx.utils.viewport.ScreenViewport
+import com.unciv.renderer3d.map.HexGeometry
+import com.unciv.renderer3d.render.LookPreset
+import com.unciv.renderer3d.render.MapRenderer3D
+import com.unciv.renderer3d.render.QualitySettings
+import com.unciv.renderer3d.render.ShaderLibrary
+import com.unciv.renderer3d.terrain.TerrainField
+import com.unciv.ui.screens.basescreen.TextureArraySpriteBatch
+import java.io.File
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.round
+
+/** Standalone look-dev harness for [MapRenderer3D], independent of a running game */
+class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
+    private class View(val name: String, val column: Int, val row: Int, val zoom: Float, val yaw: Float = 0f)
+    private val views = listOf(
+        View("1-close", 7, 11, 0f),
+        View("2-normal", 7, 9, 0.5f),
+        View("3-strategic", 9, 9, 1f),
+        View("4-mountains-yaw", 10, 13, 0.25f, 0.5f),
+        View("5-fog-edge", 15, 11, 0.45f),
+        View("6-coast", 4, 5, 0.2f),
+    )
+
+    private val shaderDir = System.getProperty("renderer3d.shaderDir")?.let { File(it) }?.takeIf { it.isDirectory }
+    private lateinit var shaders: ShaderLibrary
+    private lateinit var renderer: MapRenderer3D
+    private lateinit var map: FixtureMap
+    private lateinit var field: TerrainField
+    private lateinit var stage: Stage
+    private lateinit var skin: Skin
+    private lateinit var icons: TextureAtlas
+    private lateinit var status: Label
+    private lateinit var tileInfo: Label
+    private var drawer: LookDevDrawer? = null
+    /** Actors following a 3D position */
+    private val markers = ArrayList<Pair<Actor, Vector3>>()
+
+    override fun create() {
+        println("GL: ${Gdx.gl.glGetString(GL20.GL_RENDERER)} | ${Gdx.gl.glGetString(GL20.GL_VERSION)}")
+        shaders = ShaderLibrary(shaderDir)
+        renderer = MapRenderer3D(shaders, QualitySettings(options.shadowMapSize, options.multisampling))
+        if (options.preset.exists()) renderer.look = LookPreset.fromJson(options.preset.readText())
+        map = FixtureMap(options.columns, options.rows, options.wrap)
+        field = TerrainField(map)
+        val start = System.nanoTime()
+        renderer.setMap(map)
+        println("Meshed ${map.explored.size} explored tiles in ${(System.nanoTime() - start) / 1_000_000} ms")
+
+        // Unciv's own batch, to prove that it works on this context and after our rendering
+        stage = Stage(ScreenViewport(), TextureArraySpriteBatch(1000))
+        skin = createSkin()
+        icons = TextureAtlas(Gdx.files.internal("ConstructionIcons.atlas"))
+        createHud()
+        jumpTo(views[1])
+        if (options.capture == null) {
+            installInput()
+            if (options.drawer) Gdx.app.postRunnable(::toggleDrawer)
+        }
+    }
+
+    private fun hexOf(view: View) = HexGeometry.fromColumnRow(view.column - options.columns / 2, view.row - options.rows / 2)
+    private fun jumpTo(view: View) = hexOf(view).let { renderer.camera.jump(HexGeometry.centerX(it), HexGeometry.centerY(it), view.zoom, view.yaw) }
+
+    private fun createHud() {
+        status = Label("", skin)
+        tileInfo = Label("Click a tile", skin)
+        stage.addActor(Table(skin).apply {
+            setFillParent(true)
+            top().left()
+            add(Table(skin).apply { background = skin.getDrawable("panel"); pad(6f, 12f, 6f, 12f); add(status) }).growX().row()
+            add().grow().row()
+            add(Table(skin).apply { background = skin.getDrawable("panel"); pad(8f, 12f, 8f, 12f); add(tileInfo) }).left()
+        })
+        for (hex in map.explored) {
+            val tile = map.get(hex.x, hex.y)!!
+            val x = HexGeometry.centerX(hex)
+            val y = HexGeometry.centerY(hex)
+            if (tile.settlement) addMarker(Label(" Rome  7 ", Label.LabelStyle(skin.get(Label.LabelStyle::class.java)).apply {
+                background = skin.getDrawable("panel")
+            }), x, y, 0.75f)
+            if (tile.unitIcon != null && tile.visible) addMarker(Table(skin).apply {
+                background = skin.getDrawable("panel")
+                add(Image(icons.findRegion(tile.unitIcon))).size(26f).pad(5f)
+                pack()
+            }, x, y, 0.35f)
+        }
+    }
+
+    private fun addMarker(actor: Actor, x: Float, y: Float, lift: Float) {
+        stage.addActor(actor)
+        actor.toBack()
+        markers += actor to Vector3(x, max(field.height(x, y), 0f) + lift, -y)
+    }
+
+    private fun toggleDrawer() {
+        drawer?.let { it.remove(); drawer = null; return }
+        drawer = LookDevDrawer(skin, renderer.look, ::savePreset, ::loadPreset, ::reloadShaders).also {
+            it.setSize(350f, stage.height - 50)
+            it.setPosition(stage.width, stage.height - 40, Align.topRight)
+            stage.addActor(it)
+        }
+    }
+
+    private fun savePreset() {
+        options.preset.absoluteFile.parentFile.mkdirs()
+        options.preset.writeText(renderer.look.toJson())
+        tileInfo.setText("Saved ${options.preset.canonicalPath}")
+    }
+
+    private fun loadPreset() {
+        if (!options.preset.exists()) return tileInfo.setText("No preset at ${options.preset.canonicalPath}")
+        renderer.look = LookPreset.fromJson(options.preset.readText())
+        toggleDrawer()
+        toggleDrawer()
+    }
+
+    private fun reloadShaders() {
+        shaders.reload()
+        tileInfo.setText(shaders.error ?: "Shaders reloaded")
+    }
+
+    private fun installInput() {
+        Gdx.input.inputProcessor = InputMultiplexer(stage, object : InputAdapter() {
+            private var lastX = 0
+            private var lastY = 0
+            private var moved = 0
+            override fun touchDown(x: Int, y: Int, pointer: Int, button: Int): Boolean {
+                stage.scrollFocus = null
+                lastX = x; lastY = y; moved = 0
+                return true
+            }
+            override fun touchDragged(x: Int, y: Int, pointer: Int): Boolean {
+                moved += abs(x - lastX) + abs(y - lastY)
+                renderer.camera.pan((x - lastX).toFloat(), (y - lastY).toFloat())
+                lastX = x; lastY = y
+                return true
+            }
+            override fun touchUp(x: Int, y: Int, pointer: Int, button: Int): Boolean {
+                if (moved < 6) select(x, y)
+                return true
+            }
+            override fun scrolled(amountX: Float, amountY: Float): Boolean {
+                renderer.camera.targetZoom += amountY * 0.06f
+                return true
+            }
+            override fun keyDown(key: Int): Boolean {
+                when (key) {
+                    Input.Keys.F5 -> reloadShaders()
+                    Input.Keys.TAB -> toggleDrawer()
+                    Input.Keys.G -> renderer.look.gridOpacity = if (renderer.look.gridOpacity > 0) 0f else 0.4f
+                    Input.Keys.R -> renderer.camera.targetYaw = 0f
+                    Input.Keys.ESCAPE -> Gdx.app.exit()
+                    in Input.Keys.NUM_1..Input.Keys.NUM_6 -> jumpTo(views[key - Input.Keys.NUM_1])
+                    else -> return false
+                }
+                return true
+            }
+        })
+        tileInfo.setText("Drag: pan | Wheel: zoom | Q/E: rotate, R: north | G: grid | 1-6: views | Tab: look-dev | Click: tile")
+    }
+
+    private fun select(screenX: Int, screenY: Int) {
+        val hit = renderer.camera.pick(renderer.camera.getPickRay(screenX.toFloat(), screenY.toFloat()), field) ?: return
+        val hex = HexGeometry.nearest(hit.first, hit.second)
+        val tile = map.get(hex.x, hex.y)
+        renderer.selected = HexGeometry.centerX(hex) to HexGeometry.centerY(hex)
+        tileInfo.setText("(${hex.x}, ${hex.y}) " + if (tile == null) "Unexplored" else listOfNotNull(
+            tile.biome.name, tile.relief.name, tile.vegetation.name.takeIf { it != "None" }, "fog of war".takeIf { !tile.visible }
+        ).joinToString())
+    }
+
+    override fun render() {
+        if (options.capture != null) {
+            capture(options.capture)
+            Gdx.app.exit()
+            return
+        }
+        val delta = Gdx.graphics.deltaTime
+        if (stage.keyboardFocus == null) {
+            if (Gdx.input.isKeyPressed(Input.Keys.Q)) renderer.camera.targetYaw += delta * 1.5f
+            if (Gdx.input.isKeyPressed(Input.Keys.E)) renderer.camera.targetYaw -= delta * 1.5f
+        }
+        status.setText("Unciv 3D sandbox    ${Gdx.graphics.framesPerSecond} fps    ${renderer.drawnTriangles / 1000}k triangles")
+        frame(delta, null, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
+    }
+
+    private fun frame(delta: Float, target: FrameBuffer?, width: Int, height: Int) {
+        renderer.update(delta)
+        renderer.render(target, width, height)
+        val point = Vector3()
+        for ((actor, position) in markers) {
+            renderer.camera.project(point.set(position), 0f, 0f, stage.width, stage.height)
+            actor.setPosition(round(point.x), round(point.y), Align.center)
+        }
+        target?.begin()
+        stage.viewport.apply()
+        stage.act(delta)
+        stage.draw()
+        target?.end()
+    }
+
+    override fun resize(width: Int, height: Int) {
+        if (options.capture == null) stage.viewport.update(width, height, true)
+    }
+
+    // region Capture
+
+    private fun capture(directory: File) {
+        directory.mkdirs()
+        val width = options.width
+        val height = options.height
+        val target = FrameBuffer(Pixmap.Format.RGBA8888, width, height, false)
+        stage.viewport.update(width, height, true)
+        status.setText("Unciv 3D sandbox    HUD drawn with Unciv's own sprite batch")
+        if (options.drawer) toggleDrawer()
+        for (view in views) {
+            jumpTo(view)
+            repeat(3) { frame(1 / 60f, target, width, height) }
+            target.begin()
+            val pixmap = Pixmap.createFromFrameBuffer(0, 0, width, height)
+            target.end()
+            PixmapIO.writePNG(FileHandle(File(directory, "${view.name}.png")), pixmap, 1, true)
+            pixmap.dispose()
+            check(Gdx.gl.glGetError() == GL20.GL_NO_ERROR) { "GL error while drawing ${view.name}" }
+        }
+        if (options.seconds > 0) for (view in views.take(3)) measure(view, target)
+        measureShadowStability()
+        target.dispose()
+    }
+
+    /** glFinish makes each sample cover the whole CPU + GPU cost of a frame, which is pessimistic compared to normal play */
+    private fun measure(view: View, target: FrameBuffer) {
+        jumpTo(view)
+        repeat(30) { frame(1 / 60f, target, target.width, target.height) }
+        Gdx.gl.glFinish()
+        val samples = ArrayList<Double>()
+        val end = System.nanoTime() + options.seconds * 1_000_000_000L
+        while (System.nanoTime() < end) {
+            val start = System.nanoTime()
+            renderer.camera.targetX += 0.01f
+            frame(1 / 60f, target, target.width, target.height)
+            Gdx.gl.glFinish()
+            samples += (System.nanoTime() - start) / 1e6
+        }
+        samples.sort()
+        val worst = samples.takeLast(max(1, samples.size / 100)).average()
+        println(String.format(Locale.ROOT, "%-12s %dx%d avg %.2f ms (%.0f fps), 1%% low %.2f ms (%.0f fps), %d frames, %dk triangles",
+            view.name, target.width, target.height, samples.average(), 1000 / samples.average(), worst, 1000 / worst, samples.size, renderer.drawnTriangles / 1000))
+    }
+
+    /** While panning, the ground must only ever move by whole shadow texels. Otherwise shadow edges crawl. */
+    private fun measureShadowStability() {
+        var worst = 0f
+        for (view in views.take(3)) {
+            jumpTo(view)
+            renderer.camera.update(0f)
+            val first = renderer.shadowTexelPosition(0f, 0f)
+            for (step in 1..200) {
+                renderer.camera.jump(renderer.camera.targetX + 0.0137f, renderer.camera.targetY + 0.0071f, view.zoom)
+                renderer.camera.update(0f)
+                val now = renderer.shadowTexelPosition(0f, 0f)
+                for (moved in listOf(now.x - first.x, now.y - first.y)) worst = max(worst, abs(moved - round(moved)))
+            }
+        }
+        println(String.format(Locale.ROOT, "Shadow stability: worst sub-texel drift %.4f texels over 600 camera steps", worst))
+    }
+
+    // endregion
+
+    override fun dispose() {
+        stage.batch.dispose()
+        stage.dispose()
+        skin.dispose()
+        icons.dispose()
+        renderer.dispose()
+        shaders.dispose()
+    }
+}

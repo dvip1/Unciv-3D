@@ -1,0 +1,61 @@
+#version 330
+// Shared by all scene shaders. Colors are linear.
+uniform vec3 u_sunDirection; // towards the sun
+uniform vec3 u_sunColor;
+uniform vec3 u_skyColor;
+uniform vec3 u_groundColor;
+uniform vec3 u_cameraPosition;
+uniform float u_saturation;
+uniform vec4 u_haze; // rgb, density
+uniform float u_hazeStart;
+uniform mat4 u_shadowMatrix[2];
+uniform vec2 u_shadowTexel; // world size of a shadow texel per cascade
+uniform float u_shadowStrength;
+uniform float u_shadowBias;
+uniform sampler2DShadow u_shadowNear;
+uniform sampler2DShadow u_shadowFar;
+uniform sampler2D u_noise; // r, g: independent fbm; b, a: slope of r
+
+vec2 noiseSlope(vec4 noise) { return (noise.ba - 0.5) * 5.0; }
+
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+float pcf(sampler2DShadow map, vec3 uv) {
+    vec2 texel = 1.0 / vec2(textureSize(map, 0));
+    float sum = 0.0;
+    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++)
+        sum += texture(map, vec3(uv.xy + vec2(x, y) * texel * 1.2, uv.z));
+    return sum / 9.0;
+}
+
+float edgeFade(vec3 uv) {
+    vec2 d = min(uv.xy, 1.0 - uv.xy);
+    return smoothstep(0.01, 0.06, min(d.x, d.y));
+}
+
+float sunlight(vec3 position, vec3 normal) {
+    float slope = 1.0 - clamp(dot(normal, u_sunDirection), 0.0, 1.0);
+    vec3 nearUv = (u_shadowMatrix[0] * vec4(position + normal * u_shadowTexel.x * (1.0 + 2.0 * slope), 1.0)).xyz * 0.5 + 0.5;
+    vec3 farUv = (u_shadowMatrix[1] * vec4(position + normal * u_shadowTexel.y * (1.0 + 2.0 * slope), 1.0)).xyz * 0.5 + 0.5;
+    nearUv.z -= u_shadowBias;
+    farUv.z -= u_shadowBias;
+    float nearWeight = edgeFade(nearUv);
+    float lit = 1.0;
+    if (nearWeight < 1.0) lit = mix(1.0, pcf(u_shadowFar, farUv), edgeFade(farUv));
+    if (nearWeight > 0.0) lit = mix(lit, pcf(u_shadowNear, nearUv), nearWeight);
+    return mix(1.0, lit, u_shadowStrength);
+}
+
+vec3 ambient(vec3 normal) { return mix(u_groundColor, u_skyColor, normal.y * 0.5 + 0.5); }
+
+// Explored tiles outside of sight: calmer and greyer, but still readable
+vec3 fogOfWar(vec3 color, float fog) {
+    vec3 muted = mix(vec3(luma(color)), color, 0.28) * vec3(0.50, 0.50, 0.53);
+    return mix(color, muted, smoothstep(0.25, 0.75, fog));
+}
+
+vec3 finish(vec3 color, vec3 position) {
+    color = max(mix(vec3(luma(color)), color, u_saturation), 0.0);
+    float distance = max(length(u_cameraPosition - position) - u_hazeStart, 0.0);
+    return mix(color, u_haze.rgb, 1.0 - exp(-distance * u_haze.a));
+}

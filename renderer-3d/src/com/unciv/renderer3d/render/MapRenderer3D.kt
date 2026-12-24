@@ -1,0 +1,363 @@
+package com.unciv.renderer3d.render
+
+import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.graphics.GL20
+import com.badlogic.gdx.graphics.GL30
+import com.badlogic.gdx.graphics.Mesh
+import com.badlogic.gdx.graphics.Texture
+import com.badlogic.gdx.graphics.VertexAttribute
+import com.badlogic.gdx.graphics.VertexAttributes.Usage
+import com.badlogic.gdx.graphics.glutils.FrameBuffer
+import com.badlogic.gdx.graphics.glutils.GLFrameBuffer
+import com.badlogic.gdx.graphics.glutils.ShaderProgram
+import com.badlogic.gdx.math.Frustum
+import com.badlogic.gdx.math.Vector3
+import com.badlogic.gdx.utils.Disposable
+import com.unciv.renderer3d.map.HexGeometry
+import com.unciv.renderer3d.map.RenderMap
+import com.unciv.renderer3d.terrain.ChunkData
+import com.unciv.renderer3d.terrain.ChunkMesher
+import com.unciv.renderer3d.terrain.PropType
+import com.unciv.renderer3d.terrain.TerrainField
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+class QualitySettings(val shadowMapSize: Int = 2048, val multisampling: Int = 4)
+
+/**
+ * Draws a [RenderMap] into the current backbuffer or a given framebuffer. Requires an OpenGL 3.3 capable context with [Gdx.gl30].
+ *
+ * Holds no reference to any screen, so it can outlive the WorldScreen instances Unciv creates each turn.
+ */
+class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: QualitySettings = QualitySettings()) : Disposable {
+    var look = LookPreset()
+    val camera = StrategyCamera()
+    /** Map plane center of the highlighted hex */
+    var selected: Pair<Float, Float>? = null
+
+    var drawnTriangles = 0L
+        private set
+
+    private class Part(val mesh: Mesh, val triangles: Int, val instances: Int = 1)
+    /** A prop type's instances within a chunk, in one or two levels of detail */
+    private class PropPart(val type: PropType, val full: Part, val simple: Part)
+    private class Chunk(val terrain: Part, val water: Part?, val props: List<PropPart>, val center: Vector3, val halfSize: Vector3)
+
+    private val chunks = ArrayList<Chunk>()
+    private var wrapWidth = 0f
+    private val textures = SceneTextures()
+    private val cascades = StableCascades(quality.shadowMapSize)
+    private val screenTriangle = Mesh(true, 3, 0, VertexAttribute(Usage.Position, 3, ShaderProgram.POSITION_ATTRIBUTE))
+        .apply { setVertices(FloatArray(9)) }
+    private var scene: FrameBuffer? = null
+    private var resolved: FrameBuffer? = null
+
+    private val toSun = Vector3()
+    private val sunColor = Color()
+    private val shadowMatrices = FloatArray(32)
+    private var time = 0f
+
+    init {
+        checkNotNull(Gdx.gl30) { "3D rendering needs an OpenGL 3 context" }
+    }
+
+    fun setMap(map: RenderMap) {
+        clearChunks()
+        wrapWidth = map.wrapColumns * HexGeometry.COLUMN_WIDTH
+        val mesher = ChunkMesher(map)
+        for (hexes in mesher.chunks().values) chunks += upload(mesher.build(hexes))
+        for (data in mesher.buildParchment()) chunks += upload(data)
+    }
+
+    private fun upload(data: ChunkData): Chunk {
+        val low = Vector3(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE)
+        val high = Vector3(-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
+        for (i in data.terrainVertices.indices step ChunkMesher.TERRAIN_FLOATS) {
+            val x = data.terrainVertices[i]
+            val y = data.terrainVertices[i + 1]
+            val z = data.terrainVertices[i + 2]
+            low.set(min(low.x, x), min(low.y, y), min(low.z, z))
+            high.set(max(high.x, x), max(high.y, y), max(high.z, z))
+        }
+        high.y = max(high.y, TerrainField.WATER_LEVEL)
+        if (data.props.isNotEmpty()) high.y += TALLEST_PROP
+        fun bytes(name: String) = VertexAttribute(Usage.Generic, 4, GL20.GL_UNSIGNED_BYTE, true, name)
+        fun floats(count: Int, name: String) = VertexAttribute(Usage.Generic, count, name)
+        fun mesh(vertices: FloatArray, indices: ShortArray, vararg attributes: VertexAttribute): Mesh {
+            val floatsPerVertex = attributes.sumOf { it.sizeInBytes } / 4
+            return Mesh(true, vertices.size / floatsPerVertex, indices.size, *attributes).apply {
+                setVertices(vertices)
+                setIndices(indices)
+            }
+        }
+
+        val terrain = mesh(data.terrainVertices, data.terrainIndices,
+            floats(3, "a_position"), floats(3, "a_normal"), bytes("a_biomes"), bytes("a_features"), bytes("a_state"), floats(1, "a_river"))
+        val water = if (data.waterIndices.isEmpty()) null
+            else mesh(data.waterVertices, data.waterIndices, floats(2, "a_position"), floats(1, "a_depth"), floats(1, "a_river"), bytes("a_state"), bytes("a_flow"))
+        val props = data.props.filterValues { it.isNotEmpty() }.map { (type, instances) ->
+            val count = instances.size / ChunkMesher.INSTANCE_FLOATS
+            fun part(lod: Int) = ModelLibrary.get(type.file, type.model, lod)?.let { geometry ->
+                val mesh = mesh(geometry.vertices, geometry.indices, floats(3, "a_position"), floats(3, "a_normal"), floats(2, "a_uv"), bytes("a_color"))
+                mesh.enableInstancedRendering(true, count, floats(4, "i_position"), floats(4, "i_look"))
+                mesh.setInstanceData(instances)
+                Part(mesh, geometry.indices.size / 3, count)
+            }
+            val full = part(0)!!
+            PropPart(type, full, part(1) ?: full)
+        }
+        return Chunk(
+            Part(terrain, data.terrainIndices.size / 3), water?.let { Part(it, data.waterIndices.size / 3) }, props,
+            Vector3(low).add(high).scl(0.5f), Vector3(high).sub(low).scl(0.5f)
+        )
+    }
+
+    fun update(delta: Float) {
+        time += delta
+        camera.update(delta)
+    }
+
+    fun render(target: FrameBuffer?, width: Int, height: Int) {
+        drawnTriangles = 0
+        prepareTargets(width, height)
+        updateLight()
+        cascades.update(camera, Vector3(toSun).scl(-1f))
+        renderShadows()
+
+        val scene = scene!!
+        scene.begin()
+        Gdx.gl.glClearColor(0.5f, 0.4f, 0.26f, 1f)
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        Gdx.gl.glDepthMask(true)
+        Gdx.gl.glDisable(GL20.GL_BLEND)
+        renderOpaque()
+        scene.end()
+        // Water refracts what has been drawn so far
+        resolve(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
+        scene.begin()
+        renderWater()
+        scene.end()
+        resolve(GL20.GL_COLOR_BUFFER_BIT)
+
+        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glDisable(GL20.GL_BLEND)
+        if (target != null) target.begin() else Gdx.gl.glViewport(0, 0, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
+        val post = shaders.get("post")
+        post.bind()
+        resolved!!.colorBufferTexture.bind(0)
+        post.setUniformi("u_scene", 0)
+        post.setUniformf("u_exposure", look.exposure)
+        screenTriangle.render(post, GL20.GL_TRIANGLES, 0, 3)
+        target?.end()
+        // Leave the state Scene2D batches expect
+        Gdx.gl.glDepthMask(true)
+        Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0)
+    }
+
+    private fun resolve(bits: Int) {
+        val gl = Gdx.gl30
+        gl.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, scene!!.framebufferHandle)
+        gl.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, resolved!!.framebufferHandle)
+        gl.glBlitFramebuffer(0, 0, scene!!.width, scene!!.height, 0, 0, scene!!.width, scene!!.height, bits, GL20.GL_NEAREST)
+        GLFrameBuffer.unbind()
+    }
+
+    private fun prepareTargets(width: Int, height: Int) {
+        if (scene?.width == width && scene?.height == height) return
+        disposeTargets()
+        camera.viewportWidth = width.toFloat()
+        camera.viewportHeight = height.toFloat()
+        camera.update(0f)
+        resolved = GLFrameBuffer.FrameBufferBuilder(width, height)
+            .addFloatAttachment(GL30.GL_R11F_G11F_B10F, GL20.GL_RGB, GL20.GL_FLOAT, false)
+            .addDepthTextureAttachment(GL30.GL_DEPTH_COMPONENT24, GL20.GL_UNSIGNED_INT).build()
+        scene = if (quality.multisampling > 1) GLFrameBuffer.FrameBufferBuilder(width, height, quality.multisampling)
+                .addColorRenderBuffer(GL30.GL_R11F_G11F_B10F).addDepthRenderBuffer(GL30.GL_DEPTH_COMPONENT24).build()
+            else GLFrameBuffer.FrameBufferBuilder(width, height)
+                .addFloatAttachment(GL30.GL_R11F_G11F_B10F, GL20.GL_RGB, GL20.GL_FLOAT, false).addDepthRenderBuffer(GL30.GL_DEPTH_COMPONENT24).build()
+        resolved!!.colorBufferTexture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+        resolved!!.textureAttachments[1].setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
+    }
+
+    private fun updateLight() {
+        val azimuth = look.sunAzimuth * PI.toFloat() / 180
+        val elevation = look.sunElevation * PI.toFloat() / 180
+        toSun.set(sin(azimuth) * cos(elevation), sin(elevation), -cos(azimuth) * cos(elevation))
+        sunColor.set(look.sunRed, look.sunGreen, look.sunBlue, 1f)
+    }
+
+    private fun ShaderProgram.has(name: String) = fetchUniformLocation(name, false) >= 0
+    private fun ShaderProgram.put(name: String, value: Float) { if (has(name)) setUniformf(name, value) }
+    private fun ShaderProgram.sampler(name: String, unit: Int, bind: (Int) -> Unit) {
+        if (!has(name)) return
+        bind(unit)
+        setUniformi(name, unit)
+    }
+    private fun ShaderProgram.put(name: String, x: Float, y: Float, z: Float) { if (has(name)) setUniformf(name, x, y, z) }
+
+    private fun bindScene(shader: ShaderProgram) {
+        shader.bind()
+        shader.setUniformMatrix("u_viewProjection", camera.combined)
+        shader.put("u_sunDirection", toSun.x, toSun.y, toSun.z)
+        val sun = look.sunStrength
+        shader.put("u_sunColor", sunColor.r * sun, sunColor.g * sun, sunColor.b * sun)
+        val ambient = look.ambientStrength
+        shader.put("u_skyColor", 0.50f * ambient, 0.58f * ambient, 0.68f * ambient)
+        shader.put("u_groundColor", 0.27f * ambient, 0.24f * ambient, 0.19f * ambient)
+        shader.put("u_cameraPosition", camera.position.x, camera.position.y, camera.position.z)
+        shader.put("u_saturation", look.saturation)
+        if (shader.has("u_haze")) shader.setUniformf("u_haze", look.hazeRed, look.hazeGreen, look.hazeBlue, look.hazeDensity)
+        shader.put("u_hazeStart", look.hazeStart)
+        cascades.near.projViewTrans.`val`.copyInto(shadowMatrices, 0)
+        cascades.far.projViewTrans.`val`.copyInto(shadowMatrices, 16)
+        shader.setUniformMatrix4fv("u_shadowMatrix", shadowMatrices, 0, 32)
+        if (shader.has("u_shadowTexel")) shader.setUniformf("u_shadowTexel", cascades.near.texelSize, cascades.far.texelSize)
+        shader.put("u_shadowStrength", look.shadowStrength)
+        shader.put("u_shadowBias", look.shadowBias)
+        shader.put("u_time", time)
+        shader.put("u_wind", look.wind)
+        shader.put("u_detail", 1 - TerrainField.smoothstep(0.45f, 1f, camera.zoom))
+        shader.sampler("u_noise", 0) { textures.noise.bind(it) }
+        shader.sampler("u_shadowNear", 1) { cascades.near.depthTexture.bind(it) }
+        shader.sampler("u_shadowFar", 2) { cascades.far.depthTexture.bind(it) }
+        shader.sampler("u_groundDetail", 3) { textures.groundDetail.bind(it) }
+        shader.sampler("u_groundRelief", 4) { textures.groundRelief.bind(it) }
+        shader.sampler("u_props", 3) { textures.props.bind(it) }
+    }
+
+    /** Calls [draw] for each copy of each chunk in sight, having set its offset */
+    private inline fun forVisible(frustum: Frustum, shader: ShaderProgram, draw: (Chunk) -> Unit) {
+        val copies = if (wrapWidth > 0) 2 else 0
+        for (copy in -copies..copies) {
+            val offset = copy * wrapWidth
+            shader.setUniformf("u_offset", offset, 0f, 0f)
+            for (chunk in chunks) {
+                val c = chunk.center
+                val h = chunk.halfSize
+                if (frustum.boundsInFrustum(c.x + offset, c.y, c.z, h.x, h.y, h.z)) draw(chunk)
+            }
+        }
+    }
+
+    /** The level of detail depends on zoom, not on each chunk's distance: it then never differs within one picture */
+    private fun drawProps(chunk: Chunk, shader: ShaderProgram, simpleBeyond: Float, small: Boolean = true) {
+        val simple = StrategyCamera.distance(camera.zoom) > simpleBeyond
+        for (prop in chunk.props) if (small || !prop.type.small) draw(if (simple) prop.simple else prop.full, shader)
+    }
+
+    private fun draw(part: Part, shader: ShaderProgram) {
+        part.mesh.render(shader, GL20.GL_TRIANGLES)
+        drawnTriangles += part.triangles.toLong() * part.instances
+    }
+
+    private fun renderShadows() {
+        val terrain = shaders.get("terrain.vert", "depth.frag")
+        val prop = shaders.get("prop.vert", "depth_prop.frag")
+        for (light in listOf(cascades.near, cascades.far)) {
+            light.begin()
+            Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+            Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+            Gdx.gl.glDepthMask(true)
+            Gdx.gl.glDisable(GL20.GL_BLEND)
+            Gdx.gl.glEnable(GL20.GL_POLYGON_OFFSET_FILL)
+            Gdx.gl.glPolygonOffset(1.5f, 2f)
+            val shadowCamera = light.camera
+            terrain.bind()
+            terrain.setUniformMatrix("u_viewProjection", shadowCamera.combined)
+            forVisible(shadowCamera.frustum, terrain) { draw(it.terrain, terrain) }
+            prop.bind()
+            prop.setUniformMatrix("u_viewProjection", shadowCamera.combined)
+            prop.put("u_time", time)
+            prop.put("u_wind", look.wind)
+            prop.sampler("u_props", 3) { textures.props.bind(it) }
+            forVisible(shadowCamera.frustum, prop) { drawProps(it, prop, SHADOW_DETAIL, light === cascades.near) }
+            Gdx.gl.glDisable(GL20.GL_POLYGON_OFFSET_FILL)
+            light.end()
+        }
+    }
+
+    private fun renderOpaque() {
+        // Before the ground, as they hide a lot of its more expensive pixels
+        val prop = shaders.get("prop")
+        bindScene(prop)
+        prop.put("u_multisampled", if (quality.multisampling > 1) 1f else 0f)
+        // Soft leaf edges without sorting
+        if (quality.multisampling > 1) Gdx.gl.glEnable(GL20.GL_SAMPLE_ALPHA_TO_COVERAGE)
+        forVisible(camera.frustum, prop) { drawProps(it, prop, PROP_DETAIL) }
+        Gdx.gl.glDisable(GL20.GL_SAMPLE_ALPHA_TO_COVERAGE)
+
+        val terrain = shaders.get("terrain")
+        bindScene(terrain)
+        terrain.put("u_roughness", look.groundRoughness)
+        terrain.put("u_gridOpacity", look.gridOpacity)
+        val selected = selected
+        terrain.put("u_selected", selected?.first ?: 0f, selected?.second ?: 0f, if (selected == null) 0f else 0.9f)
+        forVisible(camera.frustum, terrain) { draw(it.terrain, terrain) }
+    }
+
+    private fun renderWater() {
+        val water = shaders.get("water")
+        bindScene(water)
+        water.put("u_time", time * look.waterSpeed)
+        water.put("u_shallowColor", look.waterRed, look.waterGreen, look.waterBlue)
+        val deep = 1 - look.waterDepthDarkening
+        water.put("u_deepColor", look.waterRed * deep, look.waterGreen * deep * 1.1f, look.waterBlue * deep * 1.55f)
+        water.put("u_foam", look.foam)
+        water.put("u_waves", look.waves)
+        water.put("u_clarity", look.waterClarity)
+        water.put("u_reflection", look.waterReflection)
+        water.sampler("u_scene", 3) { resolved!!.colorBufferTexture.bind(it) }
+        water.sampler("u_sceneDepth", 4) { resolved!!.textureAttachments[1].bind(it) }
+        if (water.has("u_planes")) water.setUniformf("u_planes", camera.near, camera.far)
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glDepthMask(false)
+        Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
+        forVisible(camera.frustum, water) { chunk -> chunk.water?.let { draw(it, water) } }
+        Gdx.gl.glDepthMask(true)
+    }
+
+    /** Position of a map plane point within the near shadow map in texels, for verifying shadow stability */
+    fun shadowTexelPosition(x: Float, y: Float): Vector3 {
+        cascades.update(camera, Vector3(toSun).scl(-1f))
+        val size = quality.shadowMapSize / 2f
+        return Vector3(x, 0f, -y).prj(cascades.near.camera.combined).scl(size, size, 1f)
+    }
+
+    private fun clearChunks() {
+        for (chunk in chunks) {
+            chunk.terrain.mesh.dispose()
+            chunk.water?.mesh?.dispose()
+            chunk.props.forEach { it.full.mesh.dispose(); if (it.simple !== it.full) it.simple.mesh.dispose() }
+        }
+        chunks.clear()
+    }
+
+    private fun disposeTargets() {
+        resolved?.dispose()
+        scene?.dispose()
+        scene = null
+        resolved = null
+    }
+
+    override fun dispose() {
+        clearChunks()
+        disposeTargets()
+        cascades.dispose()
+        textures.dispose()
+        screenTriangle.dispose()
+    }
+
+    private companion object {
+        const val TALLEST_PROP = 0.6f
+        /** Camera distances from which props use simpler models */
+        const val PROP_DETAIL = 20f
+        const val SHADOW_DETAIL = 0f
+    }
+}
