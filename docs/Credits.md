@@ -893,6 +893,10 @@ With some exceptions, most sounds are from FreeSound.org. The sounds are either 
     -   [Future City ambience](https://freesound.org/people/bolkmar/sounds/502896/) by bolkmar for Future city sound (CC BY 4.0)
     -   [Jingle_Achievement](https://freesound.org/people/LittleRobotSoundFactory/sounds/270404/) by LittleRobotSoundFactory for We Love The King sound (CC BY 4.0)
 
+### Textures of the 3D map
+
+Made by `renderer-3d/assets-src/make_textures.py` from scans by [Poly Haven](https://polyhaven.com) ([CC0 1.0](https://polyhaven.com/license)): [grass_ground](https://polyhaven.com/a/grass_ground) by Charlotte Baglioni, [withered_grass](https://polyhaven.com/a/withered_grass) by Charlotte Baglioni, [aerial_beach_01](https://polyhaven.com/a/aerial_beach_01) by Rob Tuytel, [aerial_grass_rock](https://polyhaven.com/a/aerial_grass_rock) by Rob Tuytel, [snow_02](https://polyhaven.com/a/snow_02) by Rob Tuytel, [rock_face_03](https://polyhaven.com/a/rock_face_03) by Dario Barresi and Rico Cilliers, [forrest_ground_01](https://polyhaven.com/a/forrest_ground_01) by Rob Tuytel, [sand_01](https://polyhaven.com/a/sand_01) by Rob Tuytel, [bark_brown_02](https://polyhaven.com/a/bark_brown_02) by Rob Tuytel, [white_plaster_02](https://polyhaven.com/a/white_plaster_02) by Rob Tuytel, [clay_roof_tiles_02](https://polyhaven.com/a/clay_roof_tiles_02) by Amal Kumar, [stone_wall](https://polyhaven.com/a/stone_wall) by Dario Barresi and Charlotte Baglioni, [brown_planks_03](https://polyhaven.com/a/brown_planks_03) by Rob Tuytel, [thatch_roof_angled](https://polyhaven.com/a/thatch_roof_angled) by Rob Tuytel and Dimitrios Savva, [brown_mud_dry](https://polyhaven.com/a/brown_mud_dry) by Rob Tuytel, [cobblestone_floor_04](https://polyhaven.com/a/cobblestone_floor_04) by Rob Tuytel, [rustic_stone_wall_02](https://polyhaven.com/a/rustic_stone_wall_02) by Amal Kumar. The models are original.
+
 ### Sounds of the 3D map
 
 All made by `renderer-3d/assets-src/make_sounds.py` from recordings dedicated to the public domain by their authors ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)):

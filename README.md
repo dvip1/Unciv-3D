@@ -1,3 +1,40 @@
+# Unciv 3D
+
+A fork of [Unciv](https://github.com/yairm210/Unciv), the open source turn-based strategy game, which shows the **world map in 3D** on the desktop. It is the same game with the same rules, saves and mods; only the map looks different, and it can be switched back to 2D at any time.
+
+![Cities, improvements and resources around a capital](/docs/overnight/readme-map.jpg)
+
+- Terrain with hills, mountains, rivers, forests and water, and fog of war that hides exactly what it hides in 2D
+- Cities that grow with their population, change with their era and region, and show walls and wonders
+- Units as small groups of figures that march, fight and fall, with 28 unique units of their own
+- Ambient sounds of the landscape in view, and some music for later eras
+- Four levels of graphics quality, and a map that can be turned (`[`, `]`, or dragging with the middle mouse button)
+
+| | |
+|---|---|
+| ![City styles](/docs/overnight/city-styles.jpg) | ![Unique units](/docs/overnight/unique-units.jpg) |
+| ![World wonders](/docs/overnight/wonders-0.jpg) | ![Units attacking](/docs/overnight/battle-b.jpg) |
+
+### Build and run
+
+You need a JDK (21 or newer; 25 is known to work) and a graphics card with OpenGL 3. There are no ready-made downloads of this fork.
+
+```bash
+git clone https://github.com/dvip1/Unciv-3D.git
+cd Unciv-3D
+./gradlew :desktop:run
+```
+
+Then turn on Options > Display > "Show the world map in 3D". If 3D does not work on your computer, the game goes on in 2D. How the renderer works and how to test it is described in [renderer-3d/README.md](/renderer-3d/README.md).
+
+### Credits and license
+
+The game is the work of [Yair Morgenstern and the Unciv contributors](https://github.com/yairm210/Unciv/graphs/contributors); this fork only adds the 3D map. Like Unciv it is licensed under the [Mozilla Public License 2.0](/LICENSE). The 3D models were made for this fork. Textures, sounds and music come from public domain sources, listed in [docs/Credits.md](/docs/Credits.md). This fork is not affiliated with Unciv, nor with Firaxis or 2K. Please report problems with the 3D map here, not to Unciv.
+
+Everything below is the original README of Unciv. Its downloads and links are about the original game, without 3D.
+
+---
+
 # Unciv - Civ V remake for Android & Desktop
 
 ![](/extraImages/GithubPreviewImage.jpg)
