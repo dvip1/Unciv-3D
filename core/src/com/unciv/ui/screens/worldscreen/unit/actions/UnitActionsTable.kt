@@ -1,5 +1,15 @@
 package com.unciv.ui.screens.worldscreen.unit.actions
 
+import com.badlogic.gdx.scenes.scene2d.Group
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.unciv.ui.screens.basescreen.BaseScreen
+import com.unciv.ui.components.input.KeyboardBindings
+import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
+import com.unciv.models.translations.tr
+import com.unciv.GUI
+import com.badlogic.gdx.utils.Align
+import kotlin.math.ceil
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.math.Interpolation
 import com.badlogic.gdx.scenes.scene2d.Touchable
@@ -45,6 +55,10 @@ class UnitActionsTable(val worldScreen: WorldScreen) : Table() {
         private const val maxSinglePageButtons = 5
         /** Padding between and to the left of the Buttons */
         private const val padBetweenButtons = 2f
+        // Only for [showAsIcons]
+        private const val padBetweenIcons = 5f
+        private const val iconButtonSize = 46f
+        private const val iconsPerRow = 7
     }
 
     init {
@@ -70,6 +84,8 @@ class UnitActionsTable(val worldScreen: WorldScreen) : Table() {
         keyShortcuts.clear()
         if (unit == null) return
         if (!worldScreen.canChangeState) return // No actions when it's not your turn or spectator!
+
+        if (Hud3D.isActive) return showAsIcons(unit)
 
         numPages = 0
         val pageActionBuckets = Array<ArrayDeque<UiUnitAction>>(maxAllowedPages) { ArrayDeque() }
@@ -114,22 +130,7 @@ class UnitActionsTable(val worldScreen: WorldScreen) : Table() {
         // actually show the buttons of the currentPage
         for (unitAction in pageActionBuckets[currentPage]) {
             val button = getUnitActionButton(unit, unitAction)
-            val upgradeActionView = unitAction.unitAction
-            val upgrade = if (upgradeActionView != null && upgradeActionView.type == UnitActionType.Upgrade) {
-                unit.getPossibleUpgrades().firstOrNull { it.upgradedUnit.name == upgradeActionView.id }
-            } else null
-            if (upgrade != null) {
-                // This is bound even when the button is disabled, but Actor.activate in ActivationExtensions will block any activation for disabled actors...
-                // But the menu is built to be useful even when you can't upgrade - so **hack** it to get the handler through.
-                // Works because our disable() extension also changes style, and because the normal click is ignored due to unitAction.action being null.
-                button.isDisabled = false
-                button.touchable = Touchable.enabled
-                button.addContextMenu {
-                    UnitUpgradeMenu(worldScreen.stage, button, unit, upgrade, enable = unitAction.action != null, callbackAfterAnimation = true) {
-                        worldScreen.shouldUpdate = true
-                    }
-                }
-            }
+            addUpgradeMenu(button, unit, unitAction)
             add(button).colspan(2).row()
         }
 
@@ -165,6 +166,56 @@ class UnitActionsTable(val worldScreen: WorldScreen) : Table() {
         }
     }
 
+    /** Upgrades offer a menu, too */
+    private fun addUpgradeMenu(button: Button, unit: MapUnitView, unitAction: UiUnitAction) {
+        val upgradeActionView = unitAction.unitAction
+        val upgrade = if (upgradeActionView != null && upgradeActionView.type == UnitActionType.Upgrade) {
+            unit.getPossibleUpgrades().firstOrNull { it.upgradedUnit.name == upgradeActionView.id }
+        } else null
+        if (upgrade != null) {
+            // This is bound even when the button is disabled, but Actor.activate in ActivationExtensions will block any activation for disabled actors...
+            // But the menu is built to be useful even when you can't upgrade - so **hack** it to get the handler through.
+            // Works because our disable() extension also changes style, and because the normal click is ignored due to unitAction.action being null.
+            button.isDisabled = false
+            button.touchable = Touchable.enabled
+            button.addContextMenu {
+                UnitUpgradeMenu(worldScreen.stage, button, unit, upgrade, enable = unitAction.action != null, callbackAfterAnimation = true) {
+                    worldScreen.shouldUpdate = true
+                }
+            }
+        }
+    }
+
+    /** Icons come in a fixed size */
+    private fun enlarge(icon: Actor, size: Float) = Group().apply {
+        setSize(size, size)
+        if (icon is Group) icon.isTransform = true
+        icon.setOrigin(0f, 0f)
+        icon.setPosition(0f, 0f)
+        icon.setScale(size / icon.width)
+        addActor(icon)
+    }
+
+    /** Everything at once in rows of icons, the names are in the tooltips */
+    private fun showAsIcons(unit: MapUnitView) {
+        numPages = 1
+        val actions = UiUnitActions.getUnitActions(unit)
+            .sortedWith(compareBy({ UiUnitActions.getActionDefaultPage(unit, it.uiType) }, { -it.useFrequency })).toList()
+        if (actions.isEmpty()) return pack()
+        val columns = ceil(actions.size / ceil(actions.size / iconsPerRow.toFloat())).toInt()
+        // Incomplete rows go to the top, as the table is above the unit
+        for (rowActions in actions.reversed().chunked(columns).reversed().map { it.reversed() }) {
+            val row = Table()
+            for (unitAction in rowActions) {
+                val button = getUnitActionButton(unit, unitAction)
+                addUpgradeMenu(button, unit, unitAction)
+                row.add(button).size(iconButtonSize).padLeft(padBetweenIcons)
+            }
+            add(row).right().padBottom(padBetweenIcons).padLeft(0f).row()
+        }
+        pack()
+    }
+
     private fun updateButtonsPerPage(button: Button) {
         val upperLimit = worldScreen.techPolicyAndDiplomacy.y
         val lowerLimit = this.y
@@ -179,8 +230,9 @@ class UnitActionsTable(val worldScreen: WorldScreen) : Table() {
         val binding = unitAction.uiType.binding
 
         val fontColor = if (unitAction.isCurrentAction) Color.YELLOW else Color.WHITE
-        val actionButton = IconTextButton(unitAction.title, icon, fontColor = fontColor)
-        actionButton.labelCell.padTop(0f) // aligned with icon 
+        val actionButton = if (Hud3D.isActive) Button(BaseScreen.skin).apply { pad(0f); add(enlarge(icon, iconButtonSize - 14f)) }
+            else IconTextButton(unitAction.title, icon, fontColor = fontColor).apply { labelCell.padTop(0f) } // aligned with icon
+        if (Hud3D.isActive && unitAction.isCurrentAction) actionButton.style = Hud3D.getSelectedButtonStyle()
 
         if (unitAction.uiType == UiUnitActionType.Promote && unitAction.action != null)
             actionButton.color = Color.GREEN.brighten(0.5f)
@@ -195,6 +247,13 @@ class UnitActionsTable(val worldScreen: WorldScreen) : Table() {
             }
         }
 
+        if (Hud3D.isActive) {
+            if (unitAction.action == null) icon.color.a = 0.35f
+            val key = KeyboardBindings[binding].toString().tr()
+            val title = unitAction.title.tr()
+            actionButton.addTooltip(if (key.isEmpty() || !GUI.keyboardAvailable) title else "$title [$key]".replace("[", "(").replace("]", ")"),
+                30f, always = true, targetAlign = Align.top, tipAlign = Align.bottom, hideIcons = true)
+        }
         return actionButton
     }
 

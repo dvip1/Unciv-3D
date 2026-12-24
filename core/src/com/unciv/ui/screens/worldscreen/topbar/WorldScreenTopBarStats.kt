@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.worldscreen.topbar
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.unciv.Constants
@@ -60,7 +61,8 @@ internal class WorldScreenTopBarStats(topbar: WorldScreenTopBar) : ScalingTableW
     init {
         isTransform = false
 
-        defaults().pad(defaultTopPad, defaultHorizontalPad, defaultBottomPad, defaultHorizontalPad)
+        if (Hud3D.isActive) defaults().pad(5f, defaultHorizontalPad, 0f, defaultHorizontalPad)
+        else defaults().pad(defaultTopPad, defaultHorizontalPad, defaultBottomPad, defaultHorizontalPad)
 
         fun addStat(
             icon: String,

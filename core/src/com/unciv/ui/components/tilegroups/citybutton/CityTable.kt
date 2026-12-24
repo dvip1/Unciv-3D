@@ -1,5 +1,7 @@
 package com.unciv.ui.components.tilegroups.citybutton
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
+import com.unciv.Constants
 import com.unciv.view.getCivInnerColor
 import com.unciv.view.getCurrentConstruction
 import com.unciv.view.getNationOuterColor
@@ -50,6 +52,8 @@ internal class CityTable(
     defaultBgShape = BaseScreen.skinStrings.roundedEdgeRectangleMidShape,
     defaultBgBorder = BaseScreen.skinStrings.roundedEdgeRectangleMidBorderShape
 ) {
+    private val barHeight get() = if (Hud3D.isActive) 22f else 30f
+
     init {
         isTransform = false
         touchable = Touchable.enabled
@@ -59,11 +63,11 @@ internal class CityTable(
         when {
             city.isOwnedByViewer() -> {
                 borderOnTop = true
-                borderSize = 4f
+                borderSize = if (Hud3D.isActive) 2.5f else 4f
                 bgBorderColor = Color.valueOf("#E9E9AC")
             }
             city.isAtWarWith(selectedCiv) -> {
-                borderSize = 4f
+                borderSize = if (Hud3D.isActive) 2.5f else 4f
                 bgBorderColor = Color.valueOf("#E63200")
             }
             else -> {
@@ -92,7 +96,7 @@ internal class CityTable(
     private fun addCityPopNumber(city: ForeignCityView) {
         val textColor = city.getCivInnerColor()
         val popLabel = city.getPopulationCount().tr()
-            .toLabel(fontColor = textColor, fontSize = 18, alignment = Align.center)
+            .toLabel(fontColor = textColor, fontSize = if (Hud3D.isActive) 16 else 18, alignment = Align.center)
         add(popLabel).minWidth(26f)
     }
 
@@ -104,7 +108,7 @@ internal class CityTable(
 
         val growthPercentage = calcGrowthPercentage(city.getFoodStored())
         val growthBar = ImageGetter.getProgressBarVertical(
-            4f, 30f,
+            4f, barHeight,
             if (isStarving) 1.0f else growthPercentage,
             if (isStarving) Color.RED else CityButton.ColorGrowth,
             ImageGetter.CHARCOAL, 1f
@@ -147,7 +151,7 @@ internal class CityTable(
             table.add(capitalIcon).size(20f).padRight(5f)
         }
 
-        val cityName = city.name.toLabel(fontColor = textColor, alignment = Align.center, hideIcons = true)
+        val cityName = city.name.toLabel(fontColor = textColor, fontSize = if (Hud3D.isActive) 16 else Constants.defaultFontSize, alignment = Align.center, hideIcons = true)
         table.add(cityName).growY().center().padTopDescent()
 
         if (!forPopup) {
@@ -161,7 +165,7 @@ internal class CityTable(
 
         table.pack()
         add(table)
-            .minHeight(34f)
+            .minHeight(if (Hud3D.isActive) 27f else 34f)
             .padLeft(10f)
             .padRight(10f)
             .expandY().center()
@@ -181,7 +185,7 @@ internal class CityTable(
         var nextTurnPercentage = 0f
         var percentage = 0f
         val icon = if (currentName.isEmpty()) null
-            else ImageGetter.getConstructionPortrait(cityCurrentConstruction.name, 24f)
+            else ImageGetter.getConstructionPortrait(cityCurrentConstruction.name, if (Hud3D.isActive) 21f else 24f)
         val turns = when (cityCurrentConstruction) {
             PerpetualConstruction.Idle -> {
                 "-"
@@ -201,7 +205,7 @@ internal class CityTable(
             }
         }
 
-        val productionBar = ImageGetter.getProgressBarVertical(4f, 30f, percentage,
+        val productionBar = ImageGetter.getProgressBarVertical(4f, barHeight, percentage,
             CityButton.ColorConstruction, ImageGetter.CHARCOAL, 1f)
         productionBar.setSemiProgress(CityButton.ColorConstruction.cpy().darken(0.4f), nextTurnPercentage, 1f)
         productionBar.color.a = 0.8f

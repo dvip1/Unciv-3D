@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.worldscreen.topbar
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.ui.Label
@@ -44,7 +45,7 @@ internal class WorldScreenTopBarResources(topbar: WorldScreenTopBar) : ScalingTa
 
     init {
         defaults().space(extraPadBetweenLabelAndResources)
-            .pad(defaultPad, outerHorizontalPad, bottomPad, outerHorizontalPad)
+            .pad(if (Hud3D.isActive) 3f else defaultPad, outerHorizontalPad, if (Hud3D.isActive) 3f else bottomPad, outerHorizontalPad)
 
         resourcesWrapper.defaults().space(defaultPad)
         resourcesWrapper.touchable = Touchable.enabled
@@ -72,13 +73,15 @@ internal class WorldScreenTopBarResources(topbar: WorldScreenTopBar) : ScalingTa
             resourceActors += ResourceActors(resource, resourceLabel, resourceImage)
         }
 
-        add(turnsLabel)
+        if (!Hud3D.isActive) add(turnsLabel)
 
         // in case the icons are configured higher than a label, we add a dummy - height will be measured once before it's updated
         if (resourceActors.isNotEmpty()) {
             resourcesWrapper.add(resourceActors[0].icon)
             add(resourcesWrapper)
         }
+
+        if (Hud3D.isActive) add(turnsLabel).padTop(7f) // At the end, thus next to the overview button
     }
 
     fun update(civInfo: Civilization) {
@@ -111,7 +114,7 @@ internal class WorldScreenTopBarResources(topbar: WorldScreenTopBar) : ScalingTa
                 if (perTurn == 0) label.setText(amount.tr())
                 else label.setText("${amount.tr()} (${perTurn.toStringSigned()})")
             }
-            resourcesWrapper.add(label).padTop(resourceAmountDescentTweak)  // digits don't have descenders, so push them down a little
+            resourcesWrapper.add(label).padTop(if (Hud3D.isActive) 5f else resourceAmountDescentTweak)  // digits don't have descenders, so push them down a little
         }
 
         scaleToWidth(worldScreen.stage.width)

@@ -1,5 +1,7 @@
 package com.unciv.ui.screens.worldscreen.minimap
 
+import com.unciv.ui.screens.worldscreen.hud3d.HudLayout3D
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.math.Vector2
@@ -87,17 +89,18 @@ class MinimapHolder(val mapHolder: WorldMapHolder) : Table() {
         this.clear()
         minimap = Minimap(mapHolder, minimapSize, civInfo)
         val wrappedMinimap = getWrappedMinimap()
-        add(getToggleIcons(wrappedMinimap.height)).bottom().padRight(5f)
+        if (Hud3D.isActive) add(getToggleIconRow(wrappedMinimap.width)).left().padBottom(5f).row()
+        else add(getToggleIcons(wrappedMinimap.height)).bottom().padRight(5f)
 
         val stack = Stack()
         stack.add(wrappedMinimap)
-        stack.addInTable(getCornerHandleIcon()).size(20f).pad(8f).top().left()
-        val alignment = if (worldScreen.game.settings.androidCutout) Align.topRight else Align.bottomRight
+        stack.addInTable(getCornerHandleIcon()).size(20f).pad(8f).top().align(if (Hud3D.isActive) Align.topRight else Align.topLeft)
+        val alignment = if (Hud3D.isActive) Align.bottomRight else if (worldScreen.game.settings.androidCutout) Align.topRight else Align.bottomRight
         stack.addInTable(getMaximizeToggleButton(civInfo, alignment)).size(40f).align(alignment) // more click area
         add(stack).bottom()
 
         pack()
-        if (stage != null) x = stage.width - width
+        if (stage != null && !Hud3D.isActive) x = stage.width - width
 
         addListener(ResizeDragListener(civInfo))
     }
@@ -118,11 +121,12 @@ class MinimapHolder(val mapHolder: WorldMapHolder) : Table() {
         val toggle = fun() {
             maximized = !maximized
             minimapSize = if (maximized && stage!=null) {
-                minimap.getClosestMinimapSize(Vector2(stage.width, stage.height), touchInside = true)
+                minimap.getClosestMinimapSize(getMaximumSize(), touchInside = true)
             } else {
                 worldScreen.game.settings.minimapSize
             }
             rebuildAndUpdateMap(civInfo)
+            if (Hud3D.isActive && maximized) toFront()
         }
 
         val table = Table()
@@ -143,10 +147,19 @@ class MinimapHolder(val mapHolder: WorldMapHolder) : Table() {
         return table
     }
 
+    private fun getMaximumSize() =
+        if (!Hud3D.isActive) Vector2(stage.width, stage.height)
+        // Leaves the top bar and our own buttons and edges visible
+        else Vector2(stage.width - 5 * HudLayout3D.GAP, worldScreen.topBar.y - buttons.first().height - 5 * HudLayout3D.GAP)
+
     private fun getCornerHandleIcon(): Image {
         return ImageGetter.getImage("OtherIcons/Corner").apply {
             touchable = Touchable.disabled
             isVisible = !maximized && shouldShowMapButtons()
+            if (!Hud3D.isActive) return@apply
+            // The minimap is on the other side
+            setOrigin(10f, 10f)
+            setScale(-1f, 1f)
         }
     }
 
@@ -164,7 +177,7 @@ class MinimapHolder(val mapHolder: WorldMapHolder) : Table() {
         internalMinimapWrapper.pack()
 
         val externalMinimapWrapper = Table()
-        externalMinimapWrapper.add(internalMinimapWrapper).pad(5f)
+        externalMinimapWrapper.add(internalMinimapWrapper).pad(if (Hud3D.isActive) 3f else 5f)
         externalMinimapWrapper.background = BaseScreen.skinStrings.getUiBackground(
             "WorldScreen/Minimap/Border",
             tintColor = Color.WHITE
@@ -191,6 +204,11 @@ class MinimapHolder(val mapHolder: WorldMapHolder) : Table() {
         return toggleIconTable
     }
 
+    private fun getToggleIconRow(minimapWidth: Float) = ScalingTableWrapper().apply {
+        for (button in buttons) add(button).padRight(6f)
+        scaleToWidth(minimapWidth)
+    }
+
     fun update(civInfo: Civilization) {
         rebuildIfStale(civInfo)
         isVisible = UncivGame.Current.settings.showMinimap
@@ -212,7 +230,7 @@ class MinimapHolder(val mapHolder: WorldMapHolder) : Table() {
             if (!isDragging || maximized)
                 return
             dragged = true
-            val targetSize = Vector2(stage.width - event.stageX, event.stageY)
+            val targetSize = Vector2(if (Hud3D.isActive) event.stageX else stage.width - event.stageX, event.stageY)
             val newMinimapSize = minimap.getClosestMinimapSize(targetSize) 
             if (newMinimapSize == minimapSize) return
             

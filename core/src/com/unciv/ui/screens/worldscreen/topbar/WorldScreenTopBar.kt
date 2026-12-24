@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.worldscreen.topbar
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.scenes.scene2d.Actor
@@ -78,6 +79,8 @@ class WorldScreenTopBar(internal val worldScreen: WorldScreen) : Table() {
     companion object {
         /** When the "fillers" are used, this is added to the required height, alleviating the "gap" problem a little. */
         const val gapFillingExtraHeight = 1f
+        /** Height of the bar if everything fits into one row, only for [Hud3D] */
+        const val slimHeight = 42f
     }
     //endregion
 
@@ -110,6 +113,13 @@ class WorldScreenTopBar(internal val worldScreen: WorldScreen) : Table() {
 
     /** Performs the layout tricks mentioned in the class Kdoc */
     private fun updateLayout() {
+        if (Hud3D.isActive) {
+            if (updateSlimLayout()) return
+            background = null
+            statsTable.background = barBackground
+            resourceTable.background = barBackground
+        }
+
         val targetWidth = stage.width
         val statsWidth = statsTable.prefWidth
         val resourceWidth = resourceTable.prefWidth
@@ -166,6 +176,32 @@ class WorldScreenTopBar(internal val worldScreen: WorldScreen) : Table() {
         addActor(overviewButton)
     }
 
+    private val barBackground = statsTable.background
+
+    /** Everything in a single row
+     *  @return `false` if there is not enough room for that */
+    private fun updateSlimLayout(): Boolean {
+        val widgets = listOf(selectedCivTable, statsTable, resourceTable, overviewButton)
+        statsTable.background = null
+        resourceTable.background = null
+        val widths = listOf(selectedCivTable.minWidth, statsTable.prefWidth, resourceTable.prefWidth, overviewButton.minWidth)
+        val gap = 18f
+        if (widths.sum() + 3 * gap > stage.width) return false
+
+        clear()
+        background = barBackground
+        baseHeight = slimHeight
+        setSize(stage.width, slimHeight)
+        setPosition(0f, stage.height - slimHeight)
+        val x = listOf(0f, widths[0] + gap, stage.width - widths[3] - gap - widths[2], stage.width - widths[3])
+        for ((index, widget) in widgets.withIndex()) {
+            widget.setSize(widths[index], slimHeight)
+            widget.setPosition(x[index], 0f)
+            addActor(widget)
+        }
+        return true
+    }
+
     private class OverviewAndSupplyTable(worldScreen: WorldScreen) : Table(BaseScreen.skin) {
         val unitSupplyImage = ImageGetter.getImage("OtherIcons/ExclamationMark")
             .apply { color = Color.FIREBRICK }
@@ -182,7 +218,10 @@ class WorldScreenTopBar(internal val worldScreen: WorldScreen) : Table() {
             }
 
             unitSupplyCell = add()
-            add(overviewButton).pad(10f)
+            if (Hud3D.isActive) {
+                overviewButton.pad(5f, 14f, 2f, 14f)
+                add(overviewButton).pad(4f, 0f, 5f, 8f)
+            } else add(overviewButton).pad(10f)
             pack()
         }
 
@@ -210,10 +249,10 @@ class WorldScreenTopBar(internal val worldScreen: WorldScreen) : Table() {
 
         init {
             left()
-            pad(10f)
+            pad(if (Hud3D.isActive) 3f else 10f, 10f, if (Hud3D.isActive) 3f else 10f, 10f)
 
             menuButton.touchable = Touchable.disabled
-            menuButtonWrapper.size(Constants.headingFontSize * 1.5f)
+            menuButtonWrapper.size(Constants.headingFontSize * if (Hud3D.isActive) 1.2f else 1.5f)
             menuButtonWrapper.center()
             menuButtonHitArea.onActivation(binding = KeyboardBinding.Menu) { WorldScreenMenuPopup(worldScreen) }
             menuButtonHitArea.onRightClick { WorldScreenMenuPopup(worldScreen, true) }
@@ -221,7 +260,7 @@ class WorldScreenTopBar(internal val worldScreen: WorldScreen) : Table() {
             val onNationClick = {
                 worldScreen.openCivilopedia(worldScreen.selectedCiv.nation.makeLink())
             }
-            selectedCivLabel.setFontSize(Constants.headingFontSize)
+            selectedCivLabel.setFontSize(if (Hud3D.isActive) 20 else Constants.headingFontSize)
             selectedCivLabel.onClick(onNationClick)
             selectedCivIcon.onClick(onNationClick)
 

@@ -50,6 +50,9 @@ interface WorldMapRenderer3D : Disposable {
         private var instance: WorldMapRenderer3D? = null
         private var hasFailed = false
 
+        /** Whether the map will be in 3D, as far as known before [getIfEnabled] */
+        fun isExpected() = !hasFailed && UncivGame.Current.settings.worldMap3D && PlatformSpecific.current.canShowWorldMap3D == true
+
         /** @return The shared renderer, or `null` if the map should be shown in 2D */
         fun getIfEnabled(): WorldMapRenderer3D? {
             if (!UncivGame.Current.settings.worldMap3D) release()

@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.worldscreen
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.math.MathUtils
 import com.badlogic.gdx.scenes.scene2d.Actor
@@ -90,6 +91,7 @@ class NotificationsScroll(
     }
 
     //region private fields
+    private val textColor = if (Hud3D.isActive) Hud3D.ivory else ImageGetter.CHARCOAL
     private var notificationsHash: Int = 0
 
     private var notificationsTable = Table()
@@ -338,11 +340,11 @@ class NotificationsScroll(
         init {
             touchable = Touchable.enabled // stop clicks going through to map
             add().padTop(categoryTopPad).colspan(3).row()
-            leftLineCell = add(ImageGetter.getWhiteDot())
+            leftLineCell = add(getLine())
                 .minHeight(2f).width(minCategoryLineWidth)
             add(Table().apply {
                 background = backgroundDrawable
-                val label = ColorMarkupLabel(category.name, ImageGetter.CHARCOAL, fontSize = fontSize)
+                val label = ColorMarkupLabel(category.name, if (Hud3D.isActive) Hud3D.gold else textColor, fontSize = fontSize)
                 add(label)
                 captionWidth = prefWidth  // of this wrapper including background rims
                 captionWidth
@@ -351,10 +353,12 @@ class NotificationsScroll(
                     if (!enlargeHighlight || highlightNotification == null) 0f
                     else selectionExtraRightPad
                 )
-            rightLineCell = add(ImageGetter.getWhiteDot())
+            rightLineCell = add(getLine())
                 .minHeight(2f).width(minCategoryLineWidth)
                 .padRight(rightPad)
         }
+
+        private fun getLine() = if (Hud3D.isActive) ImageGetter.getDot(Hud3D.gold.cpy().apply { a = 0.6f }) else ImageGetter.getWhiteDot()
 
         /** Equalizes width by adjusting length of the decoration lines.
          *  Does nothing if that would leave the lines shorter than [minCategoryLineWidth].
@@ -389,7 +393,7 @@ class NotificationsScroll(
             }
 
             val maxLabelWidth = maxEntryWidth - (itemIconSize + 5f) * notification.icons.size - 10f
-            val label = WrappableLabel(notification.text, maxLabelWidth, ImageGetter.CHARCOAL, labelFontSize, hideIcons = true)
+            val label = WrappableLabel(notification.text, maxLabelWidth, textColor, labelFontSize, hideIcons = true)
             label.setAlignment(Align.center)
             label.removeFontColorFromStatIcons()
             if (label.prefWidth > maxLabelWidth * scaleFactor) {  // can't explain why the comparison needs scaleFactor

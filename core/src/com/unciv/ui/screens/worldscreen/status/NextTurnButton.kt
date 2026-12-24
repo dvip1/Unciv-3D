@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.worldscreen.status
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.scenes.scene2d.ui.Cell
 import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.unciv.logic.civilization.managers.TurnManager
@@ -22,19 +23,23 @@ import yairm210.purity.annotations.Readonly
 
 class NextTurnButton(
     private val worldScreen: WorldScreen
-) : IconTextButton("", null, 30) {
+) : IconTextButton("", null, if (Hud3D.isActive) 22 else 30) {
     private var nextTurnAction = Default
     private val unitsDueLabel = Label("", BaseScreen.skin)
     private val unitsDueCell: Cell<Label>
 
     init {
         pad(15f)
+        if (Hud3D.isActive) {
+            style = Hud3D.getNextTurnButtonStyle()
+            pad(10f, 18f, 10f, 18f)
+        }
         onActivation { nextTurnAction.action(worldScreen) }
         addContextMenu { NextTurnMenu(stage, this, worldScreen) }
         keyShortcuts.add(KeyboardBinding.NextTurn)
         keyShortcuts.add(KeyboardBinding.NextTurnAlternate)
         labelCell.row()
-        unitsDueCell = add(unitsDueLabel).padTop(6f).colspan(2).center()
+        unitsDueCell = add(unitsDueLabel).padTop(if (Hud3D.isActive) 1f else 6f).colspan(2).center()
     }
 
     fun update() {
@@ -63,11 +68,12 @@ class NextTurnButton(
 
     internal fun updateButton(nextTurnAction: NextTurnAction) {
         label.setText(nextTurnAction.getText(worldScreen).tr())
-        label.color = nextTurnAction.color
+        val color = if (Hud3D.isActive) Hud3D.soften(nextTurnAction.color) else nextTurnAction.color
+        label.color = color
         if (nextTurnAction.icon != null && ImageGetter.imageExists(nextTurnAction.icon!!))
             iconCell.setActor(ImageGetter.getImage(nextTurnAction.icon).apply {
-                setSize(30f)
-                color = nextTurnAction.color
+                setSize(if (Hud3D.isActive) 24f else 30f)
+                this.color = color
             })
         else
             iconCell.clearActor()
@@ -78,7 +84,13 @@ class NextTurnButton(
         } ?: unitsDueCell.clearActor()
 
         pack()
+        if (!Hud3D.isActive) return
+        // Steady size, as this is right where the pointer rests
+        setSize(width.coerceAtLeast(Hud3D.nextTurnButtonWidth), height.coerceAtLeast(Hud3D.nextTurnButtonHeight))
     }
+
+    override fun getPrefWidth() = if (Hud3D.isActive) super.getPrefWidth().coerceAtLeast(Hud3D.nextTurnButtonWidth) else super.getPrefWidth()
+    override fun getPrefHeight() = if (Hud3D.isActive) super.getPrefHeight().coerceAtLeast(Hud3D.nextTurnButtonHeight) else super.getPrefHeight()
 
     private fun getNextTurnAction(worldScreen: WorldScreen) =
         // Guaranteed to return a non-null NextTurnAction because the last isChoice always returns true

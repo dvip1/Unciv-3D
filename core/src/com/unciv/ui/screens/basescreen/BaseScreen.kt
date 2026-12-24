@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.basescreen
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.Screen
 import com.badlogic.gdx.graphics.Color
@@ -193,7 +194,7 @@ abstract class BaseScreen : Screen {
 
         fun setSkin() {
             Fonts.resetFont()
-            skinStrings = SkinStrings()
+            skinStrings = Hud3D.createSkinStrings()
             skin = Skin().apply {
                 add("default-clear", clearColor, Color::class.java)
                 add("Nativefont", Fonts.font, BitmapFont::class.java)
@@ -224,6 +225,7 @@ abstract class BaseScreen : Screen {
                 listStyle.font = Fonts.font
             }
             clearColor = skinStrings.skinConfig.clearColor
+            Hud3D.applyTo(skin)
         }
     }
 

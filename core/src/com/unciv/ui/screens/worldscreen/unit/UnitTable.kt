@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.worldscreen.unit
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.unciv.view.isPreparingAirSweep
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.g2d.Batch
@@ -38,7 +39,7 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
     private val nextIdleUnitButton =
         IdleUnitButton(this, worldScreen.mapHolder, false, KeyboardBinding.NextIdleButton)
     internal val unitIconHolder = Table()
-    internal val unitNameLabel = "".toLabel(fontSize = 24).apply { setAlignment(Label.CENTER) }
+    internal val unitNameLabel = "".toLabel(fontSize = if (Hud3D.isActive) 20 else 24).apply { setAlignment(Label.CENTER) }
     internal val unitIconNameGroup = Table()
     internal val promotionsTable = Table().apply { defaults().padRight(5f) }
     internal val descriptionTable = Table(BaseScreen.skin)
@@ -101,7 +102,7 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
         background = BaseScreen.skinStrings.getUiBackground(
             "WorldScreen/UnitTable", BaseScreen.skinStrings.roundedEdgeRectangleMidShape
         )
-        addActor(bg)
+        if (!Hud3D.isActive) addActor(bg) // Otherwise the background has an edge already
 
         promotionsTable.touchable = Touchable.enabled
 
@@ -123,7 +124,7 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
             }
             add(moveBetweenUnitsTable).fill().row()
 
-            separator = addSeparator().padBottom(5f).actor!!
+            separator = (if (Hud3D.isActive) addSeparator(Hud3D.line) else addSeparator()).padBottom(5f).actor!!
             add(promotionsTable).row()
             add(descriptionTable)
             touchable = Touchable.enabled

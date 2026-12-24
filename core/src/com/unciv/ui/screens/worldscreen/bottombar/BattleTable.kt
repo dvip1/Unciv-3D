@@ -1,5 +1,7 @@
 package com.unciv.ui.screens.worldscreen.bottombar
 
+import com.badlogic.gdx.scenes.scene2d.ui.TextButton.TextButtonStyle
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.unciv.view.getNukeBlastRadius
 import com.unciv.view.isCivilian
 import com.unciv.view.isNuclearWeapon
@@ -106,7 +108,7 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
             validate()
         }
 
-        addBorderAllowOpacity(2f, Color.WHITE)
+        if (!Hud3D.isActive) addBorderAllowOpacity(2f, Color.WHITE)
         addRoundCloseButton(this) {
             isVisible = false
         }
@@ -145,7 +147,12 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
         (combatantView as? MapUnitCombatantView)?.let { UnitIconGroup(it.getUnitView(), 25f) }
             ?: ImageGetter.getNationPortrait(combatantView.getCivInfo().getNation(), 25f)
 
-    private val quarterScreen = worldScreen.stage.width / 4
+    private fun String.toAttackButton() =
+        if (Hud3D.isActive) toTextButton(BaseScreen.skin.get("negative", TextButtonStyle::class.java))
+        else toTextButton().apply { color = Color.RED }
+
+    private val quarterScreen = if (Hud3D.isActive) (worldScreen.stage.width / 4).coerceAtMost(190f) else worldScreen.stage.width / 4
+    private val separatorColor get() = if (Hud3D.isActive) Hud3D.line else BaseScreen.skin.getColor("color")
 
     /**
      * Compact PC/Android header: nation/unit icon beside a two-line name stack.
@@ -210,7 +217,7 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
         add(createCombatantHeader(attacker))
         add(createCombatantHeader(defender)).row()
 
-        addSeparator().pad(0f)
+        addSeparator(separatorColor).pad(0f)
 
         val attackIcon = if (attacker.isRanged()) Fonts.rangedStrength else Fonts.strength
         val defenceIcon =
@@ -235,7 +242,7 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
         add(createModifiersScroll(defenderModifiers)).pad(0f).uniformX().fillY().row()
 
         if (attackerModifiers.any() || defenderModifiers.any()) {
-            addSeparator()
+            addSeparator(separatorColor)
             val attackerStrength = attacker.getFinalAttackingStrength(defender, tileToAttackFromView).roundToInt()
             val defenderStrength = defender.getFinalDefendingStrength(attacker, tileToAttackFromView).roundToInt()
             add(attackerStrength.tr() + attackIcon)
@@ -305,7 +312,7 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
 
         if (worldScreen.canChangeState) {
             val attackText: String = if (attacker.isCity()) "Bombard" else "Attack"
-            val attackButton = attackText.toTextButton().apply { color = Color.RED }
+            val attackButton = attackText.toAttackButton()
 
             var attackableTileView: AttackableTileView? = null
 
@@ -390,10 +397,10 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
         val rowsWidth = (defenderRows.maxOfOrNull { it.prefWidth } ?: 0f) + 5f // the 2.5f padding either side from createModifiersScroll
         add(defendersScroll).pad(0f).fillY().minWidth(rowsWidth + scrollbarWidth).row()
 
-        addSeparator().pad(0f)
+        addSeparator(separatorColor).pad(0f)
         row().pad(5f)
 
-        val attackButton = "NUKE".toTextButton().apply { color = Color.RED }
+        val attackButton = "NUKE".toAttackButton()
 
         if (!worldScreen.isPlayersTurn || !attackerView.canAttack() || !canNuke) {
             attackButton.disable()
@@ -440,7 +447,7 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
         val defenderLabel = Label("???", skin)
         add(defenderLabel).row()
 
-        addSeparator().pad(0f)
+        addSeparator(separatorColor).pad(0f)
 
         val attackIcon = Fonts.rangedStrength
         add(attacker.getAttackingStrength().tr() + attackIcon)
@@ -458,7 +465,7 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
         add(getHealthBar(attacker.getMaxHealth(), attacker.getMaxHealth(), attacker.getMaxHealth(), attacker.getMaxHealth()))
         row().pad(5f)
 
-        val attackButton = "Air Sweep".toTextButton().apply { color = Color.RED }
+        val attackButton = "Air Sweep".toAttackButton()
 
         val canReach = attackerView.getTilesInAttackRange().contains(targetTileView)
 
