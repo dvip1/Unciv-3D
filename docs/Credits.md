@@ -927,6 +927,13 @@ The following music is from https://filmmusic.io:
 
 - "[Thatched Villagers](https://incompetech.filmmusic.io/song/4481-thatched-villagers)" by Kevin MacLeod (https://incompetech.com) (CC BY 4.0)
 
+### Music of the 3D map
+
+Piano recordings dedicated to the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)), of compositions whose copyright has expired. Shortened silence, adjusted loudness and compressed again.
+
+- Johann Sebastian Bach, [The Open Goldberg Variations](https://archive.org/details/OpenGoldbergVariations) (BWV 988), played by [Kimiko Ishizaka](https://www.opengoldbergvariations.org/): Aria and variations 13, 15, 18 and 21 (CC0)
+- Frédéric Chopin, [The Complete Chopin Collection](https://archive.org/details/musopen-chopin) by [Musopen](https://musopen.org/): Nocturnes Op. 9 No. 2 and Op. 48 No. 1, Preludes Op. 28 No. 13 and 15, Polonaise Op. 40 No. 2 (CC0)
+
 ## Visual effects
 
 The fireworks on the City Screen of a WLTK-celebrating city are loosely based on the Fireworks.p file included in [Particle Park](https://github.com/raeleus/Particle-Park).

@@ -373,7 +373,8 @@ class MusicController {
         // get a path list (as strings) of music folder candidates - existence unchecked
         val prefixMustMatch = flags.contains(MusicTrackChooserFlags.PrefixMustMatch)
         val suffixMustMatch = flags.contains(MusicTrackChooserFlags.SuffixMustMatch)
-        return getAllMusicFiles()
+        val periodFiles = if (prefix.isEmpty() && suffix == MusicMood.Ambient) PeriodMusic.getFiles() else emptySet()
+        return (getAllMusicFiles() + periodFiles)
             .filter {
                 (!prefixMustMatch || it.nameWithoutExtension().startsWith(prefix))
                 && (!suffixMustMatch || it.nameWithoutExtension().endsWith(suffix))
@@ -383,7 +384,7 @@ class MusicController {
             // sort them by prefix match / suffix match / not last played
             .sortedWith(compareBy(
                 { if (it.nameWithoutExtension().startsWith(prefix)) 0 else 1 }
-                , { if (it.nameWithoutExtension().endsWith(suffix)) 0 else 1 }
+                , { if (it.nameWithoutExtension().endsWith(suffix) || it in periodFiles) 0 else 1 }
                 , { if (it.path() in musicHistory) 1 else 0 }
             // Then just pick the first one.
             // Not as wasteful as it looks - need to check all names anyway

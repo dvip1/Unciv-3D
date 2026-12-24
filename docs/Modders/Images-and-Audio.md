@@ -261,6 +261,12 @@ This works like graphics, except no atlas is involved. E.g. you include a sounds
 
 Sound files (mp3 or ogg) in a mod /music folder will be recognized and used when the mod is active. Except for context-specific music as described in the following paragraphs, tracks will play randomly from all available tracks (with a little bias to avoid close repetition of tracks). There is no overriding - a "thatched-villagers.mp3" in a mod will play in addition to and with the same likelihood as the file that the base game offers to download for you. There is no hard technical limit on bitrate or length, but large bandwidth requirements may lead to stuttering (The end of a "next turn", right before the world map is updated, and with very large maps, is the most likely to cause this).
 
+### Music and sounds of the 3D map
+
+With the 3D map, some ambient tracks that come with the game (`music3d`) are added to the choice from the renaissance era on. They depend on the era and on whether the player is at war. Tracks in the music folders keep playing as well.
+
+The 3D map also has sounds of its own: `ambience...` for the landscape in view, `move...` for moving units, `impact...` for attacks and `select` for clicking a tile. Mods can override them like any other [built-in sound](#override-built-in-sounds).
+
 ### Context-sensitive music: Overview
 
 The Music Controller will generally play one track after another, with a pause (can be changed in options) between. While the "Leave game?" confirmation dialog is opened playback will fade out and pause and can resume when it is closed.
