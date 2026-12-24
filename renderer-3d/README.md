@@ -1,14 +1,28 @@
 # renderer-3d
 
-Experimental desktop-only 3D map renderer. Nothing in the game uses it yet: this module holds the renderer plus a standalone
-look-dev sandbox. `:core`, `:android` and `:web` must not depend on it.
+Experimental desktop-only 3D map renderer, plus a standalone look-dev sandbox. Players enable it with Options > Display >
+"Show the world map in 3D". `:core`, `:android` and `:web` must not depend on it.
 
     ./gradlew :renderer-3d:sandbox
     ./gradlew :renderer-3d:sandbox -Psandbox.args="--capture=/tmp/shots --width=2560 --height=1440"
     ./gradlew :renderer-3d:test
+    ./gradlew :renderer-3d:gameHarness -Pharness.args="--data-dir=/tmp/unciv-data --out=/tmp/shots"
 
-Options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--quality=low|medium|high|ultra`, `--msaa=0|2|4`, `--shadows=1024|2048|4096`,
+The last one plays a scripted game in a window, with its own settings and saves. It overwrites the settings in `--data-dir`, so never
+use a real one. Its options are described in `GameHarness`. As always when running from source, the game may repack atlases in
+`android/assets`.
+
+Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--quality=low|medium|high|ultra`, `--msaa=0|2|4`, `--shadows=1024|2048|4096`,
 `--preset=file.json`, `--drawer` (open sliders), `--seconds=N` (measurement time per view when capturing, 0 to skip).
+
+## In the game
+
+- `:core` only knows the interface `WorldMapRenderer3D`; `:desktop` provides `GameMapRenderer3D`. If anything fails, the game goes on in 2D.
+- `WorldMapHolder` still works in the flat coordinates of the 2D map. `WorldMapProjection3D` derives the camera from its scroll position
+  and zoom, and projects the Scene2D actors (borders, units, buttons...) onto the landscape.
+- `MapSnapshot` is the immutable copy of what the viewing civ knows. `ChunkHashes` tells which chunks look different from before, and
+  `ChunkScheduler` has these built by background threads. If `ChunkMesher` starts to read tiles from farther away, or anything new
+  from a tile, `ChunkHashes` must follow - `MapSnapshotTest` checks that.
 
 ## Assets
 

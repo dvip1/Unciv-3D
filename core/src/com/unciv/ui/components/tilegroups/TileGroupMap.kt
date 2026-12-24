@@ -14,6 +14,13 @@ import kotlin.math.max
 import kotlin.math.min
 
 
+/** Replaces how a [TileGroupMap] is drawn and hit-tested, for showing it in something else than a flat plane */
+interface TileGroupMapProjection {
+    fun draw(batch: Batch, parentAlpha: Float)
+    /** @param x,y In the coordinates of the [TileGroupMap] */
+    fun hit(x: Float, y: Float, touchable: Boolean): Actor?
+}
+
 /**
  * A (potentially partial) map view
  * @param T [TileGroup] or a subclass ([WorldTileGroup], [CityTileGroup])
@@ -49,6 +56,8 @@ class TileGroupMap<T: TileGroup>(
      * Most children here already do not do anything in their [act] methods. However, even iterating through all of them */
     var shouldAct = true
     var shouldHit = true
+
+    var projection: TileGroupMapProjection? = null
 
     private var topX = -Float.MAX_VALUE
     private var topY = -Float.MAX_VALUE
@@ -219,11 +228,20 @@ class TileGroupMap<T: TileGroup>(
 
     override fun hit(x: Float, y: Float, touchable: Boolean): Actor? {
         if (shouldHit)
-            return super.hit(x, y, touchable)
+            return if (projection != null) projection!!.hit(x, y, touchable) else super.hit(x, y, touchable)
         return null
     }
 
+    /** `false` for actors added to this group later on, e.g. transient overlays */
+    internal fun isMapLayer(actor: Actor) = actor in allMapLayers
+
     override fun draw(batch: Batch?, parentAlpha: Float) {
+        projection?.let {
+            applyTransform(batch!!, computeTransform()) // Descendants depend on our transform having been computed
+            it.draw(batch, parentAlpha)
+            return resetTransform(batch)
+        }
+
         // Propagate the viewport culling area into each layer container so that individual tile
         // actors are culled correctly. Container groups span the full map so they are never
         // culled at the TileGroupMap level; the real per-tile work happens inside each container.

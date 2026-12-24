@@ -25,6 +25,8 @@ object WorldMapTileUpdater {
     private val WorldMapHolder.tileMapView get() = worldScreen.selectedGameView.tileMapView
 
      fun WorldMapHolder.updateTiles(civView: CivView) {
+        projection3D?.updateMap(civView)
+
         // General update of all tiles
         for (tileGroup in tileGroups.values)
             tileGroup.update(civView)

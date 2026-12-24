@@ -8,8 +8,8 @@ import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.components.extensions.darken
 
 
-class WorldTileGroup(tileView: TileView, tileSetStrings: TileSetStrings)
-    : TileGroup(tileView, tileSetStrings) {
+class WorldTileGroup(tileView: TileView, tileSetStrings: TileSetStrings, isLandscape3D: Boolean = false)
+    : TileGroup(tileView, tileSetStrings, isLandscape3D = isLandscape3D) {
 
     override fun update(viewingCiv: CivView?) {
         super.update(viewingCiv)

@@ -1,0 +1,484 @@
+// The world screen keeps most of what a player can do internal
+@file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+
+package com.unciv.renderer3d.dev
+
+import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.files.FileHandle
+import com.badlogic.gdx.graphics.GL20
+import com.badlogic.gdx.graphics.Pixmap
+import com.badlogic.gdx.graphics.PixmapIO
+import com.badlogic.gdx.math.Vector2
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.badlogic.gdx.scenes.scene2d.Group
+import com.unciv.UncivGame
+import com.unciv.json.json
+import com.unciv.logic.GameInfo
+import com.unciv.logic.GameStarter
+import com.unciv.logic.civilization.PlayerType
+import com.unciv.logic.map.MapShape
+import com.unciv.logic.map.MapSize
+import com.unciv.logic.map.tile.Tile
+import com.unciv.models.metadata.GameParameters
+import com.unciv.models.metadata.GameSettings
+import com.unciv.models.metadata.GameSetupInfo
+import com.unciv.models.metadata.Player
+import com.unciv.ui.components.tilegroups.layers.TileLayerCityButton
+import com.unciv.ui.popups.Popup
+import com.unciv.ui.screens.cityscreen.CityScreen
+import com.unciv.ui.screens.mainmenuscreen.MainMenuScreen
+import com.unciv.ui.screens.worldscreen.PlayerReadyScreen
+import com.unciv.ui.screens.worldscreen.UndoHandler
+import com.unciv.ui.screens.worldscreen.WorldScreen
+import com.unciv.ui.screens.worldscreen.worldmap.WorldMapHolder
+import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
+import com.unciv.ui.screens.worldscreen.worldmap.WorldMapTileUpdater
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.system.exitProcess
+
+/**
+ * Starts the desktop game with its regular launcher and plays a scripted game, for checking the 3D map by screenshots.
+ * Input goes through the stage's input processor like that of a player.
+ *
+ * Options: `--data-dir=` (required, gets its own settings and saves), `--out=` (required), `--2d`, `--radius=12`, `--hotseat`, `--turns=5`
+ */
+object GameHarness {
+    private lateinit var out: File
+    private var shot = 0
+    private var failures = 0
+    /** Milliseconds, including the wait for the next frame */
+    private var slowestCall = 0L
+
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val options = args.associate { it.removePrefix("--").substringBefore('=') to it.substringAfter('=', "true") }
+        val dataDir = File(options.getValue("data-dir")).absoluteFile
+        out = File(options.getValue("out")).absoluteFile
+        dataDir.mkdirs()
+        out.mkdirs()
+        System.setProperty("user.home", dataDir.path) // Saves may be looked up there, too
+        writeSettings(dataDir, "2d" !in options)
+        thread(isDaemon = true, name = "Harness") {
+            try {
+                play(options)
+            } catch (ex: Throwable) {
+                failures++
+                ex.printStackTrace()
+            }
+            println("HARNESS slowest call on the GL thread took $slowestCall ms")
+            println("HARNESS finished with $failures failures")
+            onGL { Gdx.app.exit() }
+        }
+        val launcher = Class.forName("com.unciv.app.desktop.DesktopLauncher")
+        launcher.getMethod("main", Array<String>::class.java).invoke(null, arrayOf("--data-dir=$dataDir"))
+        exitProcess(0)
+    }
+
+    private fun writeSettings(dataDir: File, use3D: Boolean) {
+        val settings = GameSettings().apply {
+            worldMap3D = use3D
+            showTutorials = false
+            screenSize = GameSettings.ScreenSize.Large
+            windowState = GameSettings.WindowState(1600, 900)
+            soundEffectsVolume = 0f
+            citySoundsVolume = 0f
+            musicVolume = 0f
+            voicesVolume = 0f
+            autoUnitCycle = false
+            multiplayer.setServer("http://127.0.0.1:9") // No contact to the outside
+            multiplayer.setUserId("00000000-0000-0000-0000-000000000000")
+        }
+        File(dataDir, "GameSettings.json").writeText(json().toJson(settings))
+    }
+
+    //region Helpers
+
+    private fun <T> onGL(action: () -> T): T {
+        val result = CompletableFuture<T>()
+        val start = System.nanoTime()
+        Gdx.app.postRunnable {
+            try { result.complete(action()) } catch (ex: Throwable) { result.completeExceptionally(ex) }
+        }
+        return result.get(60, TimeUnit.SECONDS).also { slowestCall = maxOf(slowestCall, (System.nanoTime() - start) / 1_000_000) }
+    }
+
+    private fun waitFor(what: String, timeoutSeconds: Int = 60, condition: () -> Boolean) {
+        val end = System.nanoTime() + timeoutSeconds * 1_000_000_000L
+        while (System.nanoTime() < end) {
+            if (UncivGame.isCurrentInitialized() && Gdx.app != null && onGL { Gdx.graphics.requestRendering(); condition() }) return
+            Thread.sleep(30)
+        }
+        throw IllegalStateException("Timed out waiting for $what")
+    }
+
+    private val world get() = UncivGame.Current.worldScreen!!
+    private val map get() = world.mapHolder
+
+    private fun check(what: String, isOk: Boolean) {
+        if (!isOk) failures++
+        println("HARNESS ${if (isOk) "ok  " else "FAIL"} $what")
+    }
+
+    private fun isBusy(): Boolean {
+        val renderer = WorldMapRenderer3D.getIfEnabled() ?: return false
+        val scheduler = renderer.javaClass.getDeclaredField("scheduler").apply { isAccessible = true }.get(renderer)
+        return scheduler.javaClass.getMethod("isBusy").invoke(scheduler) as Boolean
+    }
+
+    private fun settle(what: String) {
+        Thread.sleep(700) // animations
+        val start = System.nanoTime()
+        waitFor("chunks: $what") { !isBusy() }
+        println("HARNESS $what: chunks settled after another ${(System.nanoTime() - start) / 1_000_000} ms")
+        Thread.sleep(200)
+    }
+
+    /** Draws a frame and reads it before it is swapped */
+    private fun capture(name: String) = onGL {
+        UncivGame.Current.render()
+        val width = Gdx.graphics.backBufferWidth
+        val height = Gdx.graphics.backBufferHeight
+        val pixmap = Pixmap.createFromFrameBuffer(0, 0, width, height)
+        PixmapIO.writePNG(FileHandle(File(out, "%02d-%s.png".format(shot++, name))), pixmap, 1, true)
+        pixmap.dispose()
+        val error = Gdx.gl.glGetError() // Of anything since the last time
+        if (error != GL20.GL_NO_ERROR) check("GL error $error at $name", false)
+    }
+
+    private fun screenPosition(tile: Tile): Vector2 {
+        val group = map.tileGroups[world.selectedGameView.getTile(tile)]!!
+        return world.stage.stageToScreenCoordinates(map.tileToStageCoordinates(group, Vector2(27f, 26f)))
+    }
+
+    private fun click(x: Float, y: Float, button: Int = 0) {
+        onGL { Gdx.input.inputProcessor.touchDown(x.toInt(), y.toInt(), 0, button) }
+        Thread.sleep(40)
+        onGL { Gdx.input.inputProcessor.touchUp(x.toInt(), y.toInt(), 0, button) }
+        Thread.sleep(400) // Distinguishes taps from double taps, and lets background tasks finish
+    }
+
+    private fun click(tile: Tile, button: Int = 0) = onGL { screenPosition(tile) }.let { click(it.x, it.y, button) }
+
+    private fun click(actor: Actor) = onGL {
+        // In 3D, overlays have a wrapper without a size of its own
+        val target = if (actor is Group && actor.width == 0f) actor.children.first() else actor
+        world.stage.stageToScreenCoordinates(target.localToStageCoordinates(Vector2(target.width / 2, target.height / 2)))
+    }.let { click(it.x, it.y) }
+
+    private fun closePopups() = onGL {
+        world.viewingCiv.popupAlerts.clear()
+        for (actor in world.stage.actors.toList()) if (actor is Popup) actor.close()
+        world.stage.actors.toList().filterIsInstance<Popup>().forEach { it.remove() }
+    }
+
+    /** Presses the drag along the ground, like a player would */
+    private fun drag(dx: Int, dy: Int) {
+        val x = Gdx.graphics.width / 2
+        val y = Gdx.graphics.height / 2
+        onGL { Gdx.input.inputProcessor.touchDown(x, y, 0, 0) }
+        for (step in 1..10) onGL { Gdx.input.inputProcessor.touchDragged(x + dx * step / 10, y + dy * step / 10, 0) }
+        onGL { Gdx.input.inputProcessor.touchUp(x + dx, y + dy, 0, 0) }
+        Thread.sleep(200)
+    }
+
+    private fun scroll(amount: Float, times: Int) {
+        repeat(times) { onGL { Gdx.input.inputProcessor.scrolled(0f, amount) }; Thread.sleep(120) }
+        Thread.sleep(500)
+    }
+
+    private fun load(game: GameInfo) = runBlocking { UncivGame.Current.loadGame(game) }
+
+    //endregion
+
+    private fun play(options: Map<String, String>) {
+        while (Gdx.app == null) Thread.sleep(100)
+        onGL { Gdx.graphics.setVSync(false) } // Desktops may slow down windows covered by others to a frame per second
+        waitFor("main menu") { UncivGame.Current.screen is MainMenuScreen }
+        println("HARNESS GL ${onGL { Gdx.gl.glGetString(GL20.GL_VERSION) }}, gl30 ${Gdx.gl30 != null}")
+        println("HARNESS GL error before the first map: ${onGL { Gdx.gl.glGetError() }}")
+        val hotseat = "hotseat" in options
+        val game = GameStarter.startNewGame(GameSetupInfo(GameParameters().apply {
+            players = arrayListOf(Player("Rome", PlayerType.Human), Player("Greece", if (hotseat) PlayerType.Human else PlayerType.AI))
+            numberOfCityStates = 3
+        }).apply {
+            mapParameters.mapSize = MapSize(options["radius"]?.toInt() ?: 12)
+            mapParameters.shape = MapShape.hexagonal
+            mapParameters.worldWrap = true
+            mapParameters.seed = options["seed"]?.toLong() ?: 7
+        })
+        val start = System.nanoTime()
+        load(game)
+        println("HARNESS loadGame took ${(System.nanoTime() - start) / 1_000_000} ms")
+        if (hotseat) return playHotseat()
+        closePopups()
+        capture("progressive")
+        settle("initial")
+        println("HARNESS initial map complete after ${(System.nanoTime() - start) / 1_000_000} ms")
+        closePopups()
+        capture("initial")
+
+        val hasRenderer = onGL { WorldMapRenderer3D.getIfEnabled() != null }
+        check("3D is ${if ("2d" in options) "off" else "on"}", hasRenderer != "2d" in options)
+        checkClicks()
+        checkMoveAndCity()
+        repeat(options["turns"]?.toInt() ?: 5) { nextTurn() }
+        settle("after turns")
+        closePopups()
+        capture("after-turns")
+        checkClicks()
+
+        scroll(1f, 8)
+        capture("zoomed-out")
+        checkClicks()
+        val besidesCity = world.viewingCiv.getCapital()!!.getCenterTile().getTilesAtDistance(2).first { it.isExplored(world.viewingCiv) }
+        onGL { map.setCenterPosition(besidesCity.position, immediately = true, selectUnit = false) }
+        scroll(-1f, 14)
+        capture("zoomed-in")
+        checkClicks()
+        scroll(1f, 5)
+        drag(200, 100)
+        capture("panned")
+
+        onGL { Gdx.graphics.setWindowedMode(1100, 800) }
+        Thread.sleep(1500)
+        waitFor("resized screen") { UncivGame.Current.screen is WorldScreen }
+        settle("resize")
+        closePopups()
+        capture("resized")
+        checkClicks()
+
+        onGL { UncivGame.Current.goToMainMenu() }
+        waitFor("main menu") { UncivGame.Current.screen is MainMenuScreen }
+        Thread.sleep(1500)
+        capture("main-menu")
+        val save = onGL { UncivGame.Current.files.autosaves.let { UncivGame.Current.gameInfo!!.clone().apply { setTransients() } } }
+        load(save)
+        settle("loaded again")
+        closePopups()
+        capture("loaded-again")
+        checkClicks()
+        revealAndCapture()
+    }
+
+    /** Clicks on the projected centers of tiles all over the view, which must select exactly these tiles */
+    private fun checkClicks() {
+        val targets = onGL {
+            world.gameInfo.tileMap.values.filter { tile ->
+                val position = screenPosition(tile)
+                // Where no HUD is
+                position.x > Gdx.graphics.width * 0.3 && position.x < Gdx.graphics.width * 0.68
+                    && position.y > Gdx.graphics.height * 0.25 && position.y < Gdx.graphics.height * 0.72
+                    && !tile.isCityCenter() && tile.neighbors.none { it.isCityCenter() }
+            }.shuffled(kotlin.random.Random(1)).take(8)
+        }
+        var hits = 0
+        for (tile in targets) {
+            onGL { map.removeUnitActionOverlay(); world.bottomUnitTable.selectUnit(); world.shouldUpdate = true }
+            click(tile)
+            val selected = onGL { map.selectedTile?.position() }
+            if (selected == tile.position) hits++
+            else println("HARNESS clicked ${tile.position} (${tile.baseTerrain} ${tile.terrainFeatures}, explored ${tile.isExplored(world.viewingCiv)}) but selected $selected")
+        }
+        check("clicks select the right tile: $hits of ${targets.size}", hits == targets.size && targets.isNotEmpty())
+        closePopups()
+    }
+
+    private fun checkMoveAndCity() {
+        val civ = world.viewingCiv
+        val warrior = civ.units.getCivUnits().first { it.isMilitary() }
+        onGL { map.setCenterPosition(warrior.getTile().position, immediately = true, selectUnit = false) }
+        Thread.sleep(300)
+        click(warrior.getTile())
+        check("military unit selected", onGL { world.bottomUnitTable.selectedUnit?.id } == warrior.id)
+        closePopups()
+        settle("selection")
+        capture("unit-selected")
+
+        val from = warrior.getTile()
+        val target = onGL { warrior.movement.getReachableTilesInCurrentTurn().filter { it != from && warrior.movement.canMoveTo(it) && !it.isCityCenter() }
+            .maxByOrNull { it.aerialDistanceTo(from) }!! }
+        click(target)
+        capture("move-button")
+        val overlay = onGL { map.unitActionOverlaysForHarness().firstOrNull() }
+        check("move button shown", overlay != null)
+        if (overlay != null) {
+            click(overlay)
+            Thread.sleep(200)
+            capture("moving")
+            Thread.sleep(800)
+        }
+        check("unit moved by button from ${from.position} to ${target.position}: now at ${warrior.getTile().position}", warrior.getTile() == target)
+        settle("move")
+        capture("moved")
+
+        val settler = world.viewingCiv.units.getCivUnits().first { it.name == "Settler" }
+        val settlerFrom = settler.getTile()
+        val near = onGL { settler.movement.getReachableTilesInCurrentTurn().firstOrNull { it != settlerFrom && settler.movement.canMoveTo(it) } }
+        if (near != null) {
+            onGL { world.bottomUnitTable.selectUnit(world.selectedGameView.getMapUnitView(settler)); world.shouldUpdate = true }
+            Thread.sleep(200)
+            click(near, 1)
+            Thread.sleep(900)
+            check("unit moved by right click", settler.getTile() == near)
+        }
+        nextTurn()
+        val settlerNow = world.viewingCiv.units.getCivUnits().first { it.name == "Settler" }
+        onGL {
+            world.viewingCiv.addCity(settlerNow.getTile().position, settlerNow)
+            settlerNow.destroy()
+            world.bottomUnitTable.selectUnit()
+            world.shouldUpdate = true
+        }
+        settle("city founded")
+        closePopups()
+        onGL { map.setCenterPosition(world.viewingCiv.getCapital()!!.location.toHexCoord(), immediately = true, selectUnit = false) }
+        Thread.sleep(300)
+        capture("city")
+
+        val cityButton = onGL { map.tileGroups[world.selectedGameView.getTile(world.viewingCiv.getCapital()!!.getCenterTile())]!!.layerCityButton.cityButtonForHarness() }
+        repeat(2) { if (UncivGame.Current.screen is WorldScreen) click(cityButton) } // The first one may only move it
+        waitFor("city screen", 10) { UncivGame.Current.screen is CityScreen }
+        Thread.sleep(500)
+        capture("city-screen")
+        onGL { UncivGame.Current.popScreen() }
+        waitFor("world screen") { UncivGame.Current.screen is WorldScreen }
+        Thread.sleep(300)
+        capture("back-from-city")
+    }
+
+    private fun checkUndo() {
+        val unit = world.viewingCiv.units.getCivUnits().first { it.isMilitary() }
+        val from = unit.getTile()
+        onGL { map.setCenterPosition(from.position, immediately = true, selectUnit = false) }
+        // Moves that reveal something can't be undone
+        val target = onGL { unit.movement.getReachableTilesInCurrentTurn().firstOrNull { target -> target != from && unit.movement.canMoveTo(target)
+            && target.getTilesInDistance(2).all { it.isExplored(world.viewingCiv) } } } ?: return println("HARNESS nowhere to move for undo")
+        onGL { world.bottomUnitTable.selectUnit(world.selectedGameView.getMapUnitView(unit)); world.shouldUpdate = true }
+        Thread.sleep(200)
+        click(target, 1)
+        Thread.sleep(900)
+        val movedScreen = world
+        check("can undo move from ${from.position} to ${unit.getTile().position}", onGL { with(UndoHandler) { movedScreen.canUndo() } })
+        onGL { with(UndoHandler) { movedScreen.restoreUndoCheckpoint() } }
+        waitFor("undo") { UncivGame.Current.worldScreen.let { it != null && it !== movedScreen } && UncivGame.Current.screen is WorldScreen }
+        settle("undo")
+        closePopups()
+        capture("undone")
+        check("undone", world.viewingCiv.units.getCivUnits().first { it.id == unit.id }.getTile().position == from.position)
+    }
+
+    private fun nextTurn() {
+        val before = world
+        val turn = before.gameInfo.turns
+        onGL { before.nextTurn() }
+        waitFor("next turn") { UncivGame.Current.worldScreen.let { it != null && it !== before && it.gameInfo.turns > turn } && UncivGame.Current.screen === UncivGame.Current.worldScreen }
+        println("HARNESS turn ${world.gameInfo.turns}, busy right after: ${onGL { UncivGame.Current.render(); isBusy() }}")
+        closePopups()
+    }
+
+    /** Everything explored, for an overview of all kinds of terrain */
+    private fun revealAndCapture() {
+        onGL {
+            for (tile in world.gameInfo.tileMap.values) tile.setExplored(world.viewingCiv, true)
+            map.selectedTile = null
+            world.shouldUpdate = true
+        }
+        scroll(1f, 8)
+        settle("everything explored")
+        closePopups()
+        capture("explored")
+        checkClicks()
+        checkUndo()
+        measure()
+        // Once around the world
+        val tileMap = world.gameInfo.tileMap
+        val seam = tileMap.values.filter { it.position.x == -it.position.y }.maxByOrNull { it.position.x }!!
+        onGL { map.setCenterPosition(seam.position, immediately = true, selectUnit = false) }
+        Thread.sleep(300)
+        repeat(4) {
+            val before = onGL { map.scrollX }
+            drag(-150, 0)
+            println("HARNESS scrollX $before -> ${onGL { map.scrollX }} of ${onGL { map.maxX }}")
+            capture("seam")
+        }
+        checkClicks()
+        val wonder = world.gameInfo.tileMap.values.firstOrNull { it.naturalWonder != null }
+        if (wonder != null) {
+            onGL { map.setCenterPosition(wonder.position, immediately = true, selectUnit = false) }
+            scroll(-1f, 4)
+            capture("wonder")
+        }
+        val foreign = world.gameInfo.civilizations.filter { it != world.viewingCiv }.flatMap { it.cities }.firstOrNull()
+        if (foreign != null) {
+            onGL { map.setCenterPosition(foreign.location.toHexCoord(), immediately = true, selectUnit = false) }
+            Thread.sleep(500)
+            capture("foreign-city-in-fog")
+        }
+        if (Gdx.gl30 != null) checkToggle()
+    }
+
+    private fun measure() = onGL {
+        fun time(what: String, times: Int, action: () -> Unit) {
+            val start = System.nanoTime()
+            repeat(times) { action() }
+            println("HARNESS time for $what: ${(System.nanoTime() - start) / 1000 / times} us, average of $times")
+        }
+        println("HARNESS ${world.gameInfo.tileMap.values.size} tiles")
+        time("frame including GPU", 60) { UncivGame.Current.render(); Gdx.gl.glFinish() }
+        val civView = world.selectedGameView.civView
+        map.projection3D?.let { projection -> time("map update without changes", 5) { projection.updateMap(civView) } }
+        val center = map.selectedTile?.let { world.gameInfo.tileMap[it.position()] } ?: world.gameInfo.tileMap.values.first()
+        val isExplored = center.isExplored(world.viewingCiv)
+        center.setExplored(world.viewingCiv, !isExplored)
+        map.projection3D?.let { projection -> time("map update after one tile changed", 1) { projection.updateMap(civView) } }
+        center.setExplored(world.viewingCiv, isExplored)
+        map.projection3D?.updateMap(civView)
+        time("world screen update", 1) { with(WorldMapTileUpdater) { map.updateTiles(civView) } }
+    }
+
+    /** Like the checkbox in the options */
+    private fun checkToggle() {
+        val settings = UncivGame.Current.settings
+        val initial = settings.worldMap3D
+        for (value in listOf(!initial, initial)) {
+            settings.worldMap3D = value
+            runBlocking { UncivGame.Current.reloadWorldscreen() }
+            settle("switched to ${if (value) "3D" else "2D"}")
+            closePopups()
+            check("switched to ${if (value) "3D" else "2D"}", (map.projection3D != null) == value)
+            capture("switched")
+        }
+    }
+
+    private fun playHotseat() {
+        fun ready() {
+            waitFor("player ready") { UncivGame.Current.screen is PlayerReadyScreen }
+            onGL { UncivGame.Current.replaceCurrentScreen { world } }
+            waitFor("world") { UncivGame.Current.screen is WorldScreen }
+            closePopups()
+        }
+        ready()
+        settle("first player")
+        capture("first-player")
+        onGL { world.nextTurn() }
+        waitFor("other player") { UncivGame.Current.screen is PlayerReadyScreen }
+        onGL { UncivGame.Current.replaceCurrentScreen { world } }
+        closePopups()
+        capture("second-player-first-frame")
+        settle("second player")
+        closePopups()
+        capture("second-player")
+        checkClicks()
+    }
+
+    private fun TileLayerCityButton.cityButtonForHarness() =
+        javaClass.getDeclaredField("cityButton").apply { isAccessible = true }.get(this) as Actor
+
+    @Suppress("UNCHECKED_CAST")
+    private fun WorldMapHolder.unitActionOverlaysForHarness() =
+        javaClass.getDeclaredField("unitActionOverlays").apply { isAccessible = true }.get(this) as List<Actor>
+}

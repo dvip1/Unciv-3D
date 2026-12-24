@@ -73,6 +73,8 @@ class ChunkMesher(private val map: RenderMap, seed: Int = 1337) {
         /** x, z, depth, river distance, two packed byte vectors */
         const val WATER_FLOATS = 6
         const val INSTANCE_FLOATS = 8
+        /** Edges have fewer vertices than those of detailed neighbors, which would leave hairline cracks if they just touched */
+        private const val PARCHMENT_OVERLAP = 1.001f
         private const val CITY_SCALE = 0.93f
 
         /** Highest byte is limited to 0xFE, otherwise some values would be NaNs which the JVM may alter */
@@ -317,9 +319,9 @@ class ChunkMesher(private val map: RenderMap, seed: Int = 1337) {
             for ((i, hex) in part.withIndex()) {
                 for (corner in 0 until 6) {
                     val o = (i * 6 + corner) * TERRAIN_FLOATS
-                    vertices[o] = snap(HexGeometry.centerX(hex) + HexGeometry.cornerX[corner])
+                    vertices[o] = snap(HexGeometry.centerX(hex) + HexGeometry.cornerX[corner] * PARCHMENT_OVERLAP)
                     vertices[o + 1] = TerrainField.PARCHMENT_HEIGHT
-                    vertices[o + 2] = -snap(HexGeometry.centerY(hex) + HexGeometry.cornerY[corner])
+                    vertices[o + 2] = -snap(HexGeometry.centerY(hex) + HexGeometry.cornerY[corner] * PARCHMENT_OVERLAP)
                     vertices[o + 4] = 1f
                     vertices[o + 7] = unexplored
                     vertices[o + 9] = TerrainField.MAX_RIVER_DISTANCE

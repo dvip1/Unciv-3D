@@ -15,6 +15,7 @@ import com.badlogic.gdx.scenes.scene2d.actions.Actions
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.math.Interpolation
+import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.scenes.scene2d.*
 import com.unciv.UncivGame
 import com.unciv.logic.map.*
@@ -48,6 +49,7 @@ import com.unciv.utils.Concurrency
 import com.unciv.utils.Log
 import com.unciv.utils.launchOnGLThread
 import java.lang.Float.max
+import kotlin.math.sqrt
 
 
 class WorldMapHolder(
@@ -67,6 +69,10 @@ class WorldMapHolder(
     private lateinit var tileGroupMap: TileGroupMap<WorldTileGroup>
 
     lateinit var currentTileSetStrings: TileSetStrings
+
+    /** Only if the map is shown in 3D */
+    internal var projection3D: WorldMapProjection3D? = null
+        private set
 
     init {
         if (Gdx.app.type == Application.ApplicationType.Desktop) this.setFlingTime(0f)
@@ -103,8 +109,14 @@ class WorldMapHolder(
         val tileSetStrings = TileSetStrings(worldScreen.gameInfo.ruleset, worldScreen.game.settings)
         currentTileSetStrings = tileSetStrings
         val tileMapView = worldScreen.selectedGameView.tileMapView
-        val tileGroupsNew = tileMap.values.map { WorldTileGroup(tileMapView.getTile(it), tileSetStrings) }
+        val renderer3D = WorldMapRenderer3D.getIfEnabled()
+        val tileGroupsNew = tileMap.values.map { WorldTileGroup(tileMapView.getTile(it), tileSetStrings, renderer3D != null) }
         tileGroupMap = TileGroupMap(this, tileGroupsNew, continuousScrollingX)
+
+        if (renderer3D != null) {
+            projection3D = WorldMapProjection3D(this, renderer3D, tileGroupMap, tileGroupsNew)
+            tileGroupMap.projection = projection3D
+        }
 
         for (tileGroup in tileGroupsNew) tileGroups[tileGroup.tileView] = tileGroup
 
@@ -580,13 +592,18 @@ class WorldMapHolder(
         actor.center(group)
         actor.x += group.x
         actor.y += group.y
-        tileGroupMap.addActor(actor) // Add directly to TileGroupMap so toFront() places it above all layer groups
-        actor.toFront()
+        // Add directly to TileGroupMap so toFront() places it above all layer groups
+        val overlay = projection3D?.addAnchored(group, actor) ?: actor.also { tileGroupMap.addActor(it) }
+        overlay.toFront()
 
         actor.y += actor.height
         actor.setOrigin(Align.bottom)
-        unitActionOverlays.add(actor)
+        unitActionOverlays.add(overlay)
     }
+
+    /** Where a point given relative to [tileGroup] is currently shown. Modifies and returns [local]. */
+    fun tileToStageCoordinates(tileGroup: TileGroup, local: Vector2): Vector2 =
+        projection3D?.toStageCoordinates(tileGroup, local) ?: tileGroup.localToStageCoordinates(local)
 
     /** Clear all arrows to be drawn on the next update. */
     fun resetArrows() {
@@ -681,6 +698,7 @@ class WorldMapHolder(
 
     /** We don't want the city buttons becoming too large when zooming out */
     private fun clampCityButtonSize() {
+        if (projection3D != null) return // scales them itself
         // use scaleX instead of zoomScale itself, because zoomScale might have been outside minZoom..maxZoom and thus not applied
         val clampedCityButtonZoom = 1 / scaleX
         if (clampedCityButtonZoom >= 1) {
@@ -705,6 +723,15 @@ class WorldMapHolder(
     }
 
     override fun reloadMaxZoom() {
+        projection3D?.let {
+            val range = it.getScaleRange()
+            maxZoom = range.endInclusive
+            // Seeing a wrapping map twice would leave one of the copies without units and cities
+            val wrapLimit = if (continuousScrollingX) worldScreen.stage.width / maxX else 0f
+            minZoom = max(range.start, wrapLimit).coerceAtMost(maxZoom)
+            return zoom(sqrt(range.start * range.endInclusive))
+        }
+
         val maxWorldZoomOut = UncivGame.Current.settings.maxWorldZoomOut
         val mapRadius = tileMap.mapParameters.mapSize.radius
 
@@ -747,7 +774,7 @@ class WorldMapHolder(
     }
 
     override fun restrictY(deltaY: Float): Float {
-        var result = scrollY + deltaY
+        var result = scrollY + deltaY / (projection3D?.getVerticalForeshortening() ?: 1f)
         if (worldScreen.selectedGameView.spectatorMode) return result
 
         val exploredRegion = worldScreen.selectedGameView.civView.getCiv().exploredRegion
@@ -762,8 +789,12 @@ class WorldMapHolder(
         return result
     }
 
+    override fun draw(batch: Batch?, parentAlpha: Float) {
+        projection3D?.drawLandscape(batch!!)
+        super.draw(batch, parentAlpha)
+    }
+
     // For debugging purposes
-    override fun draw(batch: Batch?, parentAlpha: Float) = super.draw(batch, parentAlpha)
     override fun act(delta: Float) = super.act(delta)
     override fun clear() = super.clear()
 }

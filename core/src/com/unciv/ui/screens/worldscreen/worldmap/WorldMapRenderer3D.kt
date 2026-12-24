@@ -1,0 +1,89 @@
+package com.unciv.ui.screens.worldscreen.worldmap
+
+import com.badlogic.gdx.math.Matrix4
+import com.badlogic.gdx.utils.Disposable
+import com.unciv.UncivGame
+import com.unciv.logic.map.HexCoord
+import com.unciv.logic.map.HexMath
+import com.unciv.logic.map.TileMap
+import com.unciv.utils.Concurrency
+import com.unciv.utils.Log
+import com.unciv.utils.PlatformSpecific
+import com.unciv.view.CivView
+
+/**
+ *  Draws the terrain of the world map in 3D. Everything else on the map is still Scene2D, see [WorldMapProjection3D].
+ *
+ *  Implemented outside of `:core`, see [PlatformSpecific.createWorldMapRenderer3D].
+ *  All methods must be called on the GL thread.
+ *
+ *  Coordinates: [HexMath.hex2WorldCoords] gives the ground plane. In 3D, X is its x, Z is its **negated** y, and Y is height.
+ *
+ *  Outlives [WorldScreen][com.unciv.ui.screens.worldscreen.WorldScreen]s and [GameInfo][com.unciv.logic.GameInfo] clones -
+ *  implementations must not keep references to any part of either.
+ */
+interface WorldMapRenderer3D : Disposable {
+    /** Shows what [civView] knows of [tileMap]. Cheap if little has changed.
+     *  When the game or the viewing civ is a different one than last time, nothing of the previous map may remain visible. */
+    fun updateMap(tileMap: TileMap, civView: CivView)
+
+    /** @param worldX,worldY Center of the view on the ground plane
+     *  @param scale Size of one world unit there, in the same units as [viewWidth] and [viewHeight] */
+    fun setCamera(worldX: Float, worldY: Float, scale: Float, viewWidth: Float, viewHeight: Float)
+
+    /** Valid `scale` arguments for [setCamera] */
+    fun getScaleRange(viewHeight: Float): ClosedFloatingPointRange<Float>
+
+    /** From 3D to normalized device coordinates, as set by the last [setCamera] */
+    val viewProjection: Matrix4
+
+    /** Fills the entire back buffer */
+    fun render()
+
+    /** Approximate height of the ground (or water surface) within a tile, which may be unexplored */
+    fun getHeight(position: HexCoord): Float
+
+    /** @return Coordinates of the hex drawn at a point in normalized device coordinates. Not necessarily an existing tile. */
+    fun pick(deviceX: Float, deviceY: Float): HexCoord?
+
+    companion object {
+        private var instance: WorldMapRenderer3D? = null
+        private var hasFailed = false
+
+        /** @return The shared renderer, or `null` if the map should be shown in 2D */
+        fun getIfEnabled(): WorldMapRenderer3D? {
+            if (!UncivGame.Current.settings.worldMap3D) release()
+            else if (instance == null && !hasFailed) try {
+                instance = PlatformSpecific.current.createWorldMapRenderer3D()
+            } catch (ex: Exception) {
+                onFailure(ex)
+            } catch (ex: LinkageError) {
+                onFailure(ex)
+            }
+            return instance
+        }
+
+        private fun onFailure(ex: Throwable) {
+            Log.error("3D world map failed, using 2D", ex)
+            hasFailed = true
+            release()
+        }
+
+        /** Falls back to 2D for the remainder of this session, because [renderer] has thrown [ex] */
+        internal fun abandon(renderer: WorldMapRenderer3D, ex: Throwable) {
+            if (renderer !== instance) return // It was released already, but its last screen is not gone yet
+            onFailure(ex)
+            Concurrency.run("Leave3D") { UncivGame.Current.reloadWorldscreen() }
+        }
+
+        fun release() {
+            val renderer = instance ?: return
+            instance = null
+            try {
+                renderer.dispose()
+            } catch (ex: Exception) {
+                Log.error("Could not dispose 3D world map", ex)
+            }
+        }
+    }
+}

@@ -79,9 +79,31 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         checkNotNull(Gdx.gl30) { "3D rendering needs an OpenGL 3 context" }
     }
 
-    fun setMap(map: RenderMap) {
+    /** Which of [chunks] were added for each key, see [putChunk] */
+    private val keyedChunks = HashMap<Any, List<Chunk>>()
+
+    /** Starts over with an empty map, to be filled by [putChunk] */
+    fun reset(wrapColumns: Int) {
         clearChunks()
-        wrapWidth = map.wrapColumns * HexGeometry.COLUMN_WIDTH
+        wrapWidth = wrapColumns * HexGeometry.COLUMN_WIDTH
+    }
+
+    /** Uploads chunks, replacing what was there for the same [key] */
+    fun putChunk(key: Any, parts: List<ChunkData>) {
+        val uploaded = parts.map { upload(it) }
+        removeChunk(key)
+        keyedChunks[key] = uploaded
+        chunks += uploaded
+    }
+
+    fun removeChunk(key: Any) {
+        val removed = keyedChunks.remove(key) ?: return
+        chunks.removeAll(removed)
+        removed.forEach { dispose(it) }
+    }
+
+    fun setMap(map: RenderMap) {
+        reset(map.wrapColumns)
         val mesher = ChunkMesher(map)
         for (hexes in mesher.chunks().values) chunks += upload(mesher.build(hexes))
         for (data in mesher.buildParchment()) chunks += upload(data)
@@ -352,13 +374,16 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         return Vector3(x, 0f, -y).prj(cascades.near.camera.combined).scl(size, size, 1f)
     }
 
+    private fun dispose(chunk: Chunk) {
+        chunk.terrain.mesh.dispose()
+        chunk.water?.mesh?.dispose()
+        chunk.props.forEach { it.full.mesh.dispose(); if (it.simple !== it.full) it.simple.mesh.dispose() }
+    }
+
     private fun clearChunks() {
-        for (chunk in chunks) {
-            chunk.terrain.mesh.dispose()
-            chunk.water?.mesh?.dispose()
-            chunk.props.forEach { it.full.mesh.dispose(); if (it.simple !== it.full) it.simple.mesh.dispose() }
-        }
+        chunks.forEach { dispose(it) }
         chunks.clear()
+        keyedChunks.clear()
     }
 
     private fun disposeTargets() {

@@ -107,6 +107,8 @@ class GameSettings {
     //// Experimental
     var unitMovementButtonAnimation = false
     var unitActionsTableAnimation = false
+    /** Desktop only. Read by the launcher too, as it determines the kind of OpenGL context to request. */
+    var worldMap3D = false
 
     //endregion
 

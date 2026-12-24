@@ -18,9 +18,11 @@ import com.unciv.ui.components.input.onClick
 import com.unciv.ui.components.widgets.WrappableLabel
 import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.popups.ConfirmPopup
+import com.unciv.ui.popups.ToastPopup
 import com.unciv.ui.screens.worldscreen.NotificationsScroll
 import com.unciv.ui.screens.worldscreen.WorldScreen
 import com.unciv.utils.Display
+import com.unciv.utils.PlatformSpecific
 import com.unciv.utils.ScreenMode
 import com.unciv.utils.ScreenOrientation
 
@@ -116,6 +118,12 @@ internal class DisplayTab(
 
         addCheckbox("Animate Unit movement button", settings::unitMovementButtonAnimation)
         addCheckbox("Animate Unit actions menu", settings::unitActionsTableAnimation)
+        val canShowWorldMap3D = PlatformSpecific.current.canShowWorldMap3D
+        if (canShowWorldMap3D != null) addCheckbox("Show the world map in 3D", settings.worldMap3D) {
+            settings.worldMap3D = it
+            if (canShowWorldMap3D) reloadWorldAndOptions()
+            else if (it) ToastPopup("You need to restart the game for this change to take effect.", optionsPopup.stageToShowOn)
+        }
 
         super.lateInitialize()
     }

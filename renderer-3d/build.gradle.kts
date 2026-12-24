@@ -16,6 +16,14 @@ sourceSets {
 
 dependencies {
     testImplementation(libs.junit)
+    // For driving the actual game, see GameHarness
+    testImplementation(project(":desktop"))
+    testImplementation(libs.coroutines.core)
+}
+
+tasks.test {
+    // For loading rulesets
+    workingDir = file("../android/assets")
 }
 
 kotlin {
@@ -44,4 +52,14 @@ tasks.register<JavaExec>("sandbox") {
 tasks.register("sandboxClasspath") {
     val cp = sourceSets.main.get().runtimeClasspath
     doLast { println(cp.asPath) }
+}
+
+// Plays a scripted game in a window and takes screenshots:
+// ./gradlew :renderer-3d:gameHarness -Pharness.args="--data-dir=/some/empty/dir --out=/some/dir"
+tasks.register<JavaExec>("gameHarness") {
+    description = "Exercise the 3D world map in the real game"
+    mainClass.set("com.unciv.renderer3d.dev.GameHarness")
+    classpath = sourceSets.test.get().runtimeClasspath
+    workingDir = file("../android/assets")
+    args = ((project.findProperty("harness.args") as String?) ?: "").split(" ").filter { it.isNotEmpty() }
 }

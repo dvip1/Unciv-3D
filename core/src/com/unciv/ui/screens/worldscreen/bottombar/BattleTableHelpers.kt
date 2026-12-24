@@ -17,10 +17,12 @@ import com.badlogic.gdx.utils.Align
 import com.unciv.UncivGame
 import com.unciv.logic.map.HexMath
 import com.unciv.models.translations.tr
+import com.unciv.ui.components.tilegroups.TileGroup
 import com.unciv.ui.components.tilegroups.TileSetStrings
 import com.unciv.ui.components.widgets.ShadowedLabel
 import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.screens.worldscreen.WorldScreen
+import com.unciv.ui.screens.worldscreen.worldmap.WorldMapHolder
 import com.unciv.utils.Concurrency
 import com.unciv.view.CombatantView
 import com.unciv.view.MapUnitCombatantView
@@ -193,9 +195,9 @@ object BattleTableHelpers {
             Actions.sequence(
                 MoveActorsAction(actorsToMove, attackVectorWorldCoords),
                 Actions.run {
-                    createDamageLabel(damageToAttacker, attackerGroup)
+                    createDamageLabel(damageToAttacker, attackerGroup, mapHolder)
                     if (!hideDefenderDamage)
-                        createDamageLabel(damageToDefender, defenderGroup)
+                        createDamageLabel(damageToDefender, defenderGroup, mapHolder)
                 },
                 Actions.parallel( // While the unit is moving back to its normal position, we flash the damages on both units
                     MoveActorsAction(actorsToMove, attackVectorWorldCoords.cpy().scl(-1f)),
@@ -216,13 +218,13 @@ object BattleTableHelpers {
         ))
     }
 
-    private fun createDamageLabel(damage: Int, target: Actor) {
+    private fun createDamageLabel(damage: Int, target: TileGroup, mapHolder: WorldMapHolder) {
         if (damage == 0) return
 
         val container = ShadowedLabel((-damage).tr(), damageLabelFontSize, Color.RED)
-        val targetRight = target.run { localToStageCoordinates(Vector2(width, height * 0.5f)) }
+        val targetRight = mapHolder.tileToStageCoordinates(target, Vector2(target.width, target.height * 0.5f))
         container.setPosition(targetRight.x, targetRight.y, Align.center)
-        target.stage.addActor(container)
+        mapHolder.stage.addActor(container)
 
         container.addAction(DamageLabelAnimation(container))
     }

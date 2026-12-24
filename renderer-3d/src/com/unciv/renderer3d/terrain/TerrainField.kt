@@ -48,7 +48,7 @@ class TerrainSample {
 class TerrainField(private val map: RenderMap, seed: Int = 1337) {
     companion object {
         /** Bump when output changes, for anything that persists or caches generated meshes */
-        const val GENERATOR_VERSION = 5
+        const val GENERATOR_VERSION = 6
         const val WATER_LEVEL = 0f
         const val PARCHMENT_HEIGHT = 0.12f
         const val MAX_RIVER_DISTANCE = 1f

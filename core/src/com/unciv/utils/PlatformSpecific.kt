@@ -1,6 +1,7 @@
 package com.unciv.utils
 
 import com.unciv.UncivGame
+import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
 import java.util.Locale
 
 interface PlatformSpecific {
@@ -32,6 +33,12 @@ interface PlatformSpecific {
 
     /** Arbitrary HTTP downloads work (browsers are limited by CORS). */
     val canDownloadFromUrl: Boolean get() = true
+
+    /** Whether [createWorldMapRenderer3D] can be used without restarting the game, or `null` if this platform has no 3D map at all */
+    val canShowWorldMap3D: Boolean? get() = null
+
+    /** @throws Exception if the graphics context or hardware is not up to it */
+    fun createWorldMapRenderer3D(): WorldMapRenderer3D = throw UnsupportedOperationException("No 3D world map on this platform")
 
     companion object {
         private val noPlatform by lazy {
