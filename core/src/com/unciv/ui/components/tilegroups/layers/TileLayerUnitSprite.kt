@@ -7,10 +7,14 @@ import com.unciv.view.ForeignMapUnitView
 import com.unciv.ui.components.NonTransformGroup
 import com.unciv.ui.components.tilegroups.TileGroup
 import com.unciv.ui.images.ImageGetter
+import com.unciv.ui.screens.worldscreen.worldmap.UnitOnMap3D
+import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
 
 class UnitSpriteSlot {
     val spriteGroup = NonTransformGroup()
     var currentImageLocation = ""
+    /** Shown instead of an image, see [UnitOnMap3D] */
+    var model3D: UnitOnMap3D? = null
 }
 
 class TileLayerUnitSprite(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup, size) {
@@ -32,10 +36,18 @@ class TileLayerUnitSprite(tileGroup: TileGroup, size: Float) : TileLayer(tileGro
             nationName = "${unitView.civName}-"
         }
 
-        if (currentSlot == null && location == "") return null // No-op - had none, has none
-        if (currentSlot?.currentImageLocation == "$nationName$location") return currentSlot // No-op - had, has
+        val model3D = if (nationName == "" || !tileGroup.isLandscape3D) null
+            else WorldMapRenderer3D.getIfEnabled()?.getUnitModel(unitView!!, has2DImage = location != "" && ImageGetter.imageExists(location))
+        // Unlike an image, a model belongs to one particular unit
+        if (model3D != null) location = "$model3D-${unitView!!.id}"
 
-        if (location == "" || !ImageGetter.imageExists(location)){
+        if (currentSlot == null && location == "") return null // No-op - had none, has none
+        if (currentSlot?.currentImageLocation == "$nationName$location") { // No-op - had, has
+            currentSlot.model3D?.update(unitView!!)
+            return currentSlot
+        }
+
+        if (location == "" || model3D == null && !ImageGetter.imageExists(location)){
             currentSlot?.spriteGroup?.let { removeOwnedActor(it) }
             return null
         }
@@ -52,6 +64,13 @@ class TileLayerUnitSprite(tileGroup: TileGroup, size: Float) : TileLayer(tileGro
         slot.spriteGroup.clear()
 
         val civView = unitView!!.civ()
+        slot.model3D = model3D?.let { UnitOnMap3D(it, unitView, civView.getOuterColor(), civView.getInnerColor()) }
+        slot.model3D?.let {
+            it.update(unitView)
+            slot.spriteGroup.addActor(it)
+            return slot
+        }
+
         val pixelUnitImages = ImageGetter.getLayeredImageColored(
             location,
             null,

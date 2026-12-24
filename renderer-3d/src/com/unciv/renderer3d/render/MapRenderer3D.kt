@@ -20,6 +20,7 @@ import com.unciv.renderer3d.terrain.ChunkData
 import com.unciv.renderer3d.terrain.ChunkMesher
 import com.unciv.renderer3d.terrain.PropType
 import com.unciv.renderer3d.terrain.TerrainField
+import com.unciv.renderer3d.units.UnitLayer
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -45,6 +46,7 @@ class QualitySettings(val shadowMapSize: Int = 2048, val multisampling: Int = 4)
 class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: QualitySettings = QualitySettings()) : Disposable {
     var look = LookPreset()
     val camera = StrategyCamera()
+    val units = UnitLayer()
     /** Map plane center of the highlighted hex */
     var selected: Pair<Float, Float>? = null
 
@@ -164,10 +166,11 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         drawnTriangles = 0
         prepareTargets(width, height)
         updateLight()
+        updateClearings()
         // One shadow map per frame: the other keeps the matrix it was drawn with, so it stays correct where it reaches
         val moved = lastShadowCenter.dst(camera.position) > camera.position.y * 0.04f
         lastShadowCenter.set(camera.position)
-        val parts = if (moved || frame < 2) listOf(cascades.near, cascades.far) else listOf(if (frame % 2 == 0) cascades.near else cascades.far)
+        val parts = if (moved || units.hasChanged || frame < 2) listOf(cascades.near, cascades.far) else listOf(if (frame % 2 == 0) cascades.near else cascades.far)
         frame++
         cascades.update(camera, Vector3(toSun).scl(-1f), parts)
         renderShadows(parts)
@@ -294,10 +297,37 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         }
     }
 
+    private val clearings = FloatArray(MAX_CLEARINGS * 2)
+    private var clearingCount = 0
+
+    /** Chooses the units nearest to the center of the view. From far away nobody would notice. */
+    private fun updateClearings() {
+        clearingCount = 0
+        if (coarse) return
+        val positions = units.positions
+        val nearest = (0 until positions.size / 2).sortedBy {
+            val dx = positions[it * 2] - camera.targetX
+            val dy = positions[it * 2 + 1] - camera.targetY
+            dx * dx + dy * dy
+        }
+        for (i in nearest.take(MAX_CLEARINGS)) {
+            clearings[clearingCount * 2] = positions[i * 2]
+            // Those in front hide more than those behind
+            clearings[clearingCount++ * 2 + 1] = -positions[i * 2 + 1] + 0.07f
+        }
+    }
+
+    private fun putClearings(shader: ShaderProgram) {
+        if (clearingCount > 0) shader.setUniform2fv("u_clearing", clearings, 0, clearingCount * 2)
+    }
+
     /** The level of detail depends on zoom, not on each chunk's distance: it then never differs within one picture */
     private fun drawProps(chunk: Chunk, shader: ShaderProgram, simpleBeyond: Float, small: Boolean = true) {
         val simple = StrategyCamera.distance(camera.zoom) > simpleBeyond
-        for (prop in chunk.props) if (small || !prop.type.small) draw(if (simple) prop.simple else prop.full, shader)
+        for (prop in chunk.props) if (small || !prop.type.small) {
+            shader.setUniformi("u_clearings", if (prop.type.yields) clearingCount else 0)
+            draw(if (simple) prop.simple else prop.full, shader)
+        }
     }
 
     private fun draw(part: Part, shader: ShaderProgram) {
@@ -326,24 +356,38 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
             prop.setUniformMatrix("u_viewProjection", shadowCamera.combined)
             prop.put("u_time", time)
             prop.put("u_wind", look.wind)
+            putClearings(prop)
             prop.sampler("u_props", 3) { textures.props.bind(it) }
             forVisible(shadowCamera.frustum, prop) { drawProps(it, prop, SHADOW_DETAIL, light === cascades.near && !coarse) }
+            val unit = shaders.get("unit.vert", "depth_prop.frag")
+            unit.bind()
+            unit.setUniformMatrix("u_viewProjection", shadowCamera.combined)
+            unit.sampler("u_props", 3) { textures.props.bind(it) }
+            units.draw(unit)
             Gdx.gl.glDisable(GL20.GL_POLYGON_OFFSET_FILL)
             light.end()
         }
     }
 
     private fun renderOpaque() {
+        val unit = shaders.get("unit.vert", "prop.frag")
+        bindScene(unit)
+        unit.put("u_multisampled", if (quality.multisampling > 1) 1f else 0f)
+        units.draw(unit)
+        drawnTriangles += units.triangles
+
         // Before the ground, as they hide a lot of its more expensive pixels
         val prop = shaders.get("prop")
         bindScene(prop)
         prop.put("u_multisampled", if (quality.multisampling > 1) 1f else 0f)
+        putClearings(prop)
         // Soft leaf edges without sorting
         if (quality.multisampling > 1) Gdx.gl.glEnable(GL20.GL_SAMPLE_ALPHA_TO_COVERAGE)
         forVisible(camera.frustum, prop) { drawProps(it, prop, PROP_DETAIL, StrategyCamera.distance(camera.zoom) < SMALL_PROPS) }
         // Slightly closer than the ground they lie on, which has a different triangulation
         Gdx.gl.glEnable(GL20.GL_POLYGON_OFFSET_FILL)
         Gdx.gl.glPolygonOffset(-3f, -12f)
+        prop.setUniformi("u_clearings", 0)
         forVisible(camera.frustum, prop) { chunk -> chunk.decals.forEach { draw(it, prop) } }
         Gdx.gl.glDisable(GL20.GL_POLYGON_OFFSET_FILL)
         Gdx.gl.glDisable(GL20.GL_SAMPLE_ALPHA_TO_COVERAGE)
@@ -405,12 +449,15 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
     override fun dispose() {
         clearChunks()
         disposeTargets()
+        units.dispose()
         cascades.dispose()
         textures.dispose()
         screenTriangle.dispose()
     }
 
     private companion object {
+        /** As in prop.vert */
+        const val MAX_CLEARINGS = 32
         const val TALLEST_PROP = 0.6f
         const val TALLEST_WONDER = 1.2f
         /** Camera distances from which props use simpler models */

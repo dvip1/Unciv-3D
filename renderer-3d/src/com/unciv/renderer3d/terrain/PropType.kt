@@ -27,6 +27,8 @@ enum class PropType(val file: String, val model: String) {
 
     /** Not worth a shadow from far away */
     val small get() = this in Bush..Rock1
+    /** What units standing there hide */
+    val yields get() = this <= Rock1
     val isWonder get() = this >= Fuji
 
     companion object {

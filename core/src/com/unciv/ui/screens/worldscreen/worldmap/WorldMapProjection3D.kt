@@ -13,9 +13,11 @@ import com.unciv.ui.components.tilegroups.TileGroup
 import com.unciv.ui.components.tilegroups.TileGroupMap
 import com.unciv.ui.components.tilegroups.TileGroupMapProjection
 import com.unciv.ui.components.tilegroups.WorldTileGroup
+import com.unciv.ui.components.widgets.UnitIconGroup
 import com.unciv.view.CivView
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.round
 import kotlin.math.sqrt
 
@@ -26,7 +28,8 @@ import kotlin.math.sqrt
  *  everything built on them (minimap, zoom buttons, keyboard panning, restoring the view after next turn) needs no changes.
  *  Only drawing and hit detection differ:
  *  - Borders, roads, highlights and arrows are drawn lying on the ground, by giving the batch a perspective matrix.
- *  - Units and icons are drawn upright at the projected position of their tile.
+ *  - Units are up to the renderer too, see [UnitOnMap3D]. Those it has no model for are 2D images.
+ *  - Such images and icons are drawn upright at the projected position of their tile.
  *  - Actors that receive input (city buttons, move buttons) are wrapped in an [Anchor], which is moved
  *    so that regular Scene2D hit detection finds them where they are drawn.
  */
@@ -71,6 +74,10 @@ internal class WorldMapProjection3D(
     private val originX = tiles.first().run { group.x + centerX - worldX * HEX_RADIUS }
     private val originY = tiles.first().run { group.y + centerY - worldY * HEX_RADIUS }
     private val wrapWidth = if (mapHolder.continuousScrollingX) tileGroupMap.width / HEX_RADIUS else 0f
+
+    /** A unit flag floats so far above its tile that it may cover another one, but clicking it should still mean the unit */
+    private class DrawnFlag(val tile: ProjectedTile, val x: Float, val y: Float, val radius: Float)
+    private val drawnFlags = ArrayList<DrawnFlag>()
 
     private val overlayAnchors = ArrayList<Anchor>()
     /** Before the first update there is nothing we may show */
@@ -122,6 +129,7 @@ internal class WorldMapProjection3D(
         batch.end()
         guarded {
             renderer.setCamera(cameraX(), cameraY(), mapHolder.scaleX * HEX_RADIUS, stage.width, stage.height)
+            renderer.setUnits(collectUnits())
             renderer.render()
         }
         stage.viewport.apply()
@@ -129,14 +137,35 @@ internal class WorldMapProjection3D(
         if (hasMap) projectTiles()
     }
 
+    private fun getShiftX(worldX: Float) = if (wrapWidth == 0f) 0f else round((cameraX() - worldX) / wrapWidth) * wrapWidth
+
+    private fun collectUnits(): List<UnitOnMap3D> {
+        val units = ArrayList<UnitOnMap3D>()
+        fun collect(actor: Actor) {
+            if (actor !is Group || !actor.isVisible) return
+            for (unit in actor.children) {
+                if (unit !is UnitOnMap3D || !unit.isVisible) continue
+                unit.worldX = (actor.x + centerX - originX) / HEX_RADIUS
+                unit.worldX += getShiftX(unit.worldX)
+                unit.worldY = (actor.y + centerY - originY) / HEX_RADIUS
+                unit.attackX = unit.x / HEX_RADIUS
+                unit.attackY = unit.y / HEX_RADIUS
+                units += unit
+            }
+        }
+        for (tile in tiles) tile.group.layerUnitArt.forEachOwnedActor(::collect)
+        // Moving ones
+        for (actor in tileGroupMap.children) if (actor !is Anchor && !tileGroupMap.isMapLayer(actor)) collect(actor)
+        return units
+    }
+
     private fun projectTiles() {
         val stage = mapHolder.stage
-        val cameraX = cameraX()
         // Icons should grow less than the landscape when zooming in, there's more than enough space
         uprightScale = max(MIN_UPRIGHT_SCALE, sqrt(mapHolder.scaleX))
         val margin = HEX_RADIUS * mapHolder.scaleX * 2
         for (tile in tiles) {
-            tile.shiftX = if (wrapWidth == 0f) 0f else round((cameraX - tile.worldX) / wrapWidth) * wrapWidth
+            tile.shiftX = getShiftX(tile.worldX)
             project(tile.worldX + tile.shiftX, tile.worldY, 0f)
             tile.isVisible = abs(point.z) <= 1f && point.x in -margin..stage.width + margin && point.y in -margin..stage.height + margin
             if (!tile.isVisible) continue
@@ -207,14 +236,17 @@ internal class WorldMapProjection3D(
     }
 
     private fun drawUpright(batch: Batch, parentAlpha: Float) {
+        drawnFlags.clear()
         for (tile in tiles) {
             if (!tile.isVisible) continue
             for (layer in tile.uprightLayers) {
                 // The city is there as a model already
                 if (layer === tile.group.layerImprovement && tile.group.tileView.isCityCenter()) continue
+                if (layer === tile.group.layerUnitFlag) continue // After all others
                 layer.forEachOwnedActor { drawUpright(it, tile, batch, parentAlpha) }
             }
         }
+        for (tile in tiles) if (tile.isVisible) tile.group.layerUnitFlag.forEachOwnedActor { drawFlag(it, tile, batch, parentAlpha) }
         // Whatever was added to the map directly - moving units and effects
         for (actor in tileGroupMap.children) {
             if (actor is Anchor || tileGroupMap.isMapLayer(actor)) continue
@@ -231,6 +263,15 @@ internal class WorldMapProjection3D(
     private fun drawUpright(actor: Actor, tile: ProjectedTile, batch: Batch, parentAlpha: Float) = drawAt(actor,
         actor.x - tile.group.x + tile.onStage.x / uprightScale - centerX,
         actor.y - tile.group.y + tile.onStage.y / uprightScale - centerY, batch, parentAlpha)
+
+    private fun drawFlag(flag: Actor, tile: ProjectedTile, batch: Batch, parentAlpha: Float) {
+        val unit = (flag as? UnitIconGroup)?.unitView
+        val model = unit?.let { tile.group.layerUnitArt.getSpriteSlot(it)?.model3D }
+        if (model == null) return drawUpright(flag, tile, batch, parentAlpha)
+        project(tile.worldX + tile.shiftX + model.spot.x, tile.worldY + model.spot.y, tile.height + FLAG_HEIGHT * model.spot.scale)
+        drawnFlags += DrawnFlag(tile, point.x, point.y + flag.height / 2 * uprightScale, flag.height / 2 * uprightScale)
+        drawAt(flag, point.x / uprightScale - flag.width / 2, point.y / uprightScale, batch, parentAlpha)
+    }
 
     /** Moving the actor instead of the batch allows drawing all of them in one go */
     private fun drawAt(actor: Actor, x: Float, y: Float, batch: Batch, parentAlpha: Float) {
@@ -297,9 +338,12 @@ internal class WorldMapProjection3D(
         for (tile in tiles.asReversed()) tile.group.layerCityButton.anchor?.let { hitAnchor(it) }?.let { return it }
 
         val onStage = tileGroupMap.localToStageCoordinates(local.set(x, y))
-        val hex = renderer.pick(onStage.x / stage.width * 2 - 1, onStage.y / stage.height * 2 - 1) ?: return null
-        val tile = mapHolder.tileMap.getIfTileExistsOrNull(hex.x, hex.y) ?: return null
-        return tilesByPosition[tile.position]?.group
+        val hex = renderer.pick(onStage.x / stage.width * 2 - 1, onStage.y / stage.height * 2 - 1)
+        val tile = hex?.let { mapHolder.tileMap.getIfTileExistsOrNull(it.x, it.y) }?.let { tilesByPosition[it.position] }
+        // Whichever has its center closer, or a flag could make it impossible to click the tile behind it
+        val tileDistance = tile?.onStage?.dst(onStage) ?: Float.MAX_VALUE
+        val flag = drawnFlags.lastOrNull { Vector2.dst(it.x, it.y, onStage.x, onStage.y) < min(it.radius, tileDistance) }
+        return (flag?.tile ?: tile)?.group
     }
 
     //endregion
@@ -310,6 +354,8 @@ internal class WorldMapProjection3D(
         const val MIN_UPRIGHT_SCALE = 0.8f
         /** Slightly above flat land. The same for hills, as borders and highlights of neighboring tiles would not fit together otherwise. */
         const val LYING_HEIGHT = 0.18f
+        /** Above the heads of riders */
+        const val FLAG_HEIGHT = 0.42f
         const val CITY_BUTTON_HEIGHT = 0.5f
         const val CITY_BUTTON_DISTANCE = 0.75f
         /** Out of reach for any pointer */

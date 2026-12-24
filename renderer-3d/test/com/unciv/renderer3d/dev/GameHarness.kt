@@ -20,6 +20,7 @@ import com.unciv.logic.civilization.NotificationCategory
 import com.unciv.logic.civilization.PlayerType
 import com.unciv.logic.map.MapShape
 import com.unciv.logic.map.MapSize
+import com.unciv.logic.map.mapunit.MapUnit
 import com.unciv.logic.map.tile.RoadStatus
 import com.unciv.logic.map.tile.Tile
 import com.unciv.models.metadata.GameParameters
@@ -33,6 +34,7 @@ import com.unciv.ui.screens.mainmenuscreen.MainMenuScreen
 import com.unciv.ui.screens.worldscreen.PlayerReadyScreen
 import com.unciv.ui.screens.worldscreen.UndoHandler
 import com.unciv.ui.screens.worldscreen.WorldScreen
+import com.unciv.ui.screens.worldscreen.bottombar.BattleTableHelpers.battleAnimationDeferred
 import com.unciv.ui.screens.worldscreen.worldmap.WorldMapHolder
 import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
 import com.unciv.ui.screens.worldscreen.worldmap.WorldMapTileUpdater
@@ -484,6 +486,7 @@ object GameHarness {
         checkClicks()
         checkUndo()
         develop()
+        fight()
         measure()
         // Once around the world
         val tileMap = world.gameInfo.tileMap
@@ -536,6 +539,50 @@ object GameHarness {
         scroll(-1f, 6)
         capture("developed-close")
         scroll(1f, 6)
+    }
+
+    /** Two armies of all kinds of units, a move and an attack */
+    private fun fight() {
+        val civ = world.viewingCiv
+        val center = civ.getCapital()!!.getCenterTile()
+        val enemy = world.gameInfo.getBarbarianCivilization()
+        lateinit var attacker: MapUnit
+        lateinit var defender: MapUnit
+        onGL {
+            val names = listOf("Archer", "Horseman", "Catapult", "Pikeman", "Knight", "Musketman", "Cannon", "Tank", "Infantry", "War Elephant", "Settler", "Great General")
+            val land = center.getTilesInDistance(4).filter { it.isLand && !it.isImpassible() && !it.isCityCenter() && it.militaryUnit == null && it.civilianUnit == null }.toList()
+            for ((i, tile) in land.withIndex()) {
+                if (i % 2 == 1) continue
+                val unit = civ.units.placeUnitNearTile(tile.position, names[i / 2 % names.size]) ?: continue
+                if (i % 5 == 0) unit.health = 40
+                if (unit.isMilitary() && i % 4 == 0) civ.units.placeUnitNearTile(unit.getTile().position, "Worker")
+            }
+            if (center.militaryUnit == null) civ.units.placeUnitNearTile(center.position, "Spearman")
+            attacker = civ.units.getCivUnits().first { unit -> unit.name in listOf("Horseman", "Pikeman", "Knight", "Musketman", "Infantry") && unit.getTile().neighbors.any { it in land && it.militaryUnit == null && it.civilianUnit == null } }
+            val place = attacker.getTile().neighbors.first { it in land && it.militaryUnit == null && it.civilianUnit == null }
+            defender = enemy.units.placeUnitNearTile(place.position, "Brute")!!
+            map.setCenterPosition(center.position, immediately = true, selectUnit = false)
+            world.shouldUpdate = true
+        }
+        settle("army")
+        closePopups()
+        capture("army")
+        val models = onGL { map.tileGroups.values.count { group -> group.tileView.militaryUnit?.let { group.layerUnitArt.getSpriteSlot(it) }?.model3D != null } }
+        check("units have models: $models", if (onGL { WorldMapRenderer3D.getIfEnabled() } != null) models > 5 else models == 0)
+        scroll(-1f, 7)
+        onGL { map.setCenterPosition(attacker.getTile().position, immediately = true, selectUnit = false) }
+        Thread.sleep(500)
+        capture("army-close")
+        onGL {
+            val view = world.selectedGameView
+            world.battleAnimationDeferred(view.getMapUnitView(attacker).asCombatant(), 10, view.getMapUnitView(defender).asCombatant(), 20)
+        }
+        Thread.sleep(280)
+        capture("attack")
+        Thread.sleep(200)
+        capture("attack-flash")
+        Thread.sleep(1500)
+        scroll(1f, 7)
     }
 
     private fun measure() = onGL {

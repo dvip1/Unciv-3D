@@ -10,9 +10,10 @@ import com.unciv.utils.Concurrency
 import com.unciv.utils.Log
 import com.unciv.utils.PlatformSpecific
 import com.unciv.view.CivView
+import com.unciv.view.ForeignMapUnitView
 
 /**
- *  Draws the terrain of the world map in 3D. Everything else on the map is still Scene2D, see [WorldMapProjection3D].
+ *  Draws the terrain and units of the world map in 3D. Everything else on the map is still Scene2D, see [WorldMapProjection3D].
  *
  *  Implemented outside of `:core`, see [PlatformSpecific.createWorldMapRenderer3D].
  *  All methods must be called on the GL thread.
@@ -49,6 +50,13 @@ interface WorldMapRenderer3D : Disposable {
     /** Whether a terrain, natural wonder or improvement is part of the landscape, so its 2D image is not needed.
      *  Not the case for most of what mods add. */
     fun hasModel(name: String): Boolean
+
+    /** @param has2DImage Whether there is an image of this very unit, which is then better than a model of a similar one
+     *  @return What to use for [UnitOnMap3D], or `null` to show the 2D image */
+    fun getUnitModel(unit: ForeignMapUnitView, has2DImage: Boolean): String?
+
+    /** All units to be shown by the next [render], which must not modify or keep them */
+    fun setUnits(units: List<UnitOnMap3D>)
 
     companion object {
         private var instance: WorldMapRenderer3D? = null

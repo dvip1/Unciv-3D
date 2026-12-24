@@ -40,6 +40,7 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
         View("1-works-a", 2, 1, 0.1f), View("2-works-b", 8, 1, 0.1f), View("3-works-c", 14, 1, 0.1f), View("4-works-d", 20, 1, 0.1f),
         View("5-wonders-a", 6, 6, 0.35f), View("6-wonders-b", 17, 6, 0.35f), View("7-features-a", 3, 11, 0.12f), View("8-features-b", 11, 11, 0.12f),
         View("9-features-c", 18, 12, 0.12f), View("10-roads", 4, 15, 0.12f), View("11-roads", 10, 15, 0.12f),
+        View("12-units-a", 2, 20, 0.03f), View("13-units-b", 7, 20, 0.03f), View("14-units-c", 12, 20, 0.03f), View("15-ships-a", 3, 22, 0.03f), View("16-ships-b", 8, 22, 0.03f), View("17-ships-c", 13, 22, 0.03f),
     ) else listOf(
         View("1-close", 7, 11, 0f),
         View("2-normal", 7, 9, 0.5f),
@@ -72,6 +73,7 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
         field = TerrainField(map)
         val start = System.nanoTime()
         renderer.setMap(map)
+        (map as? ShowcaseMap)?.let { renderer.units.update(it.units(), 0f, field::height) }
         println("Meshed ${map.explored.size} explored tiles in ${(System.nanoTime() - start) / 1_000_000} ms")
 
         // Unciv's own batch, to prove that it works on this context and after our rendering

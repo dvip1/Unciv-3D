@@ -1,5 +1,6 @@
 package com.unciv.renderer3d.sandbox
 
+import com.badlogic.gdx.graphics.Color
 import com.unciv.logic.map.HexCoord
 import com.unciv.renderer3d.map.Biome
 import com.unciv.renderer3d.map.Feature
@@ -11,6 +12,9 @@ import com.unciv.renderer3d.map.RenderTile
 import com.unciv.renderer3d.map.Road
 import com.unciv.renderer3d.map.Vegetation
 import com.unciv.renderer3d.map.Wonder
+import com.unciv.renderer3d.units.PlacedUnit
+import com.unciv.renderer3d.units.UnitModel
+import com.unciv.ui.screens.worldscreen.worldmap.UnitOnMap3D
 
 /** Every improvement, feature, natural wonder and kind of road, for judging models. Columns 0 to 23, rows downwards from 0. */
 class ShowcaseMap : RenderMap {
@@ -20,7 +24,7 @@ class ShowcaseMap : RenderMap {
     override fun get(hexX: Int, hexY: Int) = tiles[HexCoord.of(hexX, hexY)]
 
     init {
-        for (row in -1..ROWS) for (column in -1..COLUMNS) tiles[at(column, row)] = RenderTile(if (row >= ROWS - 1) Biome.Coast else Biome.Grass)
+        for (row in -1..ROWS) for (column in -1..COLUMNS) tiles[at(column, row)] = RenderTile(Biome.Grass)
         val inWater = listOf(Improvement.OffshorePlatform, Improvement.FishingBoats)
         for ((i, improvement) in Improvement.values().withIndex()) {
             val column = i % 12 * 2
@@ -50,6 +54,21 @@ class ShowcaseMap : RenderMap {
         set(17, 12, RenderTile(Biome.Coast, feature = Feature.Reef))
         for (row in 11..12) for (column in 19..22) set(column, row, RenderTile(Biome.Ocean, feature = Feature.Ice))
         roads()
+        for (row in UNIT_ROW until UNIT_ROW + 5) for (column in 0 until COLUMNS) set(column, row, RenderTile(if (row < UNIT_ROW + 3) Biome.Grass else Biome.Coast))
+    }
+
+    /** All models, ships in water. The last ones are in special situations. */
+    fun units(): List<PlacedUnit> {
+        val nations = listOf("#46008c" to "#f1c40a", "#8b1a1a" to "#f0f0f0", "#1b4aa0" to "#ffffff", "#e8e2d0" to "#2a6b2a", "#101010" to "#d03020", "#d8a020" to "#402000")
+        fun unit(i: Int, model: UnitModel, column: Int, row: Int, health: Int = 100, spot: UnitOnMap3D.Spot = UnitOnMap3D.Spot.Center): PlacedUnit {
+            val hex = at(column, row)
+            val (first, second) = nations[i % nations.size]
+            return PlacedUnit(i, model, HexGeometry.centerX(hex), HexGeometry.centerY(hex), health = health, first = Color.valueOf(first), second = Color.valueOf(second), spot = spot)
+        }
+        val (ships, others) = UnitModel.values().partition { it.isShip }
+        return others.mapIndexed { i, model -> unit(i, model, i % 15, UNIT_ROW + i / 15) } + ships.mapIndexed { i, model -> unit(100 + i, model, i % 15, UNIT_ROW + 3 + i / 15) } +
+            listOf(unit(200, UnitModel.Swordsman, 12, 14, spot = UnitOnMap3D.Spot.Gate), unit(200 + 6, UnitModel.Spearman, 6, 16, 45, UnitOnMap3D.Spot.Back), unit(200 + 12, UnitModel.Worker, 6, 16, spot = UnitOnMap3D.Spot.Front),
+                unit(202, UnitModel.Archer, 2, 14), unit(203, UnitModel.Knight, 1, 15), unit(204, UnitModel.Tank, 1, 17))
     }
 
     private fun roads() {
@@ -76,7 +95,8 @@ class ShowcaseMap : RenderMap {
 
     companion object {
         const val COLUMNS = 24
-        const val ROWS = 20
+        const val ROWS = 26
+        const val UNIT_ROW = 19
         fun at(column: Int, row: Int) = HexGeometry.fromColumnRow(column - COLUMNS / 2, ROWS / 2 - row)
     }
 }

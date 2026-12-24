@@ -14,8 +14,12 @@ import com.unciv.renderer3d.render.StrategyCamera
 import com.unciv.renderer3d.terrain.ChunkData
 import com.unciv.renderer3d.terrain.ChunkKey
 import com.unciv.renderer3d.terrain.TerrainField
+import com.unciv.renderer3d.units.PlacedUnit
+import com.unciv.renderer3d.units.UnitModel
+import com.unciv.ui.screens.worldscreen.worldmap.UnitOnMap3D
 import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
 import com.unciv.view.CivView
+import com.unciv.view.ForeignMapUnitView
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
@@ -47,6 +51,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
     private var field: TerrainField? = null
     private val nextField = AtomicReference<Pair<MapSnapshot, TerrainField>?>()
     private val heights = HashMap<HexCoord, Float>()
+    private var placedUnits = emptyList<PlacedUnit>()
 
     override fun updateMap(tileMap: TileMap, civView: CivView) {
         val civ = civView.getCiv()
@@ -57,6 +62,8 @@ class GameMapRenderer3D : WorldMapRenderer3D {
             scheduler.clear(newSnapshot.wrapColumns)
             field = null
             heights.clear()
+            placedUnits = emptyList()
+            renderer.units.reset()
         } else if (newSnapshot.hasSameContent(snapshot)) return
         snapshot = newSnapshot
         scheduler.setMap(newSnapshot)
@@ -91,6 +98,21 @@ class GameMapRenderer3D : WorldMapRenderer3D {
 
     override val viewProjection: Matrix4 get() = camera.combined
 
+    override fun getUnitModel(unit: ForeignMapUnitView, has2DImage: Boolean): String? = when {
+        unit.isEmbarked() -> if (unit.civ().getEra().eraNumber >= FIRST_MODERN_ERA) UnitModel.ModernTransport else UnitModel.Transport
+        has2DImage -> UnitModel.of(unit.name)
+        else -> UnitModel.similarTo(unit.getBaseUnit())
+    }?.name
+
+    override fun setUnits(units: List<UnitOnMap3D>) {
+        placedUnits = units.map { unit ->
+            // White is the usual tint of images, and red what they get when hit
+            val flash = (1 - (unit.color.g + unit.color.b) / 2).coerceIn(0f, 1f)
+            PlacedUnit(unit.id, UnitModel.valueOf(unit.model), unit.worldX, unit.worldY, unit.attackX * LUNGE, unit.attackY * LUNGE,
+                unit.health, unit.outerColor, unit.innerColor, flash, unit.spot)
+        }
+    }
+
     override fun render() {
         nextField.getAndSet(null)?.let { (fieldSnapshot, newField) ->
             if (fieldSnapshot === snapshot) {
@@ -100,9 +122,12 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         }
         scheduler.update(UPLOAD_BUDGET_NANOS, ::getDistance)
         // Without continuous rendering there may have been a long pause
-        renderer.update(min(Gdx.graphics.deltaTime, 0.05f))
+        val delta = min(Gdx.graphics.deltaTime, 0.05f)
+        renderer.update(delta)
+        val currentField = field
+        renderer.units.update(placedUnits, delta) { x, y -> currentField?.height(x, y) ?: DEFAULT_HEIGHT }
         renderer.render(null, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
-        if (scheduler.isBusy) Gdx.graphics.requestRendering()
+        if (scheduler.isBusy || renderer.units.isAnimating) Gdx.graphics.requestRendering()
     }
 
     private fun getDistance(key: ChunkKey): Float {
@@ -151,6 +176,10 @@ class GameMapRenderer3D : WorldMapRenderer3D {
 
     private companion object {
         const val DEFAULT_HEIGHT = 0.14f
+        /** Attacking units move farther than their 2D images */
+        const val LUNGE = 2.5f
+        /** Industrial */
+        const val FIRST_MODERN_ERA = 4
         const val UPLOAD_BUDGET_NANOS = 4_000_000L
     }
 }
