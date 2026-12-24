@@ -15,11 +15,13 @@ use a real one. Its options are described in `GameHarness`. As always when runni
 `dev/headless.sh <command>` runs any of these in an invisible session of its own (needs mutter), so no windows pop up.
 
 Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--quality=low|medium|high|ultra`, `--msaa=0|2|4`, `--shadows=1024|2048|4096`,
-`--preset=file.json`, `--drawer` (open sliders), `--seconds=N` (measurement time per view when capturing, 0 to skip).
+`--preset=file.json`, `--overlays` (borders, highlights and arrows), `--drawer` (open sliders), `--seconds=N` (measurement time per view when capturing, 0 to skip).
 
 ## In the game
 
 - `:core` only knows the interface `WorldMapRenderer3D`; `:desktop` provides `GameMapRenderer3D`. If anything fails, the game goes on in 2D.
+- Borders, highlights and arrows: `WorldMapOverlays3D` reads what the 2D layers would show, `OverlayGrid` packs it into a small texture,
+  and `overlay.glsl` paints that onto ground, water and props. Changes need no new meshes.
 - `WorldMapHolder` still works in the flat coordinates of the 2D map. `WorldMapProjection3D` derives the camera from its scroll position
   and zoom, and projects the Scene2D actors (borders, units, buttons...) onto the landscape.
 - `MapSnapshot` is the immutable copy of what the viewing civ knows. `ChunkHashes` tells which chunks look different from before, and
