@@ -41,6 +41,17 @@ class StatusButtons(
         pack()
     }
 
+    /** The next turn button at the bottom, everything else in a row above it */
+    fun updateStacked() {
+        clear()
+        val others = listOfNotNull(multiplayerStatusButton, autoPlayStatusButton, smallUnitButton)
+        if (others.isNotEmpty()) add(Table().apply {
+            for (button in others) add(button).padLeft(padYSpace)
+        }).padBottom(padYSpace).right().row()
+        add(nextTurnButton).right()
+        pack()
+    }
+
     override fun dispose() {
         autoPlayStatusButton?.dispose()
         multiplayerStatusButton?.dispose()

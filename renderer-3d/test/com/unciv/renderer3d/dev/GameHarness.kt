@@ -16,6 +16,7 @@ import com.unciv.UncivGame
 import com.unciv.json.json
 import com.unciv.logic.GameInfo
 import com.unciv.logic.GameStarter
+import com.unciv.logic.civilization.NotificationCategory
 import com.unciv.logic.civilization.PlayerType
 import com.unciv.logic.map.MapShape
 import com.unciv.logic.map.MapSize
@@ -46,7 +47,8 @@ import kotlin.system.exitProcess
  * Starts the desktop game with its regular launcher and plays a scripted game, for checking the 3D map by screenshots.
  * Input goes through the stage's input processor like that of a player.
  *
- * Options: `--data-dir=` (required, gets its own settings and saves), `--out=` (required), `--2d`, `--radius=12`, `--hotseat`, `--turns=5`
+ * Options: `--data-dir=` (required, gets its own settings and saves), `--out=` (required), `--2d`, `--radius=12`, `--hotseat`, `--turns=5`,
+ * `--hud[=language]` for just the user interface in several window sizes
  */
 object GameHarness {
     private lateinit var out: File
@@ -226,6 +228,7 @@ object GameHarness {
         val hasRenderer = onGL { WorldMapRenderer3D.getIfEnabled() != null }
         check("3D is ${if ("2d" in options) "off" else "on"}", hasRenderer != "2d" in options)
         checkClicks()
+        if ("hud" in options) return captureHud(options.getValue("hud"))
         checkMoveAndCity()
         repeat(options["turns"]?.toInt() ?: 5) { nextTurn() }
         settle("after turns")
@@ -350,6 +353,91 @@ object GameHarness {
         waitFor("world screen") { UncivGame.Current.screen is WorldScreen }
         Thread.sleep(300)
         capture("back-from-city")
+    }
+
+    /** Everything at once the world screen may show */
+    private fun captureHud(language: String) {
+        val civ = world.viewingCiv
+        val settler = civ.units.getCivUnits().first { it.name == "Settler" }
+        onGL {
+            civ.addCity(settler.getTile().position, settler)
+            settler.destroy()
+            civ.tech.techsToResearch.add("Agriculture".takeIf { civ.tech.canBeResearched(it) } ?: "Pottery")
+            civ.addGold(1234)
+            civ.policies.addCulture(100)
+            civ.diplomacyFunctions.makeCivilizationsMeet(world.gameInfo.civilizations.first { it.civName == "Greece" })
+        }
+        nextTurn()
+        val notifications = listOf("Rome has grown!", "Your [Warrior] has been attacked by an enemy [Archer] and lost quite some health", "We have discovered a natural wonder")
+        for ((width, height) in listOf(1600 to 900, 2560 to 1440, 1100 to 800, 700 to 900)) {
+            if (language != "true") onGL {
+                UncivGame.Current.settings.language = language
+                UncivGame.Current.translations.tryReadTranslationForCurrentLanguage()
+            }
+            onGL { Gdx.graphics.setWindowedMode(width, height) }
+            Thread.sleep(1200)
+            waitFor("resized screen") { UncivGame.Current.screen is WorldScreen }
+            val warrior = onGL {
+                for ((index, text) in notifications.withIndex())
+                    world.viewingCiv.addNotification(text, if (index == 1) NotificationCategory.War else NotificationCategory.General, "OtherIcons/Notifications")
+                world.viewingCiv.units.getCivUnits().first { it.isMilitary() }
+            }
+            onGL { map.setCenterPosition(warrior.getTile().position, immediately = true, selectUnit = false); world.bottomUnitTable.selectUnit(); world.shouldUpdate = true }
+            settle("$width x $height")
+            closePopups()
+            capture("$width-idle")
+            val enemyTile = onGL {
+                val tile = warrior.getTile().neighbors.first { it.isLand && !it.isImpassible() && !it.isCityCenter() }
+                if (tile.militaryUnit == null) world.gameInfo.tileMap.placeUnitNearTile(tile.position, "Warrior", world.gameInfo.getBarbarianCivilization())
+                world.viewingCiv.cache.updateViewableTiles()
+                world.bottomUnitTable.selectUnit(world.selectedGameView.getMapUnitView(warrior))
+                world.shouldUpdate = true
+                warrior.getTile().neighbors.first { it.militaryUnit != null && it.militaryUnit!!.civ.isBarbarian }
+            }
+            Thread.sleep(300)
+            click(enemyTile)
+            closePopups()
+            capture("$width-battle")
+            if (width == 1600) {
+                onGL { world.openOptionsPopup() }
+                Thread.sleep(500)
+                capture("options")
+                closePopups()
+            }
+            if (width == 1600) checkHudInput()
+            // Makes all strategic resources known, for a crowded top bar
+            if (width == 2560) onGL { for (tech in world.gameInfo.ruleset.technologies.keys) if (!world.viewingCiv.tech.isResearched(tech)) world.viewingCiv.tech.addTechnology(tech, false) }
+        }
+    }
+
+    private fun checkHudInput() {
+        val action = onGL {
+            val row = world.unitActionsTable.children.last() as Group
+            world.stage.stageToScreenCoordinates(row.children.first().localToStageCoordinates(Vector2(20f, 20f)))
+        }
+        onGL { Gdx.input.inputProcessor.mouseMoved(action.x.toInt(), action.y.toInt()) }
+        Thread.sleep(900)
+        capture("tooltip")
+        val corner = onGL { world.minimapWrapper.run { world.stage.stageToScreenCoordinates(Vector2(x + width - 22f, y + 22f)) } }
+        val before = onGL { world.minimapWrapper.height }
+        click(corner.x, corner.y)
+        capture("minimap-large")
+        check("minimap enlarged", onGL { world.minimapWrapper.height } > before)
+        val largeCorner = onGL { world.minimapWrapper.run { world.stage.stageToScreenCoordinates(Vector2(x + width - 22f, y + 22f)) } }
+        click(largeCorner.x, largeCorner.y)
+        check("minimap back to normal", onGL { world.minimapWrapper.height } == before)
+        click(action.x, action.y)
+        check("unit fortified by its button", onGL { world.viewingCiv.units.getCivUnits().any { it.isFortified() } })
+        click(world.nextTurnButton)
+        waitFor("screen of the next turn button", 10) { UncivGame.Current.screen !is WorldScreen }
+        onGL { UncivGame.Current.popScreen() }
+        waitFor("world screen") { UncivGame.Current.screen is WorldScreen }
+        click(world.techPolicyAndDiplomacy.children.first { it.width > 0f })
+        waitFor("tech screen", 10) { UncivGame.Current.screen !is WorldScreen }
+        Thread.sleep(300)
+        capture("tech-screen")
+        onGL { UncivGame.Current.popScreen() }
+        waitFor("world screen") { UncivGame.Current.screen is WorldScreen }
     }
 
     private fun checkUndo() {

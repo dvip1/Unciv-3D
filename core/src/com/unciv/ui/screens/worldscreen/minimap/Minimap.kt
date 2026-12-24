@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.worldscreen.minimap
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.math.Rectangle
 import com.badlogic.gdx.math.Vector2
@@ -180,6 +181,7 @@ class Minimap(val mapHolder: WorldMapHolder, minimapSize: Int, private val civIn
 
         return List(indicatorAmount, init = {
             val indicator = ClippingImage(ImageGetter.getDrawable("OtherIcons/Camera"))
+            if (Hud3D.isActive) indicator.color = Hud3D.brightGold.cpy().apply { a = 0.7f }
             indicator.touchable = Touchable.disabled
             return@List indicator
         })

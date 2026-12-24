@@ -1,5 +1,7 @@
 package com.unciv.ui.screens.worldscreen
 
+import com.unciv.ui.screens.worldscreen.hud3d.HudLayout3D
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.scenes.scene2d.Actor
@@ -30,12 +32,15 @@ import com.unciv.ui.screens.worldscreen.UndoHandler.Companion.restoreUndoCheckpo
 
 /** A holder for Tech, Policies and Diplomacy buttons going in the top left of the WorldScreen just under WorldScreenTopBar */
 class TechPolicyDiplomacyButtons(val worldScreen: WorldScreen) : Table(BaseScreen.skin) {
+    private val iconSize = if (Hud3D.isActive) 28f else 30f
+    private val iconPad = if (Hud3D.isActive) 9f else 15f
+
     private val fogOfWarButtonHolder = Container<Button?>()
     private val fogOfWarButton = "Fog of War".toTextButton()
 
     private val techButtonHolder = Container<Table?>()
     private val pickTechButton = Table(skin)
-    private val pickTechLabel = "".toLabel(Color.WHITE, 30)
+    private val pickTechLabel = "".toLabel(Color.WHITE, if (Hud3D.isActive) 20 else 30)
 
     private val policyButtonHolder = Container<Button?>()
     private val policyScreenButton = Button(skin)
@@ -53,13 +58,15 @@ class TechPolicyDiplomacyButtons(val worldScreen: WorldScreen) : Table(BaseScree
         defaults().left()
         add(fogOfWarButtonHolder).colspan(4).row()
         add(techButtonHolder).colspan(4).row()
-        add(policyButtonHolder).padTop(10f).padRight(10f)
-        add(diplomacyButtonHolder).padTop(10f).padRight(10f)
-        add(espionageButtonHolder).padTop(10f).padRight(10f)
-        add(undoButtonHolder).padTop(10f).padRight(10f)
-        add().growX()  // Allows Policy and Diplo buttons to keep to the left
+        // Of their own, otherwise the width of the tech button gets distributed among them
+        val buttonRow = if (Hud3D.isActive) Table() else this
+        if (buttonRow !== this) add(buttonRow).colspan(4).left()
+        val gap = if (Hud3D.isActive) 6f else 10f
+        for (holder in listOf(policyButtonHolder, diplomacyButtonHolder, espionageButtonHolder, undoButtonHolder))
+            buttonRow.add(holder).padTop(10f).padRight(gap)
+        buttonRow.add().growX()  // Allows Policy and Diplo buttons to keep to the left
 
-        fogOfWarButton.label.setFontSize(30)
+        fogOfWarButton.label.setFontSize(if (Hud3D.isActive) 20 else 30)
         fogOfWarButton.labelCell.pad(10f)
         fogOfWarButton.pack()
         fogOfWarButtonHolder.onActivation(UncivSound.Paper) {
@@ -68,29 +75,29 @@ class TechPolicyDiplomacyButtons(val worldScreen: WorldScreen) : Table(BaseScree
         }
 
         pickTechButton.background = BaseScreen.skinStrings.getUiBackground("WorldScreen/PickTechButton", BaseScreen.skinStrings.roundedEdgeRectangleShape, colorFromRGB(7, 46, 43))
-        pickTechButton.defaults().pad(20f)
+        pickTechButton.defaults().pad(if (Hud3D.isActive) 10f else 20f)
         pickTechButton.add(pickTechLabel)
         techButtonHolder.onActivation(UncivSound.Paper, KeyboardBinding.TechnologyTree) {
             game.pushScreen { TechPickerScreen(viewingCiv.getCiv()) }
         }
 
-        undoButton.add(ImageGetter.getImage("OtherIcons/Undo")).size(30f).pad(15f)
+        undoButton.add(ImageGetter.getImage("OtherIcons/Undo")).size(iconSize).pad(iconPad)
         undoButton.onActivation(binding = KeyboardBinding.Undo) {
             handleUndo()
         }
 
-        policyScreenButton.add(ImageGetter.getImage("OtherIcons/Policies")).size(30f).pad(15f)
+        policyScreenButton.add(ImageGetter.getImage("OtherIcons/Policies")).size(iconSize).pad(iconPad)
         policyButtonHolder.onActivation(binding = KeyboardBinding.SocialPolicies) {
             game.pushScreen { PolicyPickerScreen(worldScreen.selectedCiv, worldScreen.canChangeState) }
         }
 
-        diplomacyButton.add(ImageGetter.getImage("OtherIcons/DiplomacyW")).size(30f).pad(15f)
+        diplomacyButton.add(ImageGetter.getImage("OtherIcons/DiplomacyW")).size(iconSize).pad(iconPad)
         diplomacyButtonHolder.onActivation(binding = KeyboardBinding.Diplomacy) {
             game.pushScreen { DiplomacyScreen(worldScreen.selectedGameView.civView) }
         }
 
         if (game.gameInfo!!.isEspionageEnabled()) {
-            espionageButton.add(ImageGetter.getImage("OtherIcons/Espionage")).size(30f).pad(15f)
+            espionageButton.add(ImageGetter.getImage("OtherIcons/Espionage")).size(iconSize).pad(iconPad)
             espionageButtonHolder.onActivation(binding = KeyboardBinding.Espionage) {
                 // We want to make sure to deselect a spy in the case that the player wants to cancel moving
                 // the spy on the map screen by pressing this button
@@ -111,7 +118,8 @@ class TechPolicyDiplomacyButtons(val worldScreen: WorldScreen) : Table(BaseScree
         if (game.gameInfo!!.isEspionageEnabled())
             updateEspionageButton()
         pack()
-        setPosition(10f, worldScreen.topBar.y - height - 15f)
+        if (Hud3D.isActive) setPosition(HudLayout3D.GAP, worldScreen.topBar.y - height - HudLayout3D.GAP)
+        else setPosition(10f, worldScreen.topBar.y - height - 15f)
         return result
     }
 
@@ -135,6 +143,7 @@ class TechPolicyDiplomacyButtons(val worldScreen: WorldScreen) : Table(BaseScree
         if (currentTech != null) {
             val innerButton = TechButton(currentTech, viewingCiv.getCiv().tech)
             innerButton.setButtonColor(colorFromRGB(7, 46, 43))
+            if (Hud3D.isActive) Hud3D.restyle(innerButton)
             techButtonHolder.actor = innerButton
             val turnsToTech = viewingCiv.turnsToTech(currentTech)
             innerButton.text.setText(currentTech.tr(true))

@@ -5,7 +5,7 @@ import com.badlogic.gdx.scenes.scene2d.utils.NinePatchDrawable
 import com.unciv.UncivGame
 import com.unciv.ui.images.ImageGetter
 
-class SkinStrings(skin: String = UncivGame.Current.settings.skin) {
+open class SkinStrings(skin: String = UncivGame.Current.settings.skin) {
     private val skinLocation = "Skins/$skin/"
     val skinConfig = SkinCache[skin] ?: SkinConfig()
     private val fallbackSkinLocation = if (skinConfig.fallbackSkin != null) "Skins/${skinConfig.fallbackSkin}/" else null
@@ -47,7 +47,7 @@ class SkinStrings(skin: String = UncivGame.Current.settings.skin) {
      *                  the returned background will not be tinted. If the UI Skin specifies a
      *                  separate alpha value, it will be applied to a clone of either color.
      */
-    fun getUiBackground(path: String, default: String? = null, tintColor: Color? = null): NinePatchDrawable {
+    open fun getUiBackground(path: String, default: String? = null, tintColor: Color? = null): NinePatchDrawable {
         val locationForDefault = skinLocation + default
         val locationByName = skinLocation + path
         val skinVariant = skinConfig.skinVariants[path]

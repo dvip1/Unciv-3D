@@ -1,5 +1,7 @@
 package com.unciv.ui.screens.worldscreen.bottombar
 
+import com.unciv.ui.screens.worldscreen.hud3d.HudLayout3D
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.scenes.scene2d.InputEvent
 import com.badlogic.gdx.scenes.scene2d.Touchable
@@ -49,6 +51,7 @@ class TileInfoTable(
     }
 
     internal fun setPosition() {
+        if (Hud3D.isActive) return HudLayout3D(worldScreen).placeMinimapAndTileInfo()
         val x: Float
         val y: Float
         val isBottom = position == GameSettings.WidgetPosition.Bottom

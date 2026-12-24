@@ -1,5 +1,8 @@
 package com.unciv.ui.screens.worldscreen
 
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.unciv.ui.screens.worldscreen.hud3d.HudLayout3D
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.Application
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.Input
@@ -124,6 +127,12 @@ class WorldScreen(
     internal val viewingCiv: Civilization,
     restoreState: RestoreState? = null
 ) : BaseScreen() {
+    /** Only for the 3D map. Initialized first, as the widgets below depend on the skin being the right one. */
+    private val hudLayout3D = Hud3D.run {
+        refresh()
+        if (isActive) HudLayout3D(this@WorldScreen) else null
+    }
+
     /** When set, causes the screen to update in the next [render] event */
     var shouldUpdate = false
 
@@ -178,6 +187,7 @@ class WorldScreen(
     internal val bottomUnitTable = UnitTable(this)
     internal val battleTable = BattleTable(this)
     private val zoomController = ZoomButtonPair(mapHolder)
+    internal val zoomControllerForHud: Actor get() = zoomController
     internal val minimapWrapper = MinimapHolder(mapHolder)
     internal val bottomTileInfoTable = TileInfoTable(this)
     internal val notificationsScroll = NotificationsScroll(this)
@@ -471,13 +481,16 @@ class WorldScreen(
         showPendingDecision()
         updateGameplayButtons()
 
+        hudLayout3D?.arrange()
+
         // Late: the task card is fitted into the room left by the widgets around it, so they must have their final size
         if (uiEnabled) tutorialTaskTable.update()
 
-        val coveredNotificationsTop = stage.height - statusButtons.y
-        val coveredNotificationsBottom = bottomTileInfoTable.getCoveredNotificationsBottom()
+        val coveredNotificationsTop = hudLayout3D?.getCoveredNotificationsTop() ?: (stage.height - statusButtons.y)
+        val coveredNotificationsBottom = hudLayout3D?.getCoveredNotificationsBottom() ?: bottomTileInfoTable.getCoveredNotificationsBottom()
         notificationsScroll.update(viewingCiv.notifications, coveredNotificationsTop, coveredNotificationsBottom)
 
+        if (hudLayout3D != null) return
         val posZoomFromRight = if (game.settings.showMinimap) minimapWrapper.width
         else bottomTileInfoTable.width
         zoomController.setPosition(stage.width - posZoomFromRight - 10f, 10f, Align.bottomRight)
@@ -745,6 +758,11 @@ class WorldScreen(
 
         updateAutoPlayStatusButton()
         updateMultiplayerStatusButton()
+
+        if (hudLayout3D != null) {
+            statusButtons.updateStacked()
+            return chatButton.updatePosition() // The others are up to hudLayout3D
+        }
 
         statusButtons.update(false)
         val maxWidth = stage.width - techPolicyAndDiplomacy.width - 25f

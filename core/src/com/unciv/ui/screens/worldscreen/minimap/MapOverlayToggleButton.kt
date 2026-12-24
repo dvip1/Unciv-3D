@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.worldscreen.minimap
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.scenes.scene2d.ui.Image
 import com.unciv.GUI
 import com.unciv.ui.components.extensions.setSize
@@ -30,6 +31,7 @@ class MapOverlayToggleButton(
 ) {
     init {
         circle.color = ImageGetter.CHARCOAL
+        if (Hud3D.isActive) actor.setColor(1f, 0.58f, 1f, 1f) // From green to teal
         onClick(::toggle)
     }
 
@@ -43,5 +45,6 @@ class MapOverlayToggleButton(
     /** Update. Called via [WorldScreen.shouldUpdate] on toggle. */
     fun update() {
         actor.color.a = if (getter()) 1f else 0.5f
+        if (Hud3D.isActive) circle.color = if (getter()) Hud3D.brightGold else ImageGetter.CHARCOAL
     }
 }
