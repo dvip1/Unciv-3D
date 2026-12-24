@@ -1,6 +1,37 @@
 # Overnight work
 
-**Status:** ACTIVE 2026-12-25 03:52 IST
+**Status:** FINISHED 2026-12-25 04:15 IST
+
+## Morning report
+
+All tasks A to L are done. **Nothing is on GitHub yet**: pushing was refused (403) all night, as the Claude GitHub App has no access to this repository.
+
+**Look at first:** `docs/overnight/readme-map.jpg`, `cities.jpg`, `wonders-0.jpg`, `unique-units.jpg`, `battle-b.jpg`, `rotation.jpg` (all in `docs/overnight`). Then play a few turns with 3D on, try `[` and `]`, attack something, and listen.
+
+**What changed:** see "Done" below, one entry per task.
+
+**Tested**
+- Unit tests: 77 in `:renderer-3d` (47 before) and 1092 in `:tests` (1089 before, 25 skipped as before), 0 failures.
+- Scripted games in 3D, 2D and hotseat: 0 failures. They check clicks, moves, borders in fog, dragging and clicking from three sides, attacks, quality levels, switching 3D off and on, and that no frames are drawn when nothing happens.
+- 50 turns: memory 32 to 34 MB, buffers and textures do not grow. Switching between 2D and 3D ten times leaves nothing behind.
+- Screenshots were looked at for every visual feature.
+
+**Not tested**
+- Any real graphics card. Everything ran with software rendering, so speed is unknown. Views have 1.1 to 1.6 million triangles.
+- Nobody has listened to any sound or music; only loudness, clipping, loops and length were analyzed.
+- Windows and macOS, very large maps, long late games with many cities and units, online multiplayer, mods with their own units or nations.
+- City bombardment and attacks across the seam of a wrapping map, other than by reading the code.
+
+**New third-party assets** (author, link and license of each in `docs/Credits.md`)
+- Sounds: 21 files in `android/assets/sounds`, cut from CC0 recordings.
+- Music: 10 piano tracks in `android/assets/music3d`, CC0.
+- Textures: nothing new, but the Poly Haven scans (CC0) used before are credited now.
+- All new models are original, made by the scripts in `renderer-3d/assets-src`. New binary files: about 24 MB.
+
+**Questions for the owner**
+1. Is piano music right for this game? If not, delete `music3d` and `PeriodMusic.kt`.
+2. Should continuous rendering be on by default in 3D? Without it there are no gulls, smoke, idle movement or waving banners.
+3. Are cloud shadows worth their cost on your graphics card?
 
 ## Done
 - Setup: `renderer-3d/dev/software.sh` (virtual screen with software rendering), harness fixes for slow machines, and a real bug: with several background threads, terrain heights of an older map could replace the newer ones, so clicks and units were placed by outdated ground until the next change (`BackgroundField`, with test).
@@ -18,12 +49,6 @@
 - **Music** (belongs to B): 10 public domain piano recordings (Bach's Goldberg Variations for the renaissance era, Chopin from the industrial era on), chosen by era and by peace or war, added to the usual ambient tracks while the map is in 3D. 18 MB in `android/assets/music3d`, credits in `docs/Credits.md`.
 - **K. Review**: read by me and by an independent reviewer. Fixed: gun units and tanks that take an enemy's place fired from that very place; icon order went stale on a turned, wrapping map; gulls survived a hotseat switch; a frame buffer was deleted twice after a quality change; forest clearings around units ignored the rotation; nothing is drawn for a window of size 0. New harness option `--soak=50` watches memory and OpenGL objects over many turns.
 - **L. README**: introduction, pictures, how to build and run, credits and license; the original README follows below. Poly Haven textures are credited in `docs/Credits.md`.
-
-## In progress
-- Harness runs in 3D, hotseat, 2D and over 50 turns
-
-## Next
-- The weakest-looking parts
 
 ## Decisions
 - Cities: size steps are population 1-4, 5-9, 10-16, 17+. Population, defense strength and era are visible to everybody on the 2D map (city button, tile images), also in fog, so the 3D city uses these three and nothing else. Buildings other than walls are not public and not shown. Atomic uses the modern look, information the future one.
