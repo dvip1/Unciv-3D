@@ -7,6 +7,7 @@ import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.ui.Image
 import com.badlogic.gdx.utils.Align
 import com.unciv.UncivGame
+import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
 import com.unciv.view.CivView
 import com.unciv.view.TileView
 import com.unciv.models.translations.tr
@@ -212,8 +213,18 @@ class TileLayerImprovement(tileGroup: TileGroup, size: Float) : TileLayer(tileGr
         val showResourcesAndImprovements = if (tileGroup is WorldTileGroup)
             UncivGame.Current.settings.showResourcesAndImprovements else true
 
-        updateImprovementIcon(showResourcesAndImprovements)
+        updateImprovementIcon(showResourcesAndImprovements && !isSeenIn3D())
         dimImprovement(false)
+    }
+
+    /** Whether an icon would only repeat what the landscape shows. Pillaged ones are easy to miss without. */
+    private fun isSeenIn3D(): Boolean {
+        val settings = UncivGame.Current.settings
+        if (!tileGroup.isLandscape3D || settings.showImprovementIcons3D) return false
+        val tileView = tileGroup.tileView
+        if (tileView.isCityCenter()) return true
+        val improvement = tileView.getShownImprovement() ?: return false
+        return settings.showPixelImprovements && !tileView.improvementIsPillaged && WorldMapRenderer3D.getIfEnabled()?.hasModel(improvement) == true
     }
 
     fun dimImprovement(dim: Boolean) { improvementIcon?.color?.a = if (dim) 0.5f else 1f }

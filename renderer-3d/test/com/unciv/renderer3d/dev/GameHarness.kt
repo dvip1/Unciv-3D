@@ -580,6 +580,33 @@ object GameHarness {
         scroll(-1f, 6)
         capture("developed-close")
         scroll(1f, 6)
+        checkIcons()
+        if (Gdx.gl30 != null && WorldMapRenderer3D.getIfEnabled() != null) checkQuality()
+    }
+
+    /** In 3D improvements are models, and only need an icon if the player wants that */
+    private fun checkIcons() {
+        fun count() = onGL { map.tileGroups.values.count { it.layerImprovement.improvementIcon?.isVisible == true } }
+        fun show(value: Boolean) {
+            onGL { UncivGame.Current.settings.showImprovementIcons3D = value; world.shouldUpdate = true }
+            Thread.sleep(500)
+        }
+        val without = count()
+        show(true)
+        val with = count()
+        capture("improvement-icons")
+        show(false)
+        if (onGL { WorldMapRenderer3D.getIfEnabled() } == null) check("2D always has icons of improvements: $without, $with", without == with && with > 20)
+        else check("icons of improvements: $without rather than $with", without < 5 && with > 20)
+    }
+
+    private fun checkQuality() {
+        for (quality in listOf(GameSettings.MapQuality3D.Low, GameSettings.MapQuality3D.Ultra, GameSettings.MapQuality3D.High)) {
+            onGL { UncivGame.Current.settings.worldMap3DQuality = quality }
+            Thread.sleep(300)
+            capture("quality-$quality")
+            check("still in 3D with quality $quality", onGL { WorldMapRenderer3D.getIfEnabled() } != null)
+        }
     }
 
     /** Two armies of all kinds of units, a move and an attack */

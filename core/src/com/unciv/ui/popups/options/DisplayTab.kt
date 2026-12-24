@@ -124,6 +124,10 @@ internal class DisplayTab(
             if (canShowWorldMap3D) reloadWorldAndOptions()
             else if (it) ToastPopup("You need to restart the game for this change to take effect.", optionsPopup.stageToShowOn)
         }
+        if (canShowWorldMap3D == true && settings.worldMap3D) {
+            addSelectBox("Quality of the 3D map", settings::worldMap3DQuality, GameSettings.MapQuality3D.entries)
+            addCheckbox("Show icons of improvements on the 3D map", settings::showImprovementIcons3D, updateWorld = true)
+        }
 
         super.lateInitialize()
     }

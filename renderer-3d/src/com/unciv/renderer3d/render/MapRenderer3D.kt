@@ -14,6 +14,7 @@ import com.badlogic.gdx.graphics.glutils.ShaderProgram
 import com.badlogic.gdx.math.Frustum
 import com.badlogic.gdx.math.Vector3
 import com.badlogic.gdx.utils.Disposable
+import com.unciv.models.metadata.GameSettings
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.RenderMap
 import com.unciv.renderer3d.terrain.ChunkData
@@ -28,14 +29,17 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-class QualitySettings(val shadowMapSize: Int = 2048, val multisampling: Int = 4) {
+/** @property detail Up to which distance there are detailed models and small things, 1 being the usual */
+class QualitySettings(val shadowMapSize: Int = 2048, val multisampling: Int = 4, val detail: Float = 1f) {
     companion object {
         val presets = linkedMapOf(
-            "low" to QualitySettings(1024, 0),
+            "low" to QualitySettings(1024, 0, 0.6f),
             "medium" to QualitySettings(2048, 2),
             "high" to QualitySettings(2048, 4),
             "ultra" to QualitySettings(4096, 4),
         )
+
+        fun of(setting: GameSettings.MapQuality3D) = presets.getValue(setting.name.lowercase())
     }
 }
 
@@ -44,7 +48,17 @@ class QualitySettings(val shadowMapSize: Int = 2048, val multisampling: Int = 4)
  *
  * Holds no reference to any screen, so it can outlive the WorldScreen instances Unciv creates each turn.
  */
-class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: QualitySettings = QualitySettings()) : Disposable {
+class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings = QualitySettings()) : Disposable {
+    /** May be changed at any time */
+    var quality = quality
+        set(value) {
+            if (value === field) return
+            field = value
+            disposeTargets()
+            cascades.dispose()
+            cascades = StableCascades(value.shadowMapSize)
+            frame = 0
+        }
     var look = LookPreset()
     val camera = StrategyCamera()
     private val effects = EffectLayer()
@@ -67,7 +81,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
     private var wrapWidth = 0f
     private val textures = SceneTextures()
     val overlays = OverlayRenderer()
-    private val cascades = StableCascades(quality.shadowMapSize)
+    private var cascades = StableCascades(quality.shadowMapSize)
     private val screenTriangle = Mesh(true, 3, 0, VertexAttribute(Usage.Position, 3, ShaderProgram.POSITION_ATTRIBUTE))
         .apply { setVertices(FloatArray(9)) }
     private var scene: FrameBuffer? = null
@@ -338,9 +352,9 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
 
     /** The level of detail depends on zoom, not on each chunk's distance: it then never differs within one picture */
     private fun drawProps(chunk: Chunk, shader: ShaderProgram, simpleBeyond: Float, small: Boolean = true) {
-        val simple = StrategyCamera.distance(camera.zoom) > simpleBeyond
+        val simple = StrategyCamera.distance(camera.zoom) > simpleBeyond * quality.detail
         for (prop in chunk.props) if (small || !prop.type.small) {
-            shader.setUniformi("u_clearings", if (prop.type.yields) clearingCount else 0)
+            shader.setUniformi("u_clearings", if (prop.type.yields) clearingCount else -1)
             draw(if (simple) prop.simple else prop.full, shader)
         }
     }
@@ -372,6 +386,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
             prop.put("u_time", time)
             prop.put("u_wind", look.wind)
             putClearings(prop)
+            overlays.bind(prop, 5)
             prop.sampler("u_props", 3) { textures.props.bind(it) }
             forVisible(shadowCamera.frustum, prop) { drawProps(it, prop, SHADOW_DETAIL, light === cascades.near && !coarse) }
             val unit = shaders.get("unit.vert", "depth_prop.frag")
@@ -400,11 +415,11 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         putClearings(prop)
         // Soft leaf edges without sorting
         if (quality.multisampling > 1) Gdx.gl.glEnable(GL20.GL_SAMPLE_ALPHA_TO_COVERAGE)
-        forVisible(camera.frustum, prop) { drawProps(it, prop, PROP_DETAIL, StrategyCamera.distance(camera.zoom) < SMALL_PROPS) }
+        forVisible(camera.frustum, prop) { drawProps(it, prop, PROP_DETAIL, StrategyCamera.distance(camera.zoom) < SMALL_PROPS * quality.detail) }
         // Slightly closer than the ground they lie on, which has a different triangulation
         Gdx.gl.glEnable(GL20.GL_POLYGON_OFFSET_FILL)
         Gdx.gl.glPolygonOffset(-3f, -12f)
-        prop.setUniformi("u_clearings", 0)
+        prop.setUniformi("u_clearings", -1)
         forVisible(camera.frustum, prop) { chunk -> chunk.decals.forEach { draw(it, prop) } }
         Gdx.gl.glDisable(GL20.GL_POLYGON_OFFSET_FILL)
         Gdx.gl.glDisable(GL20.GL_SAMPLE_ALPHA_TO_COVERAGE)

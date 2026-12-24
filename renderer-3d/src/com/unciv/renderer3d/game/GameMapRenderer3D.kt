@@ -13,6 +13,7 @@ import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.OverlayGrid
 import com.unciv.renderer3d.map.normalizeWrapped
 import com.unciv.renderer3d.render.MapRenderer3D
+import com.unciv.renderer3d.render.QualitySettings
 import com.unciv.renderer3d.render.ShaderLibrary
 import com.unciv.renderer3d.render.StrategyCamera
 import com.unciv.renderer3d.terrain.ChunkData
@@ -214,6 +215,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
     }
 
     override fun render() {
+        renderer.quality = QualitySettings.of(UncivGame.Current.settings.worldMap3DQuality)
         nextField.poll(snapshot)?.let {
             field = it
             heights.clear()

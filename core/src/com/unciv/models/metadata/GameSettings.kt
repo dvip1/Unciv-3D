@@ -64,6 +64,11 @@ class GameSettings {
         override fun toString() = label.tr()
     }
 
+    enum class MapQuality3D {
+        Low, Medium, High, Ultra;
+        override fun toString() = name.tr()
+    }
+
     enum class LongPressIndicatorSetting {
         Default, Off, On, Debug; // Debug only offered on Debug page of Options
         /** Android defaults to off - Desktop defaults to on.
@@ -109,6 +114,9 @@ class GameSettings {
     var unitActionsTableAnimation = false
     /** Desktop only. Read by the launcher too, as it determines the kind of OpenGL context to request. */
     var worldMap3D = false
+    var worldMap3DQuality = MapQuality3D.High
+    /** Also for those that can be seen as models */
+    var showImprovementIcons3D = false
 
     //endregion
 
