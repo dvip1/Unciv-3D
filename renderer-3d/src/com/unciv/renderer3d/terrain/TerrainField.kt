@@ -48,7 +48,7 @@ class TerrainSample {
 class TerrainField(private val map: RenderMap, seed: Int = 1337) {
     companion object {
         /** Bump when output changes, for anything that persists or caches generated meshes */
-        const val GENERATOR_VERSION = 4
+        const val GENERATOR_VERSION = 5
         const val WATER_LEVEL = 0f
         const val PARCHMENT_HEIGHT = 0.12f
         const val MAX_RIVER_DISTANCE = 1f
@@ -65,7 +65,7 @@ class TerrainField(private val map: RenderMap, seed: Int = 1337) {
 
     private val warpNoise = noise(seed, 0.8f, 3)
     private val rollNoise = noise(seed + 1, 0.55f, 3)
-    private val ridgeNoise = noise(seed + 2, 0.5f, 3).apply { SetFractalType(FastNoiseLite.FractalType.Ridged) }
+    private val ridgeNoise = Array(3) { noise(seed + 20 + it, 0.5f * (1 shl it), 1) }
     private val hillNoise = noise(seed + 3, 0.5f, 2)
     private val cylinderRadius = (map.wrapColumns * HexGeometry.COLUMN_WIDTH / (2 * PI)).toFloat()
     private val scratch = TerrainSample()
@@ -111,11 +111,10 @@ class TerrainField(private val map: RenderMap, seed: Int = 1337) {
         base /= total
 
         val roll = rollNoise.at(x, y)
-        val ridge = ridgeNoise.at(x, y) * 0.5f + 0.5f
         val land = 1 - out.sea - out.unexplored
         var height = base + 0.025f * roll * land
         height += smoothstep(0.05f, 1f, out.hill) * (0.13f + 0.33f * smoothstep(-0.7f, 0.7f, hillNoise.at(x, y)))
-        height += out.mountain.pow(1.5f) * (0.5f + 1.35f * ridge * ridge)
+        if (out.mountain > 0f) height += out.mountain.pow(2f) * (0.85f + 1.5f * ridges(x, y).pow(2))
 
         height = levelCityGround(x, y, height)
 
@@ -130,6 +129,18 @@ class TerrainField(private val map: RenderMap, seed: Int = 1337) {
         val parchment = smoothstep(0.12f, 0.62f, out.unexplored)
         out.height = height + (PARCHMENT_HEIGHT - height) * parchment
         return out
+    }
+
+    /** Ridged noise, 0 to 1. Crests are rounded off, as knife edges can not be meshed at this resolution. */
+    private fun ridges(x: Float, y: Float): Float {
+        var sum = 0f
+        var amplitude = 0.6f
+        for (octave in ridgeNoise) {
+            val n = octave.at(x, y)
+            sum += amplitude * (1 - sqrt(n * n + 0.012f))
+            amplitude *= 0.42f
+        }
+        return sum.coerceIn(0f, 1f)
     }
 
     /** Cities are rigid models, so they need level ground */

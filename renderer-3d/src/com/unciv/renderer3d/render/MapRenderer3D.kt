@@ -26,7 +26,16 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-class QualitySettings(val shadowMapSize: Int = 2048, val multisampling: Int = 4)
+class QualitySettings(val shadowMapSize: Int = 2048, val multisampling: Int = 4) {
+    companion object {
+        val presets = linkedMapOf(
+            "low" to QualitySettings(1024, 0),
+            "medium" to QualitySettings(2048, 2),
+            "high" to QualitySettings(2048, 4),
+            "ultra" to QualitySettings(4096, 4),
+        )
+    }
+}
 
 /**
  * Draws a [RenderMap] into the current backbuffer or a given framebuffer. Requires an OpenGL 3.3 capable context with [Gdx.gl30].
@@ -42,7 +51,8 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
     var drawnTriangles = 0L
         private set
 
-    private class Part(val mesh: Mesh, val triangles: Int, val instances: Int = 1)
+    /** The mesh's indices hold [triangles] for the fine level, followed by [coarseTriangles] */
+    private class Part(val mesh: Mesh, val triangles: Int, val instances: Int = 1, val coarseTriangles: Int = 0)
     /** A prop type's instances within a chunk, in one or two levels of detail */
     private class PropPart(val type: PropType, val full: Part, val simple: Part)
     private class Chunk(val terrain: Part, val water: Part?, val props: List<PropPart>, val center: Vector3, val halfSize: Vector3)
@@ -55,6 +65,10 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         .apply { setVertices(FloatArray(9)) }
     private var scene: FrameBuffer? = null
     private var resolved: FrameBuffer? = null
+    private var waterLayer: FrameBuffer? = null
+    private var frame = 0
+    private val lastShadowCenter = Vector3(Float.MAX_VALUE, 0f, 0f)
+    private val coarse get() = StrategyCamera.distance(camera.zoom) > COARSE_TERRAIN
 
     private val toSun = Vector3()
     private val sunColor = Color()
@@ -95,10 +109,10 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
             }
         }
 
-        val terrain = mesh(data.terrainVertices, data.terrainIndices,
+        val terrain = mesh(data.terrainVertices, data.terrainIndices + data.coarseTerrainIndices,
             floats(3, "a_position"), floats(3, "a_normal"), bytes("a_biomes"), bytes("a_features"), bytes("a_state"), floats(1, "a_river"))
         val water = if (data.waterIndices.isEmpty()) null
-            else mesh(data.waterVertices, data.waterIndices, floats(2, "a_position"), floats(1, "a_depth"), floats(1, "a_river"), bytes("a_state"), bytes("a_flow"))
+            else mesh(data.waterVertices, data.waterIndices + data.coarseWaterIndices, floats(2, "a_position"), floats(1, "a_depth"), floats(1, "a_river"), bytes("a_state"), bytes("a_flow"))
         val props = data.props.filterValues { it.isNotEmpty() }.map { (type, instances) ->
             val count = instances.size / ChunkMesher.INSTANCE_FLOATS
             fun part(lod: Int) = ModelLibrary.get(type.file, type.model, lod)?.let { geometry ->
@@ -111,7 +125,8 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
             PropPart(type, full, part(1) ?: full)
         }
         return Chunk(
-            Part(terrain, data.terrainIndices.size / 3), water?.let { Part(it, data.waterIndices.size / 3) }, props,
+            Part(terrain, data.terrainIndices.size / 3, coarseTriangles = data.coarseTerrainIndices.size / 3),
+            water?.let { Part(it, data.waterIndices.size / 3, coarseTriangles = data.coarseWaterIndices.size / 3) }, props,
             Vector3(low).add(high).scl(0.5f), Vector3(high).sub(low).scl(0.5f)
         )
     }
@@ -125,8 +140,13 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         drawnTriangles = 0
         prepareTargets(width, height)
         updateLight()
-        cascades.update(camera, Vector3(toSun).scl(-1f))
-        renderShadows()
+        // One shadow map per frame: the other keeps the matrix it was drawn with, so it stays correct where it reaches
+        val moved = lastShadowCenter.dst(camera.position) > camera.position.y * 0.04f
+        lastShadowCenter.set(camera.position)
+        val parts = if (moved || frame < 2) listOf(cascades.near, cascades.far) else listOf(if (frame % 2 == 0) cascades.near else cascades.far)
+        frame++
+        cascades.update(camera, Vector3(toSun).scl(-1f), parts)
+        renderShadows(parts)
 
         val scene = scene!!
         scene.begin()
@@ -138,20 +158,22 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         Gdx.gl.glDisable(GL20.GL_BLEND)
         renderOpaque()
         scene.end()
-        // Water refracts what has been drawn so far
         resolve(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
-        scene.begin()
-        renderWater()
-        scene.end()
-        resolve(GL20.GL_COLOR_BUFFER_BIT)
-
+        // Water refracts what has been drawn so far, so it needs a target of its own. It compares depths by itself.
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
-        Gdx.gl.glDisable(GL20.GL_BLEND)
+        waterLayer!!.begin()
+        Gdx.gl.glClearColor(0f, 0f, 0f, 0f)
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
+        renderWater()
+        waterLayer!!.end()
+
         if (target != null) target.begin() else Gdx.gl.glViewport(0, 0, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
         val post = shaders.get("post")
         post.bind()
         resolved!!.colorBufferTexture.bind(0)
         post.setUniformi("u_scene", 0)
+        waterLayer!!.colorBufferTexture.bind(1)
+        post.setUniformi("u_water", 1)
         post.setUniformf("u_exposure", look.exposure)
         screenTriangle.render(post, GL20.GL_TRIANGLES, 0, 3)
         target?.end()
@@ -177,6 +199,9 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         resolved = GLFrameBuffer.FrameBufferBuilder(width, height)
             .addFloatAttachment(GL30.GL_R11F_G11F_B10F, GL20.GL_RGB, GL20.GL_FLOAT, false)
             .addDepthTextureAttachment(GL30.GL_DEPTH_COMPONENT24, GL20.GL_UNSIGNED_INT).build()
+        waterLayer = GLFrameBuffer.FrameBufferBuilder(width, height)
+            .addFloatAttachment(GL30.GL_RGBA16F, GL20.GL_RGBA, GL20.GL_FLOAT, false).build()
+        waterLayer!!.colorBufferTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
         scene = if (quality.multisampling > 1) GLFrameBuffer.FrameBufferBuilder(width, height, quality.multisampling)
                 .addColorRenderBuffer(GL30.GL_R11F_G11F_B10F).addDepthRenderBuffer(GL30.GL_DEPTH_COMPONENT24).build()
             else GLFrameBuffer.FrameBufferBuilder(width, height)
@@ -252,14 +277,16 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
     }
 
     private fun draw(part: Part, shader: ShaderProgram) {
-        part.mesh.render(shader, GL20.GL_TRIANGLES)
-        drawnTriangles += part.triangles.toLong() * part.instances
+        val useCoarse = part.coarseTriangles > 0 && coarse
+        val triangles = if (useCoarse) part.coarseTriangles else part.triangles
+        part.mesh.render(shader, GL20.GL_TRIANGLES, if (useCoarse) part.triangles * 3 else 0, triangles * 3)
+        drawnTriangles += triangles.toLong() * part.instances
     }
 
-    private fun renderShadows() {
+    private fun renderShadows(parts: List<DepthShadowLight>) {
         val terrain = shaders.get("terrain.vert", "depth.frag")
         val prop = shaders.get("prop.vert", "depth_prop.frag")
-        for (light in listOf(cascades.near, cascades.far)) {
+        for (light in parts) {
             light.begin()
             Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
             Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
@@ -276,7 +303,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
             prop.put("u_time", time)
             prop.put("u_wind", look.wind)
             prop.sampler("u_props", 3) { textures.props.bind(it) }
-            forVisible(shadowCamera.frustum, prop) { drawProps(it, prop, SHADOW_DETAIL, light === cascades.near) }
+            forVisible(shadowCamera.frustum, prop) { drawProps(it, prop, SHADOW_DETAIL, light === cascades.near && !coarse) }
             Gdx.gl.glDisable(GL20.GL_POLYGON_OFFSET_FILL)
             light.end()
         }
@@ -289,7 +316,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         prop.put("u_multisampled", if (quality.multisampling > 1) 1f else 0f)
         // Soft leaf edges without sorting
         if (quality.multisampling > 1) Gdx.gl.glEnable(GL20.GL_SAMPLE_ALPHA_TO_COVERAGE)
-        forVisible(camera.frustum, prop) { drawProps(it, prop, PROP_DETAIL) }
+        forVisible(camera.frustum, prop) { drawProps(it, prop, PROP_DETAIL, StrategyCamera.distance(camera.zoom) < SMALL_PROPS) }
         Gdx.gl.glDisable(GL20.GL_SAMPLE_ALPHA_TO_COVERAGE)
 
         val terrain = shaders.get("terrain")
@@ -315,12 +342,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         water.sampler("u_scene", 3) { resolved!!.colorBufferTexture.bind(it) }
         water.sampler("u_sceneDepth", 4) { resolved!!.textureAttachments[1].bind(it) }
         if (water.has("u_planes")) water.setUniformf("u_planes", camera.near, camera.far)
-        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
-        Gdx.gl.glDepthMask(false)
-        Gdx.gl.glEnable(GL20.GL_BLEND)
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
         forVisible(camera.frustum, water) { chunk -> chunk.water?.let { draw(it, water) } }
-        Gdx.gl.glDepthMask(true)
     }
 
     /** Position of a map plane point within the near shadow map in texels, for verifying shadow stability */
@@ -341,6 +363,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
 
     private fun disposeTargets() {
         resolved?.dispose()
+        waterLayer?.dispose()
         scene?.dispose()
         scene = null
         resolved = null
@@ -359,5 +382,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         /** Camera distances from which props use simpler models */
         const val PROP_DETAIL = 20f
         const val SHADOW_DETAIL = 0f
+        const val COARSE_TERRAIN = 20f
+        const val SMALL_PROPS = 30f
     }
 }

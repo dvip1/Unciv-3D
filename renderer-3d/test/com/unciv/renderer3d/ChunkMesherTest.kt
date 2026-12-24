@@ -22,7 +22,7 @@ class ChunkMesherTest {
 
     private fun build(map: RenderMap): List<ChunkData> = ChunkMesher(map).let { mesher -> mesher.chunks().values.map { mesher.build(it) } }
 
-    private fun ChunkData.area(): Double {
+    private fun ChunkData.area(terrainIndices: ShortArray = this.terrainIndices): Double {
         var area = 0.0
         for (i in terrainIndices.indices step 3) {
             val (a, b, c) = (0..2).map { terrainIndices[i + it] * floats }
@@ -40,7 +40,11 @@ class ChunkMesherTest {
         val mesher = ChunkMesher(FixtureMap())
         val hexArea = 1.5 * sqrt(3.0)
         for (hexes in mesher.chunks().values)
-            assertEquals(hexes.size * hexArea, mesher.build(hexes).area(), hexes.size * 0.01)
+            mesher.build(hexes).let {
+                assertEquals(hexes.size * hexArea, it.area(), hexes.size * 0.01)
+                assertEquals(hexes.size * hexArea, it.area(it.coarseTerrainIndices), hexes.size * 0.01)
+                assertEquals(it.terrainIndices.size, it.coarseTerrainIndices.size * 4)
+            }
         val parchment = mesher.buildParchment()
         val hexes = parchment.sumOf { it.terrainIndices.size / 12 }
         assertEquals(hexes * hexArea, parchment.sumOf { it.area() }, hexes * 0.01)

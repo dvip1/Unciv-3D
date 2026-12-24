@@ -7,7 +7,7 @@ look-dev sandbox. `:core`, `:android` and `:web` must not depend on it.
     ./gradlew :renderer-3d:sandbox -Psandbox.args="--capture=/tmp/shots --width=2560 --height=1440"
     ./gradlew :renderer-3d:test
 
-Options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--msaa=0|2|4`, `--shadows=1024|2048|4096`,
+Options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--quality=low|medium|high|ultra`, `--msaa=0|2|4`, `--shadows=1024|2048|4096`,
 `--preset=file.json`, `--drawer` (open sliders), `--seconds=N` (measurement time per view when capturing, 0 to skip).
 
 ## Assets

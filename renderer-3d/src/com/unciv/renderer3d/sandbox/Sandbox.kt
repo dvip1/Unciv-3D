@@ -23,7 +23,6 @@ import com.badlogic.gdx.utils.viewport.ScreenViewport
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.render.LookPreset
 import com.unciv.renderer3d.render.MapRenderer3D
-import com.unciv.renderer3d.render.QualitySettings
 import com.unciv.renderer3d.render.ShaderLibrary
 import com.unciv.renderer3d.terrain.TerrainField
 import com.unciv.ui.screens.basescreen.TextureArraySpriteBatch
@@ -62,7 +61,7 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
     override fun create() {
         println("GL: ${Gdx.gl.glGetString(GL20.GL_RENDERER)} | ${Gdx.gl.glGetString(GL20.GL_VERSION)}")
         shaders = ShaderLibrary(shaderDir)
-        renderer = MapRenderer3D(shaders, QualitySettings(options.shadowMapSize, options.multisampling))
+        renderer = MapRenderer3D(shaders, options.quality)
         if (options.preset.exists()) renderer.look = LookPreset.fromJson(options.preset.readText())
         map = FixtureMap(options.columns, options.rows, options.wrap)
         field = TerrainField(map)

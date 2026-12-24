@@ -2,6 +2,7 @@ package com.unciv.renderer3d.sandbox
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
+import com.unciv.renderer3d.render.QualitySettings
 import java.io.File
 
 class SandboxOptions(args: Array<String>) {
@@ -18,8 +19,9 @@ class SandboxOptions(args: Array<String>) {
     val wrap = values["wrap"] == "true"
     /** Start with the look-dev drawer open */
     val drawer = values["drawer"] == "true"
-    val multisampling = int("msaa", 4)
-    val shadowMapSize = int("shadows", 2048)
+    /** low, medium, high or ultra; the other two options override parts of it */
+    private val preset3D = QualitySettings.presets.getValue(values["quality"] ?: "high")
+    val quality = QualitySettings(int("shadows", preset3D.shadowMapSize), int("msaa", preset3D.multisampling))
     val preset = File(values["preset"] ?: "../../renderer-3d/look-presets/custom.json")
 }
 

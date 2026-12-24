@@ -34,6 +34,7 @@ def ground():
         ratio = np.clip(grey + (ratio - grey) * 0.55, 0, 2)  # keep some of the hue variation
         contrast = 0.24 / max(float(grey.std()), 1e-3)  # scans differ wildly in contrast
         ratio = 1 + (ratio - 1) * min(max(contrast, 0.5), 2.2)
+        if name.startswith('snow'): ratio = np.maximum(ratio, 0.86)  # twigs poking out look like scribbles
         Image.fromarray((np.clip(ratio * 0.5, 0, 1) * 255).astype(np.uint8)).save(f'{OUT}/ground{i}_detail.jpg', quality=88)
         height = load(name, 'disp', size)
         height = height - blur(height, size / 6)

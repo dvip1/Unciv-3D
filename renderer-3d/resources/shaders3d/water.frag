@@ -48,6 +48,16 @@ void main() {
     float shore = smoothstep(-0.005, 0.012, v_depth);
     float alpha = max(shore * sea, river * smoothstep(-0.03, 0.01, v_depth));
     if (alpha < 0.01) discard;
+    // Depth test by hand. Four samples around the pixel soften edges, matching the already smoothed scene.
+    vec2 size = vec2(textureSize(u_scene, 0));
+    vec2 screen = gl_FragCoord.xy / size;
+    float visible = 0.0;
+    for (int i = 0; i < 4; i++) {
+        vec2 corner = vec2(i & 1, i >> 1) - 0.5;
+        visible += step(gl_FragCoord.z - 1e-5, texture(u_sceneDepth, screen + corner * 1.02 / size).r) * 0.25;
+    }
+    alpha *= visible;
+    if (alpha < 0.01) discard;
 
     // Swell, waves and ripples. Shallows are calmer, rivers only have what the current carries.
     float open = smoothstep(0.02, 0.45, v_depth) * sea;
@@ -63,8 +73,6 @@ void main() {
     vec3 view = normalize(toCamera);
 
     // What lies below, bent by the surface - unless that would pick up something standing in front of the water
-    vec2 size = vec2(textureSize(u_scene, 0));
-    vec2 screen = gl_FragCoord.xy / size;
     float surface = eyeDepth(gl_FragCoord.z);
     float straight = eyeDepth(texture(u_sceneDepth, screen).r) - surface;
     vec2 bent = screen + slope * vec2(1.0, size.x / size.y) * 0.12 * clamp(straight, 0.0, 0.5) * (6.0 / surface);

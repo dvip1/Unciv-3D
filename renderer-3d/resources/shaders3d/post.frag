@@ -1,6 +1,7 @@
 #version 330
 in vec2 v_uv;
 uniform sampler2D u_scene;
+uniform sampler2D u_water; // not premultiplied
 uniform float u_exposure;
 out vec4 o_color;
 
@@ -21,7 +22,9 @@ vec3 neutral(vec3 color) {
 }
 
 void main() {
-    vec3 c = clamp(neutral(texture(u_scene, v_uv).rgb * u_exposure), 0.0, 1.0);
+    vec4 water = texture(u_water, v_uv);
+    vec3 c = mix(texture(u_scene, v_uv).rgb, water.rgb, water.a);
+    c = clamp(neutral(c * u_exposure), 0.0, 1.0);
     c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
     // Breaks up banding in smooth areas
     float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;

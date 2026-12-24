@@ -52,10 +52,13 @@ struct Ground { vec3 tint; vec2 slope; float height; };
 // Two sizes of the same scan: the fine one for close-ups, the coarse one still shows from far away and hides repetition
 Ground ground(float layer, vec2 uv, vec2 dx, vec2 dy) {
     const mat2 turned = mat2(0.80, 0.60, -0.60, 0.80) * 0.31;
-    vec3 fine = textureGrad(u_groundDetail, vec3(uv, layer), dx, dy).rgb * 2.0;
     vec3 coarse = textureGrad(u_groundDetail, vec3(turned * uv, layer), turned * dx, turned * dy).rgb * 2.0;
+    // From far away the fine one averages out to nothing, so it need not be read
+    float near = smoothstep(0.05, 0.30, u_detail);
+    if (near == 0.0) return Ground(mix(vec3(1.0), coarse, 0.75), vec2(0.0), 0.5);
+    vec3 fine = mix(vec3(1.0), textureGrad(u_groundDetail, vec3(uv, layer), dx, dy).rgb * 2.0, near);
     vec3 relief = textureGrad(u_groundRelief, vec3(uv, layer), dx, dy).rgb;
-    return Ground(fine * mix(vec3(1.0), coarse, 0.75), relief.rg * 2.0 - 1.0, relief.b);
+    return Ground(fine * mix(vec3(1.0), coarse, 0.75), (relief.rg * 2.0 - 1.0) * near, mix(0.5, relief.b, near));
 }
 
 void main() {
@@ -141,8 +144,14 @@ void main() {
     float snowLine = 0.95 - 0.45 * smoothstep(0.1, 0.6, v_biomes.w + v_features.x) + 0.7 * smoothstep(0.1, 0.6, v_biomes.z);
     float cap = smoothstep(snowLine, snowLine + 0.22, v_position.y + (n1.r - 0.5) * 0.35) * smoothstep(0.62, 0.38, steep);
     cap *= smoothstep(0.2, 0.5, v_features.y);
-    albedo = mix(albedo, palette[4], cap);
-    slope *= 1.0 - 0.7 * cap;
+    if (cap > 0.01) {
+        Ground g = ground(4.0, uv * 1.3, dx * 1.3, dy * 1.3);
+        // Wind packs it into the hollows, leaving streaks of rock
+        cap = smoothstep(0.25, 0.75, cap + (n2.g - 0.5) * 0.9 * (1.0 - cap));
+        vec3 packed_ = palette[4] * g.tint * mix(vec3(0.80, 0.87, 0.97), vec3(1.0), smoothstep(0.35, 0.65, n1.r));
+        albedo = mix(albedo, packed_, cap);
+        slope = mix(slope, g.slope * 0.8 - noiseSlope(n2) * 0.25, cap);
+    }
 
     // Beaches, river banks and the sea bed
     float sea = v_state.y;

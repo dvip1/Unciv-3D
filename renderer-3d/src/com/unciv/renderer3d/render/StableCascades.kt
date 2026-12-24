@@ -57,13 +57,13 @@ class StableCascades(size: Int) : CascadeShadowMap(1) {
     }
 
     /** [sunDirection] points away from the sun */
-    fun update(camera: Camera, sunDirection: Vector3) {
-        for (light in listOf(near, far)) {
+    fun update(camera: Camera, sunDirection: Vector3, parts: List<DepthShadowLight> = listOf(near, far)) {
+        for (light in parts) {
             light.direction.set(sunDirection).nor()
             light.camera.up.set(0f, 0f, -1f)
         }
-        fit(near, camera, 0f, NEAR_PART)
-        fit(far, camera, 0f, 1f)
+        if (near in parts) fit(near, camera, 0f, NEAR_PART)
+        if (far in parts) fit(far, camera, 0f, 1f)
     }
 
     private fun fit(light: DepthShadowLight, camera: Camera, from: Float, to: Float) {

@@ -44,6 +44,9 @@ class ChunkData(
     val terrainIndices: ShortArray,
     val waterVertices: FloatArray,
     val waterIndices: ShortArray,
+    /** Fewer triangles over the same vertices. Chunks only fit together when all use the same level. */
+    val coarseTerrainIndices: ShortArray,
+    val coarseWaterIndices: ShortArray,
     /** [ChunkMesher.INSTANCE_FLOATS] per instance: x, y, z, scale, cos, sin, tint, fog */
     val props: Map<PropType, FloatArray>,
 )
@@ -63,6 +66,8 @@ class ChunkMesher(private val map: RenderMap, seed: Int = 1337) {
     companion object {
         /** Subdivisions along a hex edge */
         const val DETAIL = 10
+        /** Lattice steps per triangle edge in the coarse level; must divide [DETAIL] */
+        private const val COARSE_STEP = 2
         /** position 3, normal 3, three packed byte vectors, river distance */
         const val TERRAIN_FLOATS = 10
         /** x, z, depth, river distance, two packed byte vectors */
@@ -79,6 +84,7 @@ class ChunkMesher(private val map: RenderMap, seed: Int = 1337) {
         private val latticeX: FloatArray
         private val latticeY: FloatArray
         private val latticeIndices: ShortArray
+        private val coarseLatticeIndices: ShortArray
 
         init {
             val points = LinkedHashMap<Pair<Int, Int>, Int>()
@@ -91,17 +97,21 @@ class ChunkMesher(private val map: RenderMap, seed: Int = 1337) {
                 latticeX[index] = (a * HexGeometry.cornerX[0] + b * HexGeometry.cornerX[1]) / DETAIL
                 latticeY[index] = (a * HexGeometry.cornerY[0] + b * HexGeometry.cornerY[1]) / DETAIL
             }
-            val indices = ArrayList<Short>()
-            fun triangle(vararg corners: Pair<Int, Int>) {
-                val found = corners.mapNotNull { points[it]?.toShort() }
-                if (found.size == 3) indices += found
+            fun triangulate(step: Int): ShortArray {
+                val indices = ArrayList<Short>()
+                fun triangle(vararg corners: Pair<Int, Int>) {
+                    val found = corners.mapNotNull { points[it]?.toShort() }
+                    if (found.size == 3) indices += found
+                }
+                // Starts one early, as the second triangle's (a, b) itself may lie outside the hex
+                for (a in -DETAIL - step..DETAIL step step) for (b in -DETAIL - step..DETAIL step step) {
+                    triangle(a to b, a + step to b, a to b + step)
+                    triangle(a + step to b, a + step to b + step, a to b + step)
+                }
+                return indices.toShortArray()
             }
-            // Starts one early, as the second triangle's (a, b) itself may lie outside the hex
-            for (a in -DETAIL - 1..DETAIL) for (b in -DETAIL - 1..DETAIL) {
-                triangle(a to b, a + 1 to b, a to b + 1)
-                triangle(a + 1 to b, a + 1 to b + 1, a to b + 1)
-            }
-            latticeIndices = indices.toShortArray()
+            latticeIndices = triangulate(1)
+            coarseLatticeIndices = triangulate(COARSE_STEP)
         }
 
         val VERTICES_PER_HEX = latticeX.size
@@ -128,14 +138,13 @@ class ChunkMesher(private val map: RenderMap, seed: Int = 1337) {
 
     fun build(hexes: List<HexCoord>): ChunkData {
         val terrain = FloatArray(hexes.size * VERTICES_PER_HEX * TERRAIN_FLOATS)
-        val terrainIndices = ShortArray(hexes.size * latticeIndices.size)
         val water = FloatList()
-        val waterIndices = ArrayList<Short>()
+        var waterHexCount = 0
         val props = HashMap<PropType, FloatList>()
         var offset = 0
-        for ((hexIndex, hex) in hexes.withIndex()) {
+        for (hex in hexes) {
             val hasWater = mayShowWater(hex)
-            val firstWaterVertex = water.size / WATER_FLOATS
+            if (hasWater) waterHexCount++
             val centerX = HexGeometry.centerX(hex)
             val centerY = HexGeometry.centerY(hex)
             for (i in 0 until VERTICES_PER_HEX) {
@@ -162,13 +171,12 @@ class ChunkMesher(private val map: RenderMap, seed: Int = 1337) {
                 field.flow(x, y, flow)
                 water.add(pack(flow[0] * 0.5f + 0.5f, flow[1] * 0.5f + 0.5f, 0f, 0f))
             }
-            for ((i, index) in latticeIndices.withIndex()) {
-                terrainIndices[hexIndex * latticeIndices.size + i] = (hexIndex * VERTICES_PER_HEX + index).toShort()
-                if (hasWater) waterIndices += (firstWaterVertex + index).toShort()
-            }
             map.get(hex.x, hex.y)?.let { addProps(hex, it, props) }
         }
-        return ChunkData(terrain, terrainIndices, water.toArray(), waterIndices.toShortArray(), props.mapValues { it.value.toArray() })
+        fun repeat(lattice: ShortArray, count: Int) =
+            ShortArray(count * lattice.size) { (it / lattice.size * VERTICES_PER_HEX + lattice[it % lattice.size]).toShort() }
+        return ChunkData(terrain, repeat(latticeIndices, hexes.size), water.toArray(), repeat(latticeIndices, waterHexCount),
+            repeat(coarseLatticeIndices, hexes.size), repeat(coarseLatticeIndices, waterHexCount), props.mapValues { it.value.toArray() })
     }
 
     private fun mayShowWater(hex: HexCoord): Boolean {
@@ -209,11 +217,11 @@ class ChunkMesher(private val map: RenderMap, seed: Int = 1337) {
             val pick = random(hex, attempt * 5 + 2)
             val variant = random(hex, attempt * 5 + 5000)
             val type = when {
-                jungle -> if (variant < 0.18f) PropType.Palm else if (variant < 0.6f) PropType.Jungle0 else PropType.Jungle1
+                jungle -> if (variant < 0.12f) PropType.Palm else if (variant < 0.6f) PropType.Jungle0 else PropType.Jungle1
                 pick < coniferChance -> if (variant < 0.55f) PropType.Conifer0 else PropType.Conifer1
                 else -> if (variant < 0.4f) PropType.Broadleaf0 else if (variant < 0.75f) PropType.Broadleaf1 else PropType.Broadleaf2
             }
-            place(hex, dx, dy, s, type, (if (jungle) 0.72f else 0.66f) + 0.36f * random(hex, attempt * 5 + 3), attempt * 5 + 6000, props)
+            place(hex, dx, dy, s, type, (if (type == PropType.Palm) 0.8f else if (jungle) 0.72f else 0.66f) + 0.36f * random(hex, attempt * 5 + 3), attempt * 5 + 6000, props)
         }
     }
 
@@ -322,7 +330,7 @@ class ChunkMesher(private val map: RenderMap, seed: Int = 1337) {
                     indices[i * 12 + t * 3 + 2] = (i * 6 + t + 2).toShort()
                 }
             }
-            ChunkData(vertices, indices, FloatArray(0), ShortArray(0), emptyMap())
+            ChunkData(vertices, indices, FloatArray(0), ShortArray(0), indices, ShortArray(0), emptyMap())
         }
     }
 }

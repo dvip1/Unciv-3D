@@ -219,14 +219,15 @@ def palm(seed, lod):
     height = .36
     b.tube([(0, 0, -.02), bend * .25 + UP * height * .5, bend + UP * height], [.014, .010, .009], 5 if lod == 0 else 3, BARK, (.33, .27, .19, 0))
     top = bend + UP * height
-    count = 11 if lod == 0 else 6
+    count = 14 if lod == 0 else 8
     for i in range(count):
         a = 2 * math.pi * (i + b.rnd.uniform(-.2, .2)) / count
-        out = Vector((math.cos(a), math.sin(a), 0)); side = Vector((-out.y, out.x, 0)) * (.042 if lod == 0 else .06)
-        rise = b.rnd.uniform(.02, .07)
-        p = [top, top + out * .075 + UP * rise, top + out * .155 + UP * (rise - .075)]
+        out = Vector((math.cos(a), math.sin(a), 0)); side = Vector((-out.y, out.x, 0)) * (.027 if lod == 0 else .038)
+        rise = b.rnd.uniform(-.01, .055)
+        reach = b.rnd.uniform(.85, 1.1)
+        p = [top, top + out * .066 * reach + UP * rise, top + out * .122 * reach + UP * (rise - .080)]
         for s in range(2):
-            c0, c1 = [(.080 * k, .135 * k, .038 * k, .5 + .25 * (s + o)) for o, k in ((0, .7 + .3 * s), (1, 1 + .3 * s))]
+            c0, c1 = [(.052 * k, .100 * k, .030 * k, .5 + .25 * (s + o)) for o, k in ((0, .7 + .3 * s), (1, 1 + .3 * s))]
             b.face([p[s + 1] - side, p[s + 1] + side, p[s] + side, p[s] - side], [(0, (s + 1) / 2), (1, (s + 1) / 2), (1, s / 2), (0, s / 2)], FROND,
                    [c1, c1, c0, c0], (out * .35 + UP).normalized())
     return b
