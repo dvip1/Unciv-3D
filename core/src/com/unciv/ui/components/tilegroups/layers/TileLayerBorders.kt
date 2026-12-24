@@ -1,5 +1,6 @@
 package com.unciv.ui.components.tilegroups.layers
 
+import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.ui.Image
 import com.unciv.view.CivView
 import com.unciv.view.ForeignCivView
@@ -21,7 +22,16 @@ class TileLayerBorders(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
     private var previousTileOwner: ForeignCivView? = null
     private val borderSegments = HashMap<TileView, BorderSegment>()
 
+    /** Which edges have a border: bit n is for the neighbor at clock position 2 * (n + 1). Used for drawing them in 3D. */
+    private var edges = 0
+    internal val shownEdges get() = if (isVisible) edges else 0
+    internal var outerColor: Color? = null
+        private set
+    internal var innerColor: Color? = null
+        private set
+
     fun reset() {
+        edges = 0
         if (borderSegments.isNotEmpty()) {
             for (borderSegment in borderSegments.values)
                 for (image in borderSegment.images)
@@ -154,5 +164,11 @@ class TileLayerBorders(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
 
     override fun doUpdate(viewingCiv: CivView?) {
         updateBorders()
+        val owner = tileGroup.tileView.getOwner()
+        outerColor = owner?.getOuterColor()
+        innerColor = owner?.getInnerColor()
+        edges = borderSegments.keys.fold(0) { mask, neighbor ->
+            mask or (1 shl tileGroup.tileView.getNeighborClockPosition(neighbor) / 2 - 1)
+        }
     }
 }

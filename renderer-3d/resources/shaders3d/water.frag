@@ -1,4 +1,5 @@
 #include "common.glsl"
+#include "overlay.glsl"
 in vec3 v_position;
 in float v_depth;
 in float v_river;
@@ -43,6 +44,7 @@ vec3 sky(vec3 direction) {
 
 void main() {
     vec2 p = vec2(v_position.x, -v_position.z);
+    vec2 pixel = fwidth(p);
     float sea = smoothstep(0.03, 0.22, v_state.z);
     float river = 1.0 - smoothstep(0.095, 0.095 + 0.02 + fwidth(v_river), v_river);
     float shore = smoothstep(-0.005, 0.012, v_depth);
@@ -115,5 +117,6 @@ void main() {
     foam = clamp(foam * u_foam, 0.0, 0.9) * (1.0 - smoothstep(0.05, 0.4, v_state.w));
     color = mix(color, finish(fogOfWar(vec3(0.72, 0.75, 0.74) * (light * 0.5 + 0.1), fog), v_position), foam);
 
+    color = drawOverlay(color, p, pixel, 1.0);
     o_color = vec4(color, alpha * (1.0 - smoothstep(0.40, 0.5, v_state.x)));
 }

@@ -27,6 +27,7 @@ import com.unciv.models.metadata.GameParameters
 import com.unciv.models.metadata.GameSettings
 import com.unciv.models.metadata.GameSetupInfo
 import com.unciv.models.metadata.Player
+import com.unciv.renderer3d.map.OverlayGrid
 import com.unciv.ui.components.tilegroups.layers.TileLayerCityButton
 import com.unciv.ui.popups.Popup
 import com.unciv.ui.screens.cityscreen.CityScreen
@@ -151,8 +152,21 @@ object GameHarness {
         val pixmap = Pixmap.createFromFrameBuffer(0, 0, width, height)
         PixmapIO.writePNG(FileHandle(File(out, "%02d-%s.png".format(shot++, name))), pixmap, 1, true)
         pixmap.dispose()
+        if (UncivGame.Current.screen is WorldScreen) checkBorders(name)
         val error = Gdx.gl.glGetError() // Of anything since the last time
         if (error != GL20.GL_NO_ERROR) check("GL error $error at $name", false)
+    }
+
+    /** The renderer must have the borders of exactly the tiles which the player may see them on */
+    private fun checkBorders(what: String) {
+        val game = WorldMapRenderer3D.getIfEnabled()
+        if (game != null) {
+            fun Any.read(field: String) = javaClass.getDeclaredField(field).apply { isAccessible = true }.get(this)!!
+            val grid = game.read("renderer").read("overlays").read("grid") as OverlayGrid
+            val withBorder = world.gameInfo.tileMap.values.filter { grid.alpha(it.position.x, it.position.y, 0) and OverlayGrid.EDGES != 0 }
+            val leaked = withBorder.filter { !it.isExplored(world.viewingCiv) || it.getOwner() == null }
+            check("$what: borders on ${withBorder.size} tiles, ${leaked.size} of them unexplored or unowned", leaked.isEmpty())
+        }
     }
 
     private fun screenPosition(tile: Tile): Vector2 {
@@ -488,9 +502,20 @@ object GameHarness {
         develop()
         fight()
         measure()
+        captureOverlays()
         // Once around the world
         val tileMap = world.gameInfo.tileMap
         val seam = tileMap.values.filter { it.position.x == -it.position.y }.maxByOrNull { it.position.x }!!
+        // For borders across the seam, usually in the sea
+        onGL {
+            world.viewingCiv.addCity(seam.position)
+            map.selectedTile = null
+            world.shouldUpdate = true
+            map.setCenterPosition(seam.position, immediately = true, selectUnit = false)
+        }
+        Thread.sleep(300)
+        closePopups()
+        capture("seam-city")
         onGL { map.setCenterPosition(seam.position, immediately = true, selectUnit = false) }
         Thread.sleep(300)
         repeat(4) {
@@ -585,6 +610,41 @@ object GameHarness {
         scroll(1f, 7)
     }
 
+    /** Movement range, an enemy in reach, and arrows for past and planned moves */
+    private fun captureOverlays() {
+        val unit = world.viewingCiv.units.getCivUnits().first { it.isMilitary() }
+        onGL {
+            unit.currentMovement = 2f
+            val tiles = world.gameInfo.tileMap.values
+            val rough = tiles.filter { tile -> tile.isLand && !tile.isImpassible() && tile.getUnits().none() && !tile.isCityCenter() && tile.militaryUnit == null }
+                .maxByOrNull { tile -> tile.neighbors.count { it.isHill() } * 2 + tile.neighbors.count { it.isWater } + tile.neighbors.count { "Forest" in it.terrainFeatures } }!!
+            unit.removeFromTile()
+            unit.putInTile(rough)
+            unit.movementMemories.clear()
+            unit.addMovementMemory()
+            val enemy = rough.neighbors.first { it.isLand && !it.isImpassible() && it.militaryUnit == null }
+            world.gameInfo.tileMap.placeUnitNearTile(enemy.position, "Archer", world.gameInfo.getBarbarianCivilization())
+            unit.civ.cache.updateViewableTiles()
+            UncivGame.Current.settings.showUnitMovements = true
+            map.selectedTile = null
+            world.bottomUnitTable.selectUnit(world.selectedGameView.getMapUnitView(unit))
+            map.setCenterPosition(rough.position, immediately = true, selectUnit = false)
+            world.shouldUpdate = true
+        }
+        settle("overlays")
+        closePopups()
+        capture("attack")
+        val far = onGL { unit.getTile().getTilesAtDistance(4).firstOrNull { it.isLand && !it.isImpassible() && it.militaryUnit == null && unit.movement.canReach(it) } }
+        if (far != null) {
+            onGL { unit.action = "moveTo ${far.position.x},${far.position.y}"; world.shouldUpdate = true }
+            Thread.sleep(300)
+            capture("path")
+            onGL { unit.action = null }
+        }
+        onGL { UncivGame.Current.settings.showUnitMovements = false; world.shouldUpdate = true }
+        scroll(1f, 8)
+    }
+
     private fun measure() = onGL {
         fun time(what: String, times: Int, action: () -> Unit) {
             val start = System.nanoTime()
@@ -626,6 +686,13 @@ object GameHarness {
             closePopups()
         }
         ready()
+        // Borders and a highlight that the other player must not get to see
+        onGL {
+            val settler = world.viewingCiv.units.getCivUnits().first { it.name == "Settler" }
+            world.viewingCiv.addCity(settler.getTile().position, settler)
+            settler.destroy()
+            world.shouldUpdate = true
+        }
         settle("first player")
         capture("first-player")
         onGL { world.nextTurn() }

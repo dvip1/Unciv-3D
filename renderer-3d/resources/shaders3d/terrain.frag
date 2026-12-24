@@ -1,4 +1,5 @@
 #include "common.glsl"
+#include "overlay.glsl"
 in vec3 v_position;
 in vec3 v_normal;
 in vec4 v_biomes;   // grass, plains, desert, tundra
@@ -69,7 +70,7 @@ void main() {
     float unexplored = v_features.w;
 
     if (unexplored > 0.97) { // nothing but map paper, which covers much of the screen early in a game
-        o_color = vec4(finish(parchment(p), v_position), 1.0);
+        o_color = vec4(finish(drawOverlay(parchment(p), p, fwidth(p), 1.0), v_position), 1.0);
         return;
     }
     vec2 uv = p * 0.75;
@@ -208,5 +209,7 @@ void main() {
         float ring = smoothstep(0.035, 0.035 + aa, edgeDistance) * (1.0 - smoothstep(0.085, 0.085 + aa, edgeDistance));
         color = mix(color, vec3(0.90, 0.82, 0.58), ring * u_selected.z);
     }
+    // Below deeper water it is on the surface instead
+    color = drawOverlay(color, p, fwidth(p), smoothstep(-0.07, -0.03, v_position.y));
     o_color = vec4(finish(color, v_position), 1.0);
 }

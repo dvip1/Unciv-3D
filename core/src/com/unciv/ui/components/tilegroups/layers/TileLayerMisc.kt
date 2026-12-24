@@ -1,6 +1,7 @@
 package com.unciv.ui.components.tilegroups.layers
 
 import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.ui.Image
@@ -262,6 +263,13 @@ class TileLayerMisc(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup, si
     private val arrowsToDraw = ArrayList<MapArrow>()
     private val arrows = HashMap<TileView, ArrayList<Actor>>()
 
+    /** Replaces [arrows] in 3D: relative world position of the target, and what for */
+    internal val arrows3D = ArrayList<Pair<Vector2, MapArrowType>>()
+
+    /** In 3D, the renderer draws this */
+    internal val shownTerrainOverlay: Color? get() = terrainOverlay?.takeIf { it.isVisible }?.color
+    internal fun isTerrainOverlay(actor: Actor) = actor === terrainOverlay
+
     private var hexOutlineIcon: Actor? = null
 
     private var workedIcon: Actor? = null
@@ -278,6 +286,7 @@ class TileLayerMisc(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup, si
             for (actor in actorList)
                 removeOwnedActor(actor)
         arrows.clear()
+        arrows3D.clear()
     }
 
     private fun updateArrows() {
@@ -289,6 +298,11 @@ class TileLayerMisc(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup, si
         for (arrowToAdd in arrowsToDraw) {
             val targetTile = arrowToAdd.targetTile
             val targetRelative = tileMapView.getRelativeWorldPosition(ownTileView, targetTile)
+
+            if (tileGroup.isLandscape3D) {
+                arrows3D += targetRelative to arrowToAdd.arrowType
+                continue
+            }
 
             val targetDistance = sqrt(targetRelative.x.pow(2) + targetRelative.y.pow(2))
             val targetAngle = atan2(targetRelative.y, targetRelative.x)
