@@ -7,6 +7,7 @@ import com.badlogic.gdx.math.collision.Ray
 import com.unciv.logic.map.HexCoord
 import com.unciv.logic.map.TileMap
 import com.unciv.renderer3d.map.HexGeometry
+import com.unciv.renderer3d.map.OverlayGrid
 import com.unciv.renderer3d.map.normalizeWrapped
 import com.unciv.renderer3d.render.MapRenderer3D
 import com.unciv.renderer3d.render.ShaderLibrary
@@ -14,6 +15,8 @@ import com.unciv.renderer3d.render.StrategyCamera
 import com.unciv.renderer3d.terrain.ChunkData
 import com.unciv.renderer3d.terrain.ChunkKey
 import com.unciv.renderer3d.terrain.TerrainField
+import com.unciv.ui.screens.worldscreen.worldmap.MapArrow3D
+import com.unciv.ui.screens.worldscreen.worldmap.TileOverlay3D
 import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
 import com.unciv.view.CivView
 import java.util.concurrent.Executors
@@ -47,6 +50,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
     private var field: TerrainField? = null
     private val nextField = AtomicReference<Pair<MapSnapshot, TerrainField>?>()
     private val heights = HashMap<HexCoord, Float>()
+    private var arrows = emptyList<MapArrow3D>()
 
     override fun updateMap(tileMap: TileMap, civView: CivView) {
         val civ = civView.getCiv()
@@ -57,6 +61,9 @@ class GameMapRenderer3D : WorldMapRenderer3D {
             scheduler.clear(newSnapshot.wrapColumns)
             field = null
             heights.clear()
+            arrows = emptyList()
+            renderer.overlays.set(OverlayGrid.EMPTY)
+            renderer.overlays.setArrows(emptyList(), ::getSurface)
         } else if (newSnapshot.hasSameContent(snapshot)) return
         snapshot = newSnapshot
         scheduler.setMap(newSnapshot)
@@ -65,6 +72,14 @@ class GameMapRenderer3D : WorldMapRenderer3D {
             Gdx.graphics.requestRendering()
         }
     }
+
+    override fun setOverlays(tiles: List<TileOverlay3D>, arrows: List<MapArrow3D>) {
+        renderer.overlays.set(OverlayGrid.of(tiles, snapshot))
+        this.arrows = arrows
+        renderer.overlays.setArrows(arrows, ::getSurface)
+    }
+
+    private fun getSurface(x: Float, y: Float) = field?.let { max(it.height(x, y), TerrainField.WATER_LEVEL) } ?: DEFAULT_HEIGHT
 
     override fun getScaleRange(viewHeight: Float) = getScale(1f, viewHeight)..getScale(0f, viewHeight)
 
@@ -96,6 +111,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
             if (fieldSnapshot === snapshot) {
                 field = newField
                 heights.clear()
+                renderer.overlays.setArrows(arrows, ::getSurface)
             }
         }
         scheduler.update(UPLOAD_BUDGET_NANOS, ::getDistance)

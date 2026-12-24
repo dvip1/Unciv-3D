@@ -17,6 +17,8 @@ class SandboxOptions(args: Array<String>) {
     val columns = int("columns", 20)
     val rows = int("rows", 20)
     val wrap = values["wrap"] == "true"
+    /** Borders, highlights and arrows */
+    val overlays = values["overlays"] == "true"
     /** Start with the look-dev drawer open */
     val drawer = values["drawer"] == "true"
     /** low, medium, high or ultra; the other two options override parts of it */

@@ -1,4 +1,5 @@
 #include "common.glsl"
+#include "overlay.glsl"
 in vec3 v_position;
 in vec3 v_normal;
 in vec4 v_color; // linear rgb, wind sway which only foliage has
@@ -26,5 +27,8 @@ void main() {
     float direct = mix(max(facing, 0.0), max(facing * 0.75 + 0.25, 0.0), leaf);
     float lit = sunlight(v_position, normal);
     vec3 color = albedo * (u_sunColor * direct * mix(lit, max(lit, 0.12), leaf) + ambient(normal));
-    o_color = vec4(finish(fogOfWar(color, v_fog), v_position), alpha);
+    // Only a hint of what's on the ground, so one can tell what belongs to a forest tile
+    vec2 p = vec2(v_position.x, -v_position.z);
+    color = drawOverlay(fogOfWar(color, v_fog), p, vec2(0.02), 0.5);
+    o_color = vec4(finish(color, v_position), alpha);
 }

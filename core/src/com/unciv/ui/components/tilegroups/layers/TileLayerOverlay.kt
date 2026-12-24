@@ -1,6 +1,7 @@
 package com.unciv.ui.components.tilegroups.layers
 
 import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.ui.Image
 import com.unciv.view.CivView
 import com.unciv.ui.components.tilegroups.TileGroup
@@ -13,6 +14,10 @@ class TileLayerOverlay(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
     private var goodCityLocationIndicator: Image? = null
     private var fog: Image? = null
     private var unexplored: Image? = null
+
+    /** In 3D, the renderer draws this */
+    internal val shownHighlight: Color? get() = highlight?.takeIf { it.isVisible }?.color
+    internal fun isHighlight(actor: Actor) = actor === highlight
 
     private fun getHighlight() = ImageGetter.getImage(strings.highlight).setHexagonSize()
     private fun getCrosshair() = ImageGetter.getImage(strings.crosshair).setHexagonSize()

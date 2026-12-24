@@ -60,6 +60,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
     private val chunks = ArrayList<Chunk>()
     private var wrapWidth = 0f
     private val textures = SceneTextures()
+    val overlays = OverlayRenderer()
     private val cascades = StableCascades(quality.shadowMapSize)
     private val screenTriangle = Mesh(true, 3, 0, VertexAttribute(Usage.Position, 3, ShaderProgram.POSITION_ATTRIBUTE))
         .apply { setVertices(FloatArray(9)) }
@@ -276,6 +277,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         shader.sampler("u_groundDetail", 3) { textures.groundDetail.bind(it) }
         shader.sampler("u_groundRelief", 4) { textures.groundRelief.bind(it) }
         shader.sampler("u_props", 3) { textures.props.bind(it) }
+        overlays.bind(shader, 5)
     }
 
     /** Calls [draw] for each copy of each chunk in sight, having set its offset */
@@ -348,6 +350,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         val selected = selected
         terrain.put("u_selected", selected?.first ?: 0f, selected?.second ?: 0f, if (selected == null) 0f else 0.9f)
         forVisible(camera.frustum, terrain) { draw(it.terrain, terrain) }
+        overlays.renderArrows(shaders.get("arrow"), camera.combined, wrapWidth, quality.multisampling > 1)
     }
 
     private fun renderWater() {
@@ -399,6 +402,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         disposeTargets()
         cascades.dispose()
         textures.dispose()
+        overlays.dispose()
         screenTriangle.dispose()
     }
 

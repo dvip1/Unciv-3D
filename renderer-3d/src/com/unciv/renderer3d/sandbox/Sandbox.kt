@@ -20,7 +20,13 @@ import com.badlogic.gdx.scenes.scene2d.ui.Skin
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.utils.viewport.ScreenViewport
+import com.badlogic.gdx.graphics.Color
+import com.unciv.logic.map.HexCoord
 import com.unciv.renderer3d.map.HexGeometry
+import com.unciv.renderer3d.map.OverlayGrid
+import com.unciv.renderer3d.map.normalizeWrapped
+import com.unciv.ui.screens.worldscreen.worldmap.MapArrow3D
+import com.unciv.ui.screens.worldscreen.worldmap.TileOverlay3D
 import com.unciv.renderer3d.render.LookPreset
 import com.unciv.renderer3d.render.MapRenderer3D
 import com.unciv.renderer3d.render.ShaderLibrary
@@ -69,6 +75,8 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
         renderer.setMap(map)
         println("Meshed ${map.explored.size} explored tiles in ${(System.nanoTime() - start) / 1_000_000} ms")
 
+        if (options.overlays) showOverlays()
+
         // Unciv's own batch, to prove that it works on this context and after our rendering
         stage = Stage(ScreenViewport(), TextureArraySpriteBatch(1000))
         skin = createSkin()
@@ -79,6 +87,29 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
             installInput()
             if (options.drawer) Gdx.app.postRunnable(::toggleDrawer)
         }
+    }
+
+    private fun showOverlays() {
+        fun around(center: HexCoord, radius: Int) = (-radius..radius).flatMap { x -> (-radius..radius).map { y -> x to y } }
+            .filter { (x, y) -> abs(x - y) <= radius }.map { (x, y) -> normalizeWrapped(center.x + x, center.y + y, map.wrapColumns) }
+        val colors = listOf(Color(0.27f, 0f, 0.47f, 1f) to Color(1f, 0.8f, 0f, 1f), Color(1f, 1f, 1f, 1f) to Color(0.25f, 0.55f, 1f, 1f))
+        val owners = HashMap<HexCoord, Int>()
+        map.explored.filter { map.get(it.x, it.y)!!.settlement }.forEachIndexed { i, city -> around(city, 2).forEach { owners.putIfAbsent(it, i % 2) } }
+        val unit = map.explored.filter { map.get(it.x, it.y)!!.unitIcon != null }
+        val area = unit.take(1).flatMap { around(it, 2) }.toSet() - unit
+        val overlays = (map.explored + area).toSet().map { hex ->
+            val owner = owners[hex].takeIf { map.get(hex.x, hex.y) != null }
+            var edges = 0
+            if (owner != null) for (i in 0 until 6) {
+                val neighbor = normalizeWrapped(hex.x + HexGeometry.neighborX[i], hex.y + HexGeometry.neighborY[i], map.wrapColumns)
+                if (map.get(neighbor.x, neighbor.y) != null && owners[neighbor] != owner) edges = edges or (1 shl i)
+            }
+            TileOverlay3D(hex, edges, owner?.let { colors[it].first }, owner?.let { colors[it].second }, Color.WHITE.takeIf { hex in area },
+                when (hex) { unit.getOrNull(0) -> Color(1f, 1f, 1f, 0.3f); unit.getOrNull(1) -> Color(0.93f, 0.16f, 0.22f, 0.3f); else -> null }, hex == unit.firstOrNull())
+        }
+        renderer.overlays.set(OverlayGrid.of(overlays, map))
+        renderer.overlays.setArrows(unit.zipWithNext { a, b -> MapArrow3D(HexGeometry.centerX(a), HexGeometry.centerY(a), HexGeometry.centerX(b), HexGeometry.centerY(b), Color.WHITE) }) {
+            x, y -> max(field.height(x, y), 0f) }
     }
 
     private fun hexOf(view: View) = HexGeometry.fromColumnRow(view.column - options.columns / 2, view.row - options.rows / 2)

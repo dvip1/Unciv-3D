@@ -25,7 +25,8 @@ import kotlin.math.sqrt
  *  The [WorldMapHolder] keeps working in the flat coordinates of the 2D map: its scroll position and scale define the camera, so
  *  everything built on them (minimap, zoom buttons, keyboard panning, restoring the view after next turn) needs no changes.
  *  Only drawing and hit detection differ:
- *  - Borders, roads, highlights and arrows are drawn lying on the ground, by giving the batch a perspective matrix.
+ *  - Borders, highlights and arrows are left to the renderer, see [WorldMapOverlays3D].
+ *  - Roads and other flat things are drawn lying on the ground, by giving the batch a perspective matrix.
  *  - Units and icons are drawn upright at the projected position of their tile.
  *  - Actors that receive input (city buttons, move buttons) are wrapped in an [Anchor], which is moved
  *    so that regular Scene2D hit detection finds them where they are drawn.
@@ -48,7 +49,8 @@ internal class WorldMapProjection3D(
         val worldX = HexMath.hex2WorldCoords(position).x
         val worldY = HexMath.hex2WorldCoords(position).y
         private val isWonder = group.tileView.naturalWonder != null
-        val lyingLayers = listOf(group.layerTerrain.takeIf { !isWonder }, group.layerBorders, group.layerFeatures, group.layerMisc, group.layerOverlay)
+        /** Without borders, highlights and arrows, see [WorldMapOverlays3D] */
+        val lyingLayers = listOf(group.layerTerrain.takeIf { !isWonder }, group.layerFeatures, group.layerMisc, group.layerOverlay)
         val uprightLayers = listOfNotNull(group.layerTerrain.takeIf { isWonder }, group.layerResource, group.layerImprovement,
             group.layerYield, group.layerUnitArt, group.layerUnitFlag)
         var isVisible = false
@@ -72,6 +74,9 @@ internal class WorldMapProjection3D(
     private val originY = tiles.first().run { group.y + centerY - worldY * HEX_RADIUS }
     private val wrapWidth = if (mapHolder.continuousScrollingX) tileGroupMap.width / HEX_RADIUS else 0f
 
+    private val overlays = WorldMapOverlays3D(renderer, tileGroups) {
+        mapHolder.worldScreen.bottomUnitTable.selectedUnits.map { it.getTile().position() }
+    }
     private val overlayAnchors = ArrayList<Anchor>()
     /** Before the first update there is nothing we may show */
     private var hasMap = false
@@ -84,6 +89,7 @@ internal class WorldMapProjection3D(
 
     fun updateMap(civView: CivView) = guarded {
         renderer.updateMap(mapHolder.tileMap, civView)
+        overlays.invalidate()
         hasMap = true
     }
 
@@ -122,6 +128,7 @@ internal class WorldMapProjection3D(
         batch.end()
         guarded {
             renderer.setCamera(cameraX(), cameraY(), mapHolder.scaleX * HEX_RADIUS, stage.width, stage.height)
+            overlays.update()
             renderer.render()
         }
         stage.viewport.apply()
@@ -185,11 +192,13 @@ internal class WorldMapProjection3D(
         val tilesByShift = tiles.filter { it.isVisible }.groupBy { it.shiftX }
         for (layerIndex in tiles.first().lyingLayers.indices) {
             for ((shiftX, shiftedTiles) in tilesByShift) {
-                var isMatrixSet = false
+                var matrixHeight = Float.NaN
                 for (tile in shiftedTiles) tile.lyingLayers[layerIndex]?.forEachOwnedActor {
-                    if (!it.isVisible) return@forEachOwnedActor
-                    if (!isMatrixSet) batch.transformMatrix = getGroundMatrix(shiftX)
-                    isMatrixSet = true
+                    // There are too many of the others to give each its own height
+                    val height = if (tile.lyingLayers[layerIndex] === tile.group.layerOverlay) tile.height + OVERLAY_LIFT else LYING_HEIGHT
+                    if (!it.isVisible || tile.group.layerOverlay.isHighlight(it) || tile.group.layerMisc.isTerrainOverlay(it)) return@forEachOwnedActor
+                    if (height != matrixHeight) batch.transformMatrix = getGroundMatrix(shiftX, height)
+                    matrixHeight = height
                     it.draw(batch, parentAlpha)
                 }
             }
@@ -197,11 +206,11 @@ internal class WorldMapProjection3D(
     }
 
     /** From the coordinates of [tileGroupMap] to a horizontal plane in 3D */
-    private fun getGroundMatrix(shiftX: Float) = matrix.idt().apply {
+    private fun getGroundMatrix(shiftX: Float, height: Float) = matrix.idt().apply {
         `val`[Matrix4.M00] = 1 / HEX_RADIUS
         `val`[Matrix4.M03] = shiftX - originX / HEX_RADIUS
         `val`[Matrix4.M11] = 0f
-        `val`[Matrix4.M13] = LYING_HEIGHT
+        `val`[Matrix4.M13] = height
         `val`[Matrix4.M21] = -1 / HEX_RADIUS
         `val`[Matrix4.M23] = originY / HEX_RADIUS
     }
@@ -308,8 +317,9 @@ internal class WorldMapProjection3D(
         /** Distance from the center of a hex to its corners in a [TileGroupMap] */
         const val HEX_RADIUS = 0.8f * TileGroupMap.groupSize
         const val MIN_UPRIGHT_SCALE = 0.8f
-        /** Slightly above flat land. The same for hills, as borders and highlights of neighboring tiles would not fit together otherwise. */
+        /** Slightly above flat land. The same for hills, as roads of neighboring tiles would not fit together otherwise. */
         const val LYING_HEIGHT = 0.18f
+        const val OVERLAY_LIFT = 0.04f
         const val CITY_BUTTON_HEIGHT = 0.5f
         const val CITY_BUTTON_DISTANCE = 0.75f
         /** Out of reach for any pointer */

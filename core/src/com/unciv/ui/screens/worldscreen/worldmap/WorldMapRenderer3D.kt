@@ -27,6 +27,9 @@ interface WorldMapRenderer3D : Disposable {
      *  When the game or the viewing civ is a different one than last time, nothing of the previous map may remain visible. */
     fun updateMap(tileMap: TileMap, civView: CivView)
 
+    /** Replaces all markings on the ground. [updateMap] for another game or civ removes them, too. */
+    fun setOverlays(tiles: List<TileOverlay3D>, arrows: List<MapArrow3D>)
+
     /** @param worldX,worldY Center of the view on the ground plane
      *  @param scale Size of one world unit there, in the same units as [viewWidth] and [viewHeight] */
     fun setCamera(worldX: Float, worldY: Float, scale: Float, viewWidth: Float, viewHeight: Float)
