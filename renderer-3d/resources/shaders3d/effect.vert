@@ -23,6 +23,13 @@ void main() {
         float c = cos(i_shape.x), s = sin(i_shape.x);
         vec2 corner = vec2(a_position.x * c - a_position.y * s, a_position.x * s + a_position.y * c);
         position += vec3(corner.x, 0.0, corner.y) * i_place.w;
+    } else if (v_kind == 5) {
+        float side = sign(i_shape.z);
+        vec2 ahead = vec2(i_shape.x, i_shape.z - side * 10.0);
+        vec3 forward = vec3(ahead.x, 0.0, -ahead.y);
+        vec3 out_ = vec3(-ahead.y, 0.0, -ahead.x) * side;
+        float along = a_position.x * 0.5 + 0.5;
+        position += (out_ * along * sqrt(max(1.0 - i_shape.y * i_shape.y, 0.05)) + vec3(0.0, i_shape.y, 0.0) * along + forward * a_position.y * 0.5) * i_place.w;
     } else position += (a_position.x * u_right + a_position.y * u_up) * i_place.w;
     v_corner = a_position;
     v_tone = i_color;

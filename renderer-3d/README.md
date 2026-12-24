@@ -48,6 +48,8 @@ Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--qual
   and `unit.vert` moves them. `Fight` is the timeline of an attack, `UnitLayer` lets figures fall when they are hit, `BattleEffects` makes smoke,
   shots, dust and wakes out of the particles of `EffectLayer`. Idle movement needs the setting for continuous rendering; everything else ends by
   itself, after which the GPU is idle again. The harness checks that.
+- Atmosphere: cloud shadows are part of `sunlight()` in `common.glsl`. `Atmosphere` adds birds and smoke, only over what the player sees and only
+  with continuous rendering.
 - Sounds: `make_sounds.py` cuts them from CC0 recordings, which are listed in `docs/Credits.md`. `Soundscape` decides what is to be heard from
   what is in view, `WorldAmbience` in `:core` mixes that.
 - Leaves, needles and grass: drawn by `make_textures.py`.

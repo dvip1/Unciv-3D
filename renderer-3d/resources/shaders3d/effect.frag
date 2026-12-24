@@ -35,6 +35,15 @@ void main() {
         normal = normalize(u_right * v_corner.x + u_up * v_corner.y + cross(u_right, u_up) * sqrt(1.0 - r * r));
         direct = max(dot(normal, u_sunDirection), 0.0);
     }
+    if (v_kind == 5) {
+        // Swept back towards the tip, and half of a body with a tail
+        float along = v_corner.x * 0.5 + 0.5;
+        float middle = 0.20 + 0.35 * along - 1.05 * along * along;
+        float wing = smoothstep(0.02, -0.02, abs(v_corner.y - middle) - 0.34 * (1.0 - along * 0.85));
+        float body = smoothstep(0.02, -0.02, along - 0.10 * (1.0 - v_corner.y * v_corner.y));
+        alpha *= max(wing, body);
+        direct = 0.75;
+    }
     if (alpha < 0.004) discard;
     if (v_kind == 4) {
         // Fire shines by itself

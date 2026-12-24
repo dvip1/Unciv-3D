@@ -1,6 +1,6 @@
 # Overnight work
 
-**Status:** ACTIVE 2026-12-25 02:17 IST
+**Status:** ACTIVE 2026-12-25 02:55 IST
 
 ## Done
 - Setup: `renderer-3d/dev/software.sh` (virtual screen with software rendering), harness fixes for slow machines, and a real bug: with several background threads, terrain heights of an older map could replace the newer ones, so clicks and units were placed by outdated ground until the next change (`BackgroundField`, with test).
@@ -13,12 +13,13 @@
 - **F. Less clutter**: icons of improvements are hidden in 3D where there is a model (60 down to 4 in the test map), with a setting to get them back. Pillaged ones keep theirs. Trees make room along borders, so these stay readable in forests. Pictures: `docs/overnight/icons.jpg`.
 - **G. Unique units**: 28 new models (Samurai, Legion, Keshik, Ship of the Line, Panzer, Hoplite, Persian Immortal, Jaguar, Mohawk Warrior, Landsknecht, Berserker, Slinger, Chu-Ko-Nu, Musketeer, Janissary, Tercio, Minuteman, Norwegian Ski Infantry, Foreign Legion, Conquistador, Cataphract, Mandekalu Cavalry, Sipahi, Cossack, Hussar, Ballista, Hwach'a, Quinquereme). The common Swordsman and Spearman look plainer now, so Legion and Hoplite stand out. Pictures: `docs/overnight/unique-units.jpg`.
 - **H. City styles, fallout, resources**: from the classical to the renaissance era cities look Western, Asian, Middle Eastern, Mesoamerican or like timber villages, by nation (`MapSnapshot.cultures`; mods can use the `style` of a nation). Fallout turns the ground to ash with dead trees and puddles. 33 of the 34 resources that lie on the map have models, wild and as part of their improvement (pearls have none; jewelry and porcelain are never on the map). Resources the player lacks the technology for never reach the renderer (tested). Pictures: `docs/overnight/city-styles.jpg`, `resources.jpg`, `fallout.jpg`.
+- **I. Atmosphere**: soft cloud shadows drift over the land, faint whitecaps on open water far from the camera. With continuous rendering on, gulls circle over coasts in sight and chimneys of industrial cities smoke. Without it nothing moves, so the GPU stays idle. Sandbox: `--atmosphere`. Picture: `docs/overnight/atmosphere.jpg`.
 
 ## In progress
-- I: atmosphere
+- J: camera rotation
 
 ## Next
-- J to L
+- K and L
 
 ## Decisions
 - Cities: size steps are population 1-4, 5-9, 10-16, 17+. Population, defense strength and era are visible to everybody on the 2D map (city button, tile images), also in fog, so the 3D city uses these three and nothing else. Buildings other than walls are not public and not shown. Atomic uses the modern look, information the future one.
@@ -31,6 +32,7 @@
 
 ## Needs a human
 - Listening to the sounds: ambienceWind, ambienceForest, ambienceJungle, ambienceSea, ambienceRiver, ambienceTown, ambienceIndustry, ambienceTraffic, moveMarch, moveHorses, moveWheels, moveEngine, moveHelicopter, moveSail, moveOars, moveSteamer, impactArrows, impactBlast, impactSplash, impactFall, select (`android/assets/sounds`). Are they too loud, too quiet, annoying after an hour?
+- Frame times on a real GPU: cloud shadows add one noise lookup per pixel of land, whitecaps two per pixel of water. If that costs too much, set `LookPreset.cloudShadows` to 0.
 - **Pushing is refused** (403: the Claude GitHub App has no access to dvip1/unciv-3d). Everything is committed locally; git bundles are sent in the session instead. To take one over: `git fetch <file> claude/overnight`.
 
 ## Environment notes

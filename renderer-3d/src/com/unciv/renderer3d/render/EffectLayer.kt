@@ -16,7 +16,9 @@ import kotlin.math.pow
 /** Smoke, dust, splashes and whatever flies through the air. All in one draw call, and none if there is nothing. Coordinates are those of 3D. */
 class EffectLayer : Disposable {
     /** In the order of the numbers in effect.vert and effect.frag */
-    enum class Kind { Cloud, Ball, Streak, Foam, Fire }
+    enum class Kind { Cloud, Ball, Streak, Foam, Fire,
+        /** Half a bird, its size being that of the wing. The velocity holds the direction in the map plane, how far up the wing is, and with a sign of its own ±10 for the side. */
+        Wing }
 
     /**
      * @param color Linear, matte
@@ -36,14 +38,18 @@ class EffectLayer : Disposable {
     }
 
     private val particles = ArrayList<Particle>()
+    /** Drawn as well, but moved by somebody else and never worth a new frame */
+    var passing: List<Particle> = emptyList()
     private var items = FloatArray(0)
     private var mesh: Mesh? = null
     private var capacity = 0
 
     val isActive get() = particles.isNotEmpty()
+    val count get() = particles.size
+    val isVisible get() = isActive || passing.isNotEmpty()
 
     fun add(particle: Particle) { if (particles.size < MAX_PARTICLES) particles += particle }
-    fun clear() = particles.clear()
+    fun clear() { particles.clear(); passing = emptyList() }
 
     fun update(delta: Float) {
         if (particles.isEmpty()) return
@@ -61,7 +67,7 @@ class EffectLayer : Disposable {
 
     /** With [shader] bound, into a premultiplied target */
     fun draw(shader: ShaderProgram, camera: Camera) {
-        val visible = particles.filter { it.age > 0 }
+        val visible = particles.filter { it.age > 0 } + passing
         if (visible.isEmpty()) return
         // Those behind first
         val forward = camera.direction
@@ -71,13 +77,14 @@ class EffectLayer : Disposable {
         for (particle in sorted) {
             val t = particle.age / particle.life
             val size = particle.size + (particle.endSize - particle.size) * (1 - (1 - t) * (1 - t))
-            val alpha = particle.opacity * min(1f, particle.age / max(particle.fadeIn, 1e-3f)) * if (particle.kind == Kind.Ball || particle.kind == Kind.Streak) 1f else (1 - t) * (1 + t * 0.5f)
+            val alpha = if (particle.kind == Kind.Wing) particle.opacity else particle.opacity * min(1f, particle.age / max(particle.fadeIn, 1e-3f)) * if (particle.kind == Kind.Ball || particle.kind == Kind.Streak) 1f else (1 - t) * (1 + t * 0.5f)
             val p = particle.position
             val c = particle.color
             for (value in floatArrayOf(p.x, p.y, p.z, size, c.x, c.y, c.z, alpha)) items[i++] = value
             if (particle.kind == Kind.Streak) {
                 val scale = particle.length / max(particle.velocity.len(), 1e-3f)
                 items[i++] = particle.velocity.x * scale; items[i++] = particle.velocity.y * scale; items[i++] = particle.velocity.z * scale
+            } else if (particle.kind == Kind.Wing) { items[i++] = particle.velocity.x; items[i++] = particle.velocity.y; items[i++] = particle.velocity.z
             } else { items[i++] = particle.turn; items[i++] = 0f; items[i++] = 0f }
             items[i++] = particle.kind.ordinal.toFloat()
         }

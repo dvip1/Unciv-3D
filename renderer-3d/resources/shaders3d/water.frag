@@ -114,6 +114,10 @@ void main() {
     float edge = smoothstep(0.022, 0.004, v_depth + ragged * 0.03 + 0.006 * sin(u_time * 0.55 + p.x * 1.1 + p.y * 0.7));
     float foam = max(edge, roller * 0.85) * smoothstep(0.36, 0.60, lace + 0.12 * edge) * sea;
     foam += 0.16 * smoothstep(0.62, 0.74, lace) * river * (1.0 - sea) * smoothstep(0.055, 0.10, v_river);
+    // Whitecaps far out, coming and going with the swell
+    float crestline = texture(u_noise, p * vec2(1.1, 3.1) + vec2(u_time * 0.012, -u_time * 0.020)).r;
+    float gust = texture(u_noise, p * 0.09 - u_time * 0.0035).g;
+    foam += 0.25 * smoothstep(0.66, 0.84, crestline) * smoothstep(0.30, 0.65, v_depth) * sea * smoothstep(0.46, 0.64, gust) * smoothstep(0.25, 0.8, u_detail);
     foam = clamp(foam * u_foam, 0.0, 0.9) * (1.0 - smoothstep(0.05, 0.4, v_state.w));
     color = mix(color, finish(fogOfWar(vec3(0.72, 0.75, 0.74) * (light * 0.5 + 0.1), fog), v_position), foam);
 

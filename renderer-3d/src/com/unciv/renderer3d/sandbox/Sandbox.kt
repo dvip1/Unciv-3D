@@ -286,6 +286,10 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
         if (options.battle) return captureBattle(directory, target)
         for (view in views.filter { options.views in it.name }) {
             jumpTo(view)
+            if (options.atmosphere) repeat(600) {
+                renderer.update(1 / 30f)
+                renderer.atmosphere.update(1 / 30f, map, renderer.camera.targetX, renderer.camera.targetY, renderer.camera.targetZoom, field::height)
+            }
             repeat(3) { frame(1 / 60f, target, width, height) }
             save(target, File(directory, "${view.name}.png"))
             println("${view.name}: ${renderer.drawnTriangles / 1000}k triangles")

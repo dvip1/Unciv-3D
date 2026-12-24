@@ -21,6 +21,7 @@ import com.unciv.renderer3d.terrain.ChunkData
 import com.unciv.renderer3d.terrain.ChunkMesher
 import com.unciv.renderer3d.terrain.PropType
 import com.unciv.renderer3d.terrain.TerrainField
+import com.unciv.renderer3d.units.Atmosphere
 import com.unciv.renderer3d.units.BattleEffects
 import com.unciv.renderer3d.units.UnitLayer
 import kotlin.math.PI
@@ -63,6 +64,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
     val camera = StrategyCamera()
     private val effects = EffectLayer()
     val units = UnitLayer(BattleEffects(effects))
+    val atmosphere = Atmosphere(effects)
     /** Whether something is moving that will come to rest */
     val isAnimating get() = units.isAnimating || effects.isActive
     /** Map plane center of the highlighted hex */
@@ -213,7 +215,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
         Gdx.gl.glClearColor(0f, 0f, 0f, 0f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
         renderWater()
-        if (effects.isActive) {
+        if (effects.isVisible) {
             val effect = shaders.get("effect")
             bindScene(effect)
             effect.sampler("u_sceneDepth", 4) { resolved!!.textureAttachments[1].bind(it) }
@@ -301,6 +303,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
         shader.put("u_shadowStrength", look.shadowStrength)
         shader.put("u_shadowBias", look.shadowBias)
         shader.put("u_time", time)
+        shader.put("u_clouds", time * 0.0011f, time * 0.0007f, look.cloudShadows)
         shader.put("u_wind", look.wind)
         shader.put("u_detail", 1 - TerrainField.smoothstep(0.45f, 1f, camera.zoom))
         shader.sampler("u_noise", 0) { textures.noise.bind(it) }

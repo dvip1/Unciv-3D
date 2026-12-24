@@ -23,6 +23,8 @@ class SandboxOptions(args: Array<String>) {
     val showcase = values["showcase"] == "true"
     /** In the showcase: captures units moving and attacking instead, as rows of pictures */
     val battle = values["battle"] == "true"
+    /** Lets some time pass before each picture, so there are birds and smoke */
+    val atmosphere = values["atmosphere"] == "true"
     /** Borders, highlights and arrows */
     val overlays = values["overlays"] == "true"
     /** Start with the look-dev drawer open */

@@ -235,6 +235,9 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         renderer.units.idleTime = if (Gdx.graphics.isContinuousRendering) renderer.units.idleTime + delta else 0f
         val currentField = field
         renderer.units.update(if (doomed.isEmpty()) placedUnits else placedUnits.filter { unit -> doomed.none { it.id == unit.id } } + doomed, delta) { x, y -> currentField?.height(x, y) ?: DEFAULT_HEIGHT }
+        // Would wake up the GPU all the time
+        if (Gdx.graphics.isContinuousRendering) renderer.atmosphere.update(delta, snapshot, camera.targetX, camera.targetY, camera.targetZoom, ::getSurface)
+        else renderer.atmosphere.clear()
         updateSounds()
         renderer.render(null, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
         if (scheduler.isBusy || renderer.isAnimating || heldFrames > 0) Gdx.graphics.requestRendering()

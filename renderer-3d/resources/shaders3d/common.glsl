@@ -14,6 +14,7 @@ uniform float u_shadowStrength;
 uniform float u_shadowBias;
 uniform sampler2DShadow u_shadowNear;
 uniform sampler2DShadow u_shadowFar;
+uniform vec3 u_clouds; // how far they have drifted in the map plane, strength of their shadows
 uniform sampler2D u_noise; // r, g: independent fbm; b, a: slope of r
 
 vec2 noiseSlope(vec4 noise) { return (noise.ba - 0.5) * 5.0; }
@@ -43,7 +44,10 @@ float sunlight(vec3 position, vec3 normal) {
     float lit = 1.0;
     if (nearWeight < 1.0) lit = mix(1.0, pcf(u_shadowFar, farUv), edgeFade(farUv));
     if (nearWeight > 0.0) lit = mix(lit, pcf(u_shadowNear, nearUv), nearWeight);
-    return mix(1.0, lit, u_shadowStrength);
+    // Soft shadows of clouds one never gets to see. They follow the sun up from the ground, so mountains have them in the right place.
+    vec2 above = position.xz - u_sunDirection.xz / u_sunDirection.y * position.y;
+    float cloud = texture(u_noise, vec2(above.x, -above.y) * 0.011 - u_clouds.xy, 1.0).g;
+    return mix(1.0, lit, u_shadowStrength) * (1.0 - u_clouds.z * smoothstep(0.50, 0.68, cloud));
 }
 
 vec3 ambient(vec3 normal) { return mix(u_groundColor, u_skyColor, normal.y * 0.5 + 0.5); }

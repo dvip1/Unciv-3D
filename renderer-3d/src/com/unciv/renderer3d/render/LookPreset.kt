@@ -35,6 +35,7 @@ class LookPreset {
     var shadowBias = 0.0008f
     var shadowStrength = 0.88f
     var gridOpacity = 0.4f
+    var cloudShadows = 0.30f
 
     val groundRoughness get() = roughness.coerceIn(0.78f, 0.95f)
 
