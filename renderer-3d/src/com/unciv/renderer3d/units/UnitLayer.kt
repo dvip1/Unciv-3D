@@ -346,7 +346,7 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
         else -> if (model.figures == 4) 0.35f else 0.27f
     }
 
-    /** Towards the camera, but not straight, which shows more of long models */
+    /** Towards the south, where the camera usually is, but not straight, which shows more of long models */
     private fun getRestAngle(unit: PlacedUnit) = when {
         unit.model.isShip -> 1.05f
         unit.model.isVehicle -> 0.65f

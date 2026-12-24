@@ -1,6 +1,6 @@
 # Overnight work
 
-**Status:** ACTIVE 2026-12-25 03:15 IST
+**Status:** ACTIVE 2026-12-25 03:45 IST
 
 ## Done
 - Setup: `renderer-3d/dev/software.sh` (virtual screen with software rendering), harness fixes for slow machines, and a real bug: with several background threads, terrain heights of an older map could replace the newer ones, so clicks and units were placed by outdated ground until the next change (`BackgroundField`, with test).
@@ -16,12 +16,14 @@
 - **I. Atmosphere**: soft cloud shadows drift over the land, faint whitecaps on open water far from the camera. With continuous rendering on, gulls circle over coasts in sight and chimneys of industrial cities smoke. Without it nothing moves, so the GPU stays idle. Sandbox: `--atmosphere`. Picture: `docs/overnight/atmosphere.jpg`.
 - **J. Camera rotation**: `[` and `]` turn the 3D map in eighths, dragging with the middle mouse button turns it freely, `\` or a click on the small compass on the minimap brings north up again (the compass only shows when the map is turned). Keys can be changed in the options. Dragging, keyboard panning, clicks, labels, move buttons and the frame on the minimap follow; the harness checks clicks and dragging from three sides. The direction is not saved.
 - **Music** (belongs to B): 10 public domain piano recordings (Bach's Goldberg Variations for the renaissance era, Chopin from the industrial era on), chosen by era and by peace or war, added to the usual ambient tracks while the map is in 3D. 18 MB in `android/assets/music3d`, credits in `docs/Credits.md`.
+- **K. Review**: read by me and by an independent reviewer. Fixed: gun units and tanks that take an enemy's place fired from that very place; icon order went stale on a turned, wrapping map; gulls survived a hotseat switch; a frame buffer was deleted twice after a quality change; forest clearings around units ignored the rotation; nothing is drawn for a window of size 0. New harness option `--soak=50` watches memory and OpenGL objects over many turns.
+- **L. README**: introduction, pictures, how to build and run, credits and license; the original README follows below. Poly Haven textures are credited in `docs/Credits.md`.
 
 ## In progress
-- K: review
+- Harness runs in 3D, hotseat, 2D and over 50 turns
 
 ## Next
-- L, then the weakest-looking parts
+- The weakest-looking parts
 
 ## Decisions
 - Cities: size steps are population 1-4, 5-9, 10-16, 17+. Population, defense strength and era are visible to everybody on the 2D map (city button, tile images), also in fog, so the 3D city uses these three and nothing else. Buildings other than walls are not public and not shown. Atomic uses the modern look, information the future one.

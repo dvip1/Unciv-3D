@@ -1,6 +1,7 @@
 package com.unciv.renderer3d.units
 
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -38,17 +39,20 @@ class Fight(val weapon: Weapon, fromX: Float, fromY: Float, val targetX: Float, 
         aimX = x / distance
         aimY = y / distance
         val isMelee = weapon == Weapon.None
-        strikeX = if (isMelee) targetX - aimX * REACH else 0f
-        strikeY = if (isMelee) targetY - aimY * REACH else 0f
+        // Nobody shoots from the place that is still to be taken
+        val reach = if (isMelee) REACH else min(distance, SHORT_RANGE)
+        strikeX = if (isMelee || conquers) targetX - aimX * reach else 0f
+        strikeY = if (isMelee || conquers) targetY - aimY * reach else 0f
+        val flight = if (conquers) reach else distance
         val walk = sqrt((startX - strikeX) * (startX - strikeX) + (startY - strikeY) * (startY - strikeY))
         strikeAt = max(MIN_WINDUP, walk / SPEED + 0.12f)
         hitAt = strikeAt + when (weapon) {
             Weapon.None, Weapon.Gun -> 0f
-            Weapon.Bow -> 0.22f + 0.12f * distance
-            Weapon.Stone -> 0.40f + 0.16f * distance
-            Weapon.Cannon -> 0.06f + 0.05f * distance
-            Weapon.Rocket -> 0.20f + 0.13f * distance
-            Weapon.Torpedo -> 0.20f + 0.25f * distance
+            Weapon.Bow -> 0.22f + 0.12f * flight
+            Weapon.Stone -> 0.40f + 0.16f * flight
+            Weapon.Cannon -> 0.06f + 0.05f * flight
+            Weapon.Rocket -> 0.20f + 0.13f * flight
+            Weapon.Torpedo -> 0.20f + 0.25f * flight
         }
         endAt = hitAt + RETURN
     }
@@ -77,6 +81,8 @@ class Fight(val weapon: Weapon, fromX: Float, fromY: Float, val targetX: Float, 
         private const val RETURN = 0.75f
         /** Distance to the center of an enemy's tile */
         private const val REACH = 0.62f
+        /** The same for those who shoot before they move in */
+        private const val SHORT_RANGE = 1.1f
         /** Hexes are 1.7 apart */
         private const val SPEED = 4.2f
         private const val MAX_WALK = 6f

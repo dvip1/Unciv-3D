@@ -21,6 +21,18 @@ import org.junit.Test
 import kotlin.math.abs
 
 class UnitLayerTest {
+    @Test
+    fun `whoever takes the place of an enemy attacks from outside of it`() {
+        for (weapon in Weapon.values()) {
+            val fight = Fight(weapon, -HexGeometry.SQRT3, 0f, 0f, 0f)
+            fight.time = fight.strikeAt
+            assertTrue("$weapon", fight.offsetX < -0.5f)
+            assertEquals("$weapon", 1f, fight.aimX, 0.001f)
+            fight.time = fight.endAt
+            assertEquals("$weapon", 0f, fight.offsetX, 0.001f)
+        }
+    }
+
     private val effects = EffectLayer()
     private val layer = UnitLayer(BattleEffects(effects))
     private fun unit(model: UnitModel, health: Int = 100, id: Int = 1, x: Float = 0f, isWorking: Boolean = false) =

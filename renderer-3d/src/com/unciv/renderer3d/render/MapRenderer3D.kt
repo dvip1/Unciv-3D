@@ -29,6 +29,7 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** @property detail Up to which distance there are detailed models and small things, 1 being the usual */
 class QualitySettings(val shadowMapSize: Int = 2048, val multisampling: Int = 4, val detail: Float = 1f) {
@@ -186,6 +187,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
     }
 
     fun render(target: FrameBuffer?, width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return // Minimized
         drawnTriangles = 0
         prepareTargets(width, height)
         updateLight()
@@ -337,15 +339,18 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
         clearingCount = 0
         if (coarse) return
         val positions = units.positions
+        // Those in front hide more than those behind
+        val length = max(0.01f, sqrt(camera.direction.x * camera.direction.x + camera.direction.z * camera.direction.z))
+        val towardsX = -camera.direction.x / length * 0.07f
+        val towardsZ = -camera.direction.z / length * 0.07f
         val nearest = (0 until positions.size / 2).sortedBy {
             val dx = positions[it * 2] - camera.targetX
             val dy = positions[it * 2 + 1] - camera.targetY
             dx * dx + dy * dy
         }
         for (i in nearest.take(MAX_CLEARINGS)) {
-            clearings[clearingCount * 2] = positions[i * 2]
-            // Those in front hide more than those behind
-            clearings[clearingCount++ * 2 + 1] = -positions[i * 2 + 1] + 0.07f
+            clearings[clearingCount * 2] = positions[i * 2] + towardsX
+            clearings[clearingCount++ * 2 + 1] = -positions[i * 2 + 1] + towardsZ
         }
     }
 
@@ -480,6 +485,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
         scene?.dispose()
         scene = null
         resolved = null
+        waterLayer = null
     }
 
     override fun dispose() {

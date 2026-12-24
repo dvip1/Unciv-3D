@@ -760,9 +760,9 @@ class WorldMapHolder(
     override fun toMapDirection(deltaX: Float, deltaY: Float) =
         projection3D?.toMapDirection(deltaX, deltaY) ?: super.toMapDirection(deltaX, deltaY)
 
-    override fun dragged(deltaX: Float, deltaY: Float) {
+    override fun dragged(deltaX: Float, deltaY: Float, button: Int) {
         val projection3D = projection3D
-        if (projection3D == null || !Gdx.input.isButtonPressed(Input.Buttons.MIDDLE)) return super.dragged(deltaX, deltaY)
+        if (projection3D == null || button != Input.Buttons.MIDDLE) return super.dragged(deltaX, deltaY, button)
         projection3D.rotateBy(deltaX * ROTATION_PER_PIXEL * scaleX)
     }
 

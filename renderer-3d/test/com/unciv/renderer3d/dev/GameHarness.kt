@@ -56,7 +56,8 @@ import kotlin.system.exitProcess
  * Input goes through the stage's input processor like that of a player.
  *
  * Options: `--data-dir=` (required, gets its own settings and saves), `--out=` (required), `--2d`, `--radius=12`, `--hotseat`, `--turns=5`,
- * `--sound` with sounds at their usual volumes, `--hud[=language]` for just the user interface in several window sizes
+ * `--sound` with sounds at their usual volumes, `--hud[=language]` for just the user interface in several window sizes,
+ * `--soak[=50]` for whether memory grows over that many turns
  */
 object GameHarness {
     private lateinit var out: File
@@ -252,6 +253,7 @@ object GameHarness {
         check("3D is ${if ("2d" in options) "off" else "on"}", hasRenderer != "2d" in options)
         checkClicks()
         if ("hud" in options) return captureHud(options.getValue("hud"))
+        if ("soak" in options) return soak(options.getValue("soak").toIntOrNull() ?: 50)
         checkMoveAndCity()
         repeat(options["turns"]?.toInt() ?: 5) { nextTurn() }
         settle("after turns")
@@ -803,6 +805,57 @@ object GameHarness {
             check("switched to ${if (value) "3D" else "2D"}", (map.projection3D != null) == value)
             capture("switched")
         }
+    }
+
+    /** Whether memory or OpenGL objects pile up in a long game */
+    private fun soak(turns: Int) {
+        class Usage(val heap: Long, val buffers: Int, val textures: Int, val chunks: Int)
+        fun measureUsage(what: String): Usage {
+            settle(what)
+            repeat(3) { System.gc(); Thread.sleep(200) }
+            val heap = Runtime.getRuntime().run { totalMemory() - freeMemory() } shr 20
+            val usage = onGL {
+                fun Any.read(field: String) = javaClass.getDeclaredField(field).apply { isAccessible = true }.get(this)!!
+                val chunks = WorldMapRenderer3D.getIfEnabled()?.let { (it.read("renderer").read("chunks") as Collection<*>).size } ?: 0
+                Usage(heap, (1..100_000).count { Gdx.gl.glIsBuffer(it) }, (1..20_000).count { Gdx.gl.glIsTexture(it) }, chunks)
+            }
+            println("HARNESS $what: ${usage.heap} MB, ${usage.buffers} buffers, ${usage.textures} textures, ${usage.chunks} chunks")
+            return usage
+        }
+        onGL {
+            val settler = world.viewingCiv.units.getCivUnits().first { it.name == "Settler" }
+            world.viewingCiv.addCity(settler.getTile().position, settler)
+            settler.destroy()
+            for (tile in world.gameInfo.tileMap.values) tile.setExplored(world.viewingCiv, true)
+            world.shouldUpdate = true
+        }
+        nextTurn()
+        develop()
+        val start = measureUsage("start")
+        var middle = start
+        for (turn in 1..turns) {
+            nextTurn()
+            onGL {
+                // Something new to see in every turn
+                val tile = world.gameInfo.tileMap.values.filter { it.isLand && !it.isImpassible() && !it.isCityCenter() }.random(kotlin.random.Random(turn))
+                tile.roadStatus = if (tile.roadStatus == RoadStatus.None) RoadStatus.Road else RoadStatus.None
+                map.setCenterPosition(tile.position, immediately = true, selectUnit = false)
+                world.shouldUpdate = true
+            }
+            Thread.sleep(150)
+            if (turn == turns / 2) middle = measureUsage("turn $turn")
+            else if (turn % 10 == 0) measureUsage("turn $turn")
+        }
+        val end = measureUsage("end")
+        capture("soak-end")
+        check("chunks stay the same: ${start.chunks}, ${end.chunks}", start.chunks == end.chunks)
+        check("buffers per chunk: ${start.buffers} at first, ${end.buffers} at last", end.buffers < start.buffers * 1.25f)
+        check("textures: ${middle.textures} in the middle, ${end.textures} at last", end.textures <= middle.textures + 8)
+        check("memory: ${middle.heap} MB in the middle, ${end.heap} MB at last", end.heap < middle.heap * 1.2f + 20)
+        checkToggle()
+        repeat(4) { checkToggle() }
+        val toggled = measureUsage("after switching ten times")
+        check("switching leaves nothing behind", toggled.buffers < end.buffers * 1.1f && toggled.textures <= end.textures + 8 && toggled.heap < end.heap * 1.2f + 20)
     }
 
     private fun playHotseat() {

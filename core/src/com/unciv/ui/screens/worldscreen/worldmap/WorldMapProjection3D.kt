@@ -74,6 +74,8 @@ internal class WorldMapProjection3D(
     /** From the farthest to the nearest, so these get drawn last. See [sortTiles]. */
     private var tiles = tileGroups.map { ProjectedTile(it) }.sortedByDescending { it.worldY }
     private var sortedForYaw = 0f
+    /** Moving to another copy of a wrapping map makes a difference, too */
+    private var isSorted = true
     private val tilesByGroup = tiles.associateBy { it.group }
     private val tilesByPosition = tiles.associateBy { it.position }
 
@@ -196,7 +198,9 @@ internal class WorldMapProjection3D(
     }
 
     private fun sortTiles() {
-        if (abs(yaw - sortedForYaw) < 0.02f) return
+        if (abs(yaw - sortedForYaw) >= 0.02f) isSorted = false
+        if (isSorted) return
+        isSorted = true
         sortedForYaw = yaw
         val forwardX = -sin(yaw)
         val forwardY = cos(yaw)
@@ -251,7 +255,9 @@ internal class WorldMapProjection3D(
         uprightScale = max(MIN_UPRIGHT_SCALE, sqrt(mapHolder.scaleX))
         val margin = HEX_RADIUS * mapHolder.scaleX * 2
         for (tile in tiles) {
-            tile.shiftX = getShiftX(tile.worldX)
+            val shiftX = getShiftX(tile.worldX)
+            if (shiftX != tile.shiftX) isSorted = false
+            tile.shiftX = shiftX
             project(tile.worldX + tile.shiftX, tile.worldY, 0f)
             tile.isVisible = abs(point.z) <= 1f && point.x in -margin..stage.width + margin && point.y in -margin..stage.height + margin
             if (!tile.isVisible) continue

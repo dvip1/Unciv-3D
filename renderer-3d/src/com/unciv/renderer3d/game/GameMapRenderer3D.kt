@@ -84,6 +84,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
             doomedFor.clear()
             heldFrames = 0
             renderer.units.reset()
+            renderer.atmosphere.clear()
             arrows = emptyList()
             renderer.overlays.set(OverlayGrid.EMPTY)
             renderer.overlays.setArrows(emptyList(), ::getSurface)

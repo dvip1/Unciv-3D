@@ -297,13 +297,19 @@ open class ZoomableScrollPane(
 
     inner class FlickScrollListener : ActorGestureListener() {
         private var isPanning = false
+        private var panButton = 0
+
+        override fun touchDown(event: InputEvent?, x: Float, y: Float, pointer: Int, button: Int) {
+            if (pointer == 0) panButton = button
+        }
+
         override fun pan(event: InputEvent, x: Float, y: Float, deltaX: Float, deltaY: Float) {
             if (!isPanning) {
                 isPanning = true
                 onPanStartListener?.invoke()
             }
             setScrollbarsVisible(true)
-            dragged(deltaX, deltaY)
+            dragged(deltaX, deltaY, panButton)
 
             //clamp() call is missing here but it doesn't seem to make any big difference in this case
 
@@ -318,7 +324,7 @@ open class ZoomableScrollPane(
     }
 
     /** Called while the content is being dragged */
-    protected open fun dragged(deltaX: Float, deltaY: Float) {
+    protected open fun dragged(deltaX: Float, deltaY: Float, button: Int) {
         val moved = toMapDirection(deltaX, deltaY)
         scrollX = restrictX(moved.x)
         scrollY = restrictY(moved.y)
