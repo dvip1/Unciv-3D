@@ -8,6 +8,41 @@ enum class Biome { Grass, Plains, Desert, Tundra, Snow, Coast, Ocean, Lake;
 enum class Relief { Flat, Hill, Mountain }
 enum class Vegetation { None, Forest, Jungle }
 
+/** What shapes the ground of a tile, beyond its [Relief] */
+enum class Feature(val title: String?) {
+    None(null), Marsh("Marsh"), Oasis("Oasis"), FloodPlains("Flood plains"), Ice("Ice"), Atoll("Atoll"),
+    Reef("Great Barrier Reef"), Lake("Lake Victoria"), Spring(null)
+}
+
+/** [title] is the name in the rulesets. Others are left to the 2D map. */
+enum class Improvement(val title: String) {
+    Farm("Farm"), LumberMill("Lumber mill"), Mine("Mine"), TradingPost("Trading post"), Camp("Camp"), OilWell("Oil well"),
+    OffshorePlatform("Offshore Platform"), Pasture("Pasture"), Plantation("Plantation"), Quarry("Quarry"), FishingBoats("Fishing Boats"),
+    Fort("Fort"), Academy("Academy"), Landmark("Landmark"), Manufactory("Manufactory"), CustomsHouse("Customs house"),
+    HolySite("Holy site"), Citadel("Citadel"), Moai("Moai"), TerraceFarm("Terrace farm"), Polder("Polder"),
+    AncientRuins("Ancient ruins"), CityRuins("City ruins"), BarbarianCamp("Barbarian encampment");
+
+    companion object {
+        private val byTitle = values().associateBy { it.title }
+        fun of(title: String?) = byTitle[title]
+    }
+}
+
+/** Natural wonders with a model of their own. Two more are a [Feature]. */
+enum class Wonder(val title: String, val inWater: Boolean = false) {
+    Fuji("Mount Fuji"), Kilimanjaro("Mount Kilimanjaro"), Krakatoa("Krakatoa", true), Gibraltar("Rock of Gibraltar"),
+    Potosi("Cerro de Potosi"), Kailash("Mount Kailash"), Sinai("Mount Sinai"), SriPada("Sri Pada"), Uluru("Uluru"),
+    GrandMesa("Grand Mesa"), Crater("Barringer Crater"), Geyser("Old Faithful"), ElDorado("El Dorado"),
+    Solomon("King Solomon's Mines"), Fountain("Fountain of Youth");
+
+    companion object {
+        private val byTitle = values().associateBy { it.title }
+        fun of(title: String?) = byTitle[title]
+    }
+}
+
+enum class Road { None, Road, Railroad }
+
 /**
  * Everything the renderer may know about one tile.
  * Instances exist only for tiles the player has explored, see [RenderMap.get].
@@ -22,9 +57,23 @@ data class RenderTile(
     /** Currently observed; `false` means explored but under fog of war */
     val visible: Boolean = true,
     val settlement: Boolean = false,
+    val feature: Feature = Feature.None,
+    val improvement: Improvement? = null,
+    val pillaged: Boolean = false,
+    val wonder: Wonder? = null,
+    /** Two bits per neighbor, see [roadTo] */
+    val roads: Int = 0,
     /** Atlas region of a visible unit's icon */
     val unitIcon: String? = null,
-)
+) {
+    /** The road leaving the tile across an edge, indexed like [HexGeometry.neighborX] */
+    fun roadTo(neighbor: Int): Road = roadKinds[roads shr (neighbor * 2) and 3]
+
+    companion object {
+        private val roadKinds = Road.values()
+        fun packRoads(roadTo: (Int) -> Road) = (0 until 6).fold(0) { packed, i -> packed or (roadTo(i).ordinal shl (i * 2)) }
+    }
+}
 
 /**
  * The renderer's only source of map data.

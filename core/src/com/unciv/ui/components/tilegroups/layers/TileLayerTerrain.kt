@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.ui.Image
 import com.unciv.Constants
 import com.unciv.UncivGame
+import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
 import com.unciv.view.CivView
 import com.unciv.view.TileView
 import com.unciv.logic.map.NeighborDirection
@@ -40,12 +41,15 @@ class TileLayerTerrain(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
         else resourceAndImprovementSequence.map { strings.orFallback { getTile(it) } }.toList()
     }
 
-    /** Natural wonders, ice, marshes and so on have no 3D representation yet */
+    /** Images are the fallback for whatever the 3D landscape does not contain, such as things added by mods */
     private fun getImageLocationsMissingIn3D(tileView: TileView): List<String> {
         if (tileView.isCityCenter()) return emptyList()
+        val renderer = WorldMapRenderer3D.getIfEnabled() ?: return emptyList()
         val terrains = tileView.getRuleset().terrains
         val features = tileView.terrainFeatures.filter { it != Constants.forest && it != Constants.jungle && terrains[it]?.isHill != true }
-        return (listOfNotNull(tileView.naturalWonder) + features).map { strings.orFallback { getTile(it) } }
+        val improvement = if (UncivGame.Current.settings.showPixelImprovements) tileView.getShownImprovement() else null
+        return (listOfNotNull(tileView.naturalWonder) + features + listOfNotNull(improvement))
+            .filter { !renderer.hasModel(it) }.map { strings.orFallback { getTile(it) } }
     }
 
     private fun usePillagedImprovementImage(tileView: TileView): Boolean {

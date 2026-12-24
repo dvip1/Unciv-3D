@@ -2,7 +2,7 @@
 in vec3 v_position;
 in float v_depth;
 in float v_river;
-in vec4 v_state; // unexplored, fog, sea
+in vec4 v_state; // unexplored, fog, sea, still water
 in vec2 v_flow;  // direction rivers run in, map plane
 uniform float u_time;
 uniform float u_detail;
@@ -93,7 +93,7 @@ void main() {
 
     // The sky, stronger than physics has it: seen from this high up there would be hardly any
     float facing = max(dot(normal, view), 0.0);
-    float fresnel = clamp((0.035 + 0.965 * pow(1.0 - facing, 4.0)) * u_reflection, 0.0, 1.0);
+    float fresnel = clamp((0.035 + 0.965 * pow(1.0 - facing, 4.0)) * u_reflection, 0.0, 1.0) * (1.0 - 0.6 * v_state.w);
     vec3 mirrored = reflect(-view, normalize(vec3(-slope.x, 1.0, slope.y)));
     vec3 reflected = sky(mirrored) * mix(0.75, 1.0, lit);
     // Sun glints on wave crests, dim enough not to sparkle
@@ -112,7 +112,7 @@ void main() {
     float edge = smoothstep(0.022, 0.004, v_depth + ragged * 0.03 + 0.006 * sin(u_time * 0.55 + p.x * 1.1 + p.y * 0.7));
     float foam = max(edge, roller * 0.85) * smoothstep(0.36, 0.60, lace + 0.12 * edge) * sea;
     foam += 0.16 * smoothstep(0.62, 0.74, lace) * river * (1.0 - sea) * smoothstep(0.055, 0.10, v_river);
-    foam = clamp(foam * u_foam, 0.0, 0.9);
+    foam = clamp(foam * u_foam, 0.0, 0.9) * (1.0 - smoothstep(0.05, 0.4, v_state.w));
     color = mix(color, finish(fogOfWar(vec3(0.72, 0.75, 0.74) * (light * 0.5 + 0.1), fog), v_position), foam);
 
     o_color = vec4(color, alpha * (1.0 - smoothstep(0.40, 0.5, v_state.x)));

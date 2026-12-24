@@ -161,7 +161,11 @@ class ChunkMesherTest {
             assertTrue(full.indices.all { (it.toInt() and 0xFFFF) < vertices })
             // Standing on the ground, Y up
             val heights = (0 until vertices).map { full.vertices[it * com.unciv.renderer3d.render.PropGeometry.FLOATS + 1] }
-            assertTrue(type.name, heights.minOrNull()!! > -0.08f && heights.maxOrNull()!! in 0.02f..0.6f)
+            assertTrue(type.name, when (type.file) {
+                "works" -> heights.minOrNull()!! > -0.35f && heights.maxOrNull()!! in 0.002f..0.6f // with foundations and legs
+                "wonders" -> heights.minOrNull()!! < 0f && heights.maxOrNull()!! in 0.1f..1.2f
+                else -> heights.minOrNull()!! > -0.08f && heights.maxOrNull()!! in 0.02f..0.6f
+            })
         }
     }
 

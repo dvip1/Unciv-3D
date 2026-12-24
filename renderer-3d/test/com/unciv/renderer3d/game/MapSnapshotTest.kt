@@ -10,19 +10,26 @@ import com.unciv.logic.civilization.PlayerType
 import com.unciv.logic.map.HexCoord
 import com.unciv.logic.map.MapShape
 import com.unciv.logic.map.MapSize
+import com.unciv.logic.map.tile.RoadStatus
 import com.unciv.logic.map.tile.Tile
 import com.unciv.models.metadata.GameParameters
 import com.unciv.models.metadata.GameSettings
 import com.unciv.models.metadata.GameSetupInfo
 import com.unciv.models.metadata.Player
 import com.unciv.models.ruleset.RulesetCache
+import com.unciv.models.ruleset.tile.TerrainType
 import com.unciv.renderer3d.map.Biome
 import com.unciv.renderer3d.map.HexGeometry
+import com.unciv.renderer3d.map.Improvement
 import com.unciv.renderer3d.map.Relief
+import com.unciv.renderer3d.map.Road
 import com.unciv.renderer3d.map.Vegetation
 import com.unciv.renderer3d.terrain.ChunkData
 import com.unciv.renderer3d.terrain.ChunkKey
+import com.unciv.renderer3d.map.normalizeWrapped
+import com.unciv.renderer3d.render.ModelLibrary
 import com.unciv.renderer3d.terrain.ChunkMesher
+import com.unciv.renderer3d.terrain.PropType
 import com.unciv.view.GameView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -128,6 +135,70 @@ class MapSnapshotTest {
     }
 
     @Test
+    fun `everything in the base rulesets that needs a model has one`() {
+        createGame()
+        val withoutModel = setOf("City center", "Road", "Railroad", "Repair", "Cancel improvement order", "Fallout")
+        val handledElsewhere = setOf(Constants.hill, Constants.forest, Constants.jungle, Constants.river)
+        for (ruleset in RulesetCache.values) {
+            val improvements = ruleset.tileImprovements.keys.filter { !it.startsWith(Constants.remove) }
+            val terrains = ruleset.terrains.values.filter { it.type == TerrainType.NaturalWonder || it.type == TerrainType.TerrainFeature }.map { it.name }
+            assertEquals(emptyList<String>(), (improvements + terrains).filter { it !in withoutModel && it !in handledElsewhere && !MapSnapshot.isShown(it) })
+        }
+        for (type in PropType.values()) assertNotNull("$type", ModelLibrary.get(type.file, type.model, 0))
+    }
+
+    @Test
+    fun `improvements are shown as last seen`() {
+        val game = createGame()
+        game.exploreAll()
+        val hidden = game.tileMap.values.first { it !in game.player.viewableTiles && it.isLand }
+        val visible = game.tileMap.values.first { it in game.player.viewableTiles && it.isLand && !it.isCityCenter() }
+        for (tile in listOf(hidden, visible)) {
+            game.player.setLastSeenImprovement(tile.position, null)
+            tile.setImprovement("Fort")
+        }
+        game.player.setLastSeenImprovement(hidden.position, null)
+        game.player.setLastSeenImprovement(visible.position, "Fort")
+        val snapshot = game.snapshot()
+        assertNull(snapshot.get(hidden)!!.improvement)
+        assertEquals(Improvement.Fort, snapshot.get(visible)!!.improvement)
+        UncivGame.Current.settings.showPixelImprovements = false
+        assertNull(game.snapshot().get(visible)!!.improvement)
+    }
+
+    @Test
+    fun `roads connect to the right neighbors, but not out of sight`() {
+        val game = createGame()
+        game.exploreAll()
+        val viewable = game.player.viewableTiles
+        val hidden = game.tileMap.values.first { tile -> tile !in viewable && tile.neighbors.count() == 6 && tile.neighbors.none { it in viewable } }
+        // Includes tiles at the seam of the map
+        val visible = game.tileMap.values.first { tile -> tile in viewable && tile.neighbors.count() == 6 }
+        val seam = game.tileMap.values.first { tile -> kotlin.math.abs(tile.position.x - tile.position.y) == 9 && tile.neighbors.count() == 6 }
+        for (tile in listOf(hidden, visible, seam)) {
+            game.player.viewableTiles = if (tile == hidden) viewable else viewable + tile
+            tile.roadStatus = RoadStatus.Railroad
+            for (neighbor in tile.neighbors) {
+                neighbor.roadStatus = RoadStatus.Road
+                val snapshot = game.snapshot()
+                val roads = snapshot.get(tile)!!
+                val directions = (0 until 6).filter { roads.roadTo(it) != Road.None }
+                if (tile == hidden) assertEquals(0, roads.roads)
+                else {
+                    assertEquals(1, directions.size)
+                    assertEquals(Road.Road, roads.roadTo(directions[0]))
+                    val towards = HexCoord.of(tile.position.x + HexGeometry.neighborX[directions[0]], tile.position.y + HexGeometry.neighborY[directions[0]])
+                    // The neighbor agrees
+                    assertEquals(normalizeWrapped(neighbor.position.x, neighbor.position.y, snapshot.wrapColumns), normalizeWrapped(towards.x, towards.y, snapshot.wrapColumns))
+                    assertEquals(Road.Road, snapshot.get(neighbor)!!.roadTo((directions[0] + 3) % 6))
+                }
+                neighbor.roadStatus = RoadStatus.None
+            }
+            tile.roadStatus = RoadStatus.None
+        }
+    }
+
+    @Test
     fun `rivers are on the right edges`() {
         val game = createGame()
         game.exploreAll()
@@ -209,7 +280,8 @@ class MapSnapshotTest {
     private fun ChunkData.isSameAs(other: ChunkData) = terrainVertices.contentEquals(other.terrainVertices)
         && terrainIndices.contentEquals(other.terrainIndices) && waterVertices.contentEquals(other.waterVertices)
         && waterIndices.contentEquals(other.waterIndices) && props.keys == other.props.keys
-        && props.all { it.value.contentEquals(other.props.getValue(it.key)) }
+        && props.all { it.value.contentEquals(other.props.getValue(it.key)) } && decals.keys == other.decals.keys
+        && decals.all { it.value.vertices.contentEquals(other.decals.getValue(it.key).vertices) && it.value.indices.contentEquals(other.decals.getValue(it.key).indices) }
 
     /** The most important property: whatever differs has to be detected */
     @Test
@@ -230,9 +302,15 @@ class MapSnapshotTest {
             { it.setTerrain(Constants.mountain) },
             { it.setTerrain(Constants.grassland, Constants.hill, Constants.forest) },
             { it.hasBottomRiver = !it.hasBottomRiver },
-            { it.hasBottomLeftRiver = !it.hasBottomLeftRiver }
+            { it.hasBottomLeftRiver = !it.hasBottomLeftRiver },
+            { it.setTerrain(Constants.desert, "Oasis") },
+            { it.setTerrain(Constants.grassland, "Marsh") },
+            { tile -> tile.setTerrain(Constants.plains); tile.improvement = "Farm"; game.player.setLastSeenImprovement(tile.position, "Farm") },
+            { it.improvementIsPillaged = !it.improvementIsPillaged },
+            { tile -> tile.roadStatus = RoadStatus.Road; tile.neighbors.forEach { it.roadStatus = RoadStatus.Road } },
+            { it.setTerrain(Constants.mountain); it.naturalWonder = "Mount Fuji" }
         )
-        repeat(24) { round ->
+        repeat(36) { round ->
             changes[round % changes.size](game.tileMap.values.random(random))
             val newSnapshot = game.snapshot()
             val newHashes = ChunkHashes(newSnapshot).chunks
@@ -246,7 +324,7 @@ class MapSnapshotTest {
             hashes = newHashes
             meshes = newMeshes
         }
-        assertTrue("Only $unchanged of ${hashes.size * 24} did not need to be rebuilt", unchanged > hashes.size * 24 / 2)
+        assertTrue("Only $unchanged of ${hashes.size * 36} did not need to be rebuilt", unchanged > hashes.size * 36 / 2)
     }
 
     @Test

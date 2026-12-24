@@ -116,6 +116,8 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         return dx * dx + dy * dy
     }
 
+    override fun hasModel(name: String) = MapSnapshot.isShown(name)
+
     override fun getHeight(position: HexCoord): Float {
         val field = field ?: return DEFAULT_HEIGHT
         return heights.getOrPut(normalizeWrapped(position.x, position.y, snapshot.wrapColumns)) {

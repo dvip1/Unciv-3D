@@ -21,6 +21,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.utils.viewport.ScreenViewport
 import com.unciv.renderer3d.map.HexGeometry
+import com.unciv.renderer3d.map.RenderMap
 import com.unciv.renderer3d.render.LookPreset
 import com.unciv.renderer3d.render.MapRenderer3D
 import com.unciv.renderer3d.render.ShaderLibrary
@@ -35,7 +36,11 @@ import kotlin.math.round
 /** Standalone look-dev harness for [MapRenderer3D], independent of a running game */
 class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
     private class View(val name: String, val column: Int, val row: Int, val zoom: Float, val yaw: Float = 0f)
-    private val views = listOf(
+    private val views = if (options.showcase) listOf(
+        View("1-works-a", 2, 1, 0.1f), View("2-works-b", 8, 1, 0.1f), View("3-works-c", 14, 1, 0.1f), View("4-works-d", 20, 1, 0.1f),
+        View("5-wonders-a", 6, 6, 0.35f), View("6-wonders-b", 17, 6, 0.35f), View("7-features-a", 3, 11, 0.12f), View("8-features-b", 11, 11, 0.12f),
+        View("9-features-c", 18, 12, 0.12f), View("10-roads", 4, 15, 0.12f), View("11-roads", 10, 15, 0.12f),
+    ) else listOf(
         View("1-close", 7, 11, 0f),
         View("2-normal", 7, 9, 0.5f),
         View("3-strategic", 9, 9, 1f),
@@ -47,7 +52,7 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
     private val shaderDir = System.getProperty("renderer3d.shaderDir")?.let { File(it) }?.takeIf { it.isDirectory }
     private lateinit var shaders: ShaderLibrary
     private lateinit var renderer: MapRenderer3D
-    private lateinit var map: FixtureMap
+    private lateinit var map: RenderMap
     private lateinit var field: TerrainField
     private lateinit var stage: Stage
     private lateinit var skin: Skin
@@ -63,7 +68,7 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
         shaders = ShaderLibrary(shaderDir)
         renderer = MapRenderer3D(shaders, options.quality)
         if (options.preset.exists()) renderer.look = LookPreset.fromJson(options.preset.readText())
-        map = FixtureMap(options.columns, options.rows, options.wrap)
+        map = if (options.showcase) ShowcaseMap() else FixtureMap(options.columns, options.rows, options.wrap)
         field = TerrainField(map)
         val start = System.nanoTime()
         renderer.setMap(map)
@@ -81,7 +86,7 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
         }
     }
 
-    private fun hexOf(view: View) = HexGeometry.fromColumnRow(view.column - options.columns / 2, view.row - options.rows / 2)
+    private fun hexOf(view: View) = if (options.showcase) ShowcaseMap.at(view.column, view.row) else HexGeometry.fromColumnRow(view.column - options.columns / 2, view.row - options.rows / 2)
     private fun jumpTo(view: View) = hexOf(view).let { renderer.camera.jump(HexGeometry.centerX(it), HexGeometry.centerY(it), view.zoom, view.yaw) }
 
     private fun createHud() {

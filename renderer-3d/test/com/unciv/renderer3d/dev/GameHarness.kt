@@ -11,6 +11,7 @@ import com.badlogic.gdx.graphics.PixmapIO
 import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Group
+import com.unciv.Constants
 import com.unciv.UncivGame
 import com.unciv.json.json
 import com.unciv.logic.GameInfo
@@ -18,6 +19,7 @@ import com.unciv.logic.GameStarter
 import com.unciv.logic.civilization.PlayerType
 import com.unciv.logic.map.MapShape
 import com.unciv.logic.map.MapSize
+import com.unciv.logic.map.tile.RoadStatus
 import com.unciv.logic.map.tile.Tile
 import com.unciv.models.metadata.GameParameters
 import com.unciv.models.metadata.GameSettings
@@ -393,6 +395,7 @@ object GameHarness {
         capture("explored")
         checkClicks()
         checkUndo()
+        develop()
         measure()
         // Once around the world
         val tileMap = world.gameInfo.tileMap
@@ -419,6 +422,32 @@ object GameHarness {
             capture("foreign-city-in-fog")
         }
         if (Gdx.gl30 != null) checkToggle()
+    }
+
+    /** Roads and improvements all around the capital, which would take a player a hundred turns */
+    private fun develop() {
+        onGL {
+            val civ = world.viewingCiv
+            val center = civ.getCapital()!!.getCenterTile()
+            val ruleset = world.gameInfo.ruleset
+            val names = ruleset.tileImprovements.values.filter { it.terrainsCanBeBuiltOn.isNotEmpty() || it.name in listOf("Farm", "Mine", "Pasture", "Camp", "Quarry", "Plantation") }.map { it.name }
+            for ((i, tile) in center.getTilesInDistance(4).withIndex()) {
+                if (tile.isCityCenter() || tile.isImpassible()) continue
+                if (tile.isLand && (tile.aerialDistanceTo(center) <= 2 || i % 3 == 0)) tile.roadStatus = if (i % 2 == 0) RoadStatus.Road else RoadStatus.Railroad
+                val fitting = if (tile.isWater) listOf("Fishing Boats", "Offshore Platform") else if (tile.isHill()) listOf("Mine", "Quarry", "Terrace farm", "Fort")
+                    else if (Constants.forest in tile.terrainFeatures) listOf("Lumber mill", "Camp") else names.filter { it != "Fishing Boats" && it != "Offshore Platform" }
+                tile.improvement = fitting[i % fitting.size]
+                civ.setLastSeenImprovement(tile.position, tile.improvement)
+            }
+            map.setCenterPosition(center.position, immediately = true, selectUnit = false)
+            world.shouldUpdate = true
+        }
+        settle("developed")
+        closePopups()
+        capture("developed")
+        scroll(-1f, 6)
+        capture("developed-close")
+        scroll(1f, 6)
     }
 
     private fun measure() = onGL {

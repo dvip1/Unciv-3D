@@ -1,4 +1,4 @@
-"""Builds resources/textures3d from downloaded Poly Haven maps (CC0). Usage: make_textures.py <download dir>
+"""Builds resources/textures3d from downloaded Poly Haven maps (CC0). Usage: make_textures.py <download dir> [props]
 
 Ground scans become *detail* maps: color relative to their own average, with large blotches removed so they tile invisibly.
 The palette stays in terrain.frag. Needs numpy and Pillow.
@@ -139,6 +139,60 @@ def patch(name):
     a[..., 3] = np.clip((.93 - r) / .22, 0, 1)
     return a
 
+def strip(kind):
+    """Roads and rails, running along v, with ragged transparent verges"""
+    rng = np.random.default_rng(8)
+    a = surface('dry_ground_rocks' if kind == 'rail' else 'brown_mud_dry', .5, .60)
+    u = np.abs(np.arange(CELL) / CELL * 2 - 1)[None, :]
+    ragged = blur(rng.standard_normal((CELL, CELL)).astype(np.float32), 9)
+    ragged = ragged / ragged.std() * .05
+    if kind == 'road':
+        rut = np.exp(-((u - .34 + ragged * .4) / .11) ** 2)
+        a[..., :3] *= (1 - .22 * rut)[..., None]
+        a[..., :3] *= (1 + .16 * np.exp(-(u / .16) ** 2))[..., None]
+    else:
+        v = np.arange(CELL) / CELL
+        sleeper = ((v * 7) % 1 < .42)[:, None] & (u < .60)
+        a[..., :3] = np.where(sleeper[..., None], np.array([.34, .25, .18]) * (.8 + .4 * surface('brown_planks_03', .5)[..., :1]), a[..., :3])
+        rail = np.abs(u - .38) < .045
+        a[..., :3] = np.where(np.broadcast_to(rail[..., None], (CELL, CELL, 1)), np.array([.62, .62, .64]), a[..., :3])
+    a[..., 3] = np.clip((.80 + ragged * 1.6 - u) / .45, 0, 1)
+    return a
+
+def crops(kind):
+    """Rows along v"""
+    rng = np.random.default_rng({'wheat': 1, 'green': 2, 'soil': 3}[kind])
+    x = np.arange(CELL) / CELL
+    rows = {'wheat': 16, 'green': 8, 'soil': 12}[kind]
+    grain = rng.standard_normal((CELL, CELL)).astype(np.float32)
+    grain = np.stack([blur(grain, 1.2) for _ in range(1)], 0)[0]
+    grain /= grain.std()
+    clumps = blur(rng.standard_normal((CELL, CELL)).astype(np.float32), 5); clumps /= clumps.std()
+    wave = .5 + .5 * np.cos(2 * math.pi * rows * x[None, :] + clumps * .35)
+    soil = surface('brown_mud_dry', .5, .5)[..., :3]
+    if kind == 'soil': c = soil * (.84 + .28 * wave)[..., None]
+    else:
+        plant = np.clip((wave - (.10 if kind == 'wheat' else .30) + clumps * .12) * 3, 0, 1)[..., None]
+        leaf = (.62 + .20 * wave + .09 * grain)[..., None] * np.array([1.0, 1.0, .86])
+        c = soil * .80 * (1 - plant) + leaf * plant
+    return np.dstack([np.clip(c, 0, 1), np.ones((CELL, CELL))])
+
+def metal():
+    a = surface('white_plaster_02', .2, .60)
+    x = np.arange(CELL) / CELL
+    seam = (np.abs((x * 4) % 1 - .5) > .47)
+    a[:, seam, :3] *= .72
+    a[seam, :, :3] *= .72
+    return a
+
+def cloth():
+    rng = np.random.default_rng(6)
+    y, x = np.mgrid[0:CELL, 0:CELL] / CELL
+    folds = blur(rng.standard_normal((CELL, CELL)).astype(np.float32), 24)
+    folds /= folds.std()
+    c = .70 + .06 * folds + .025 * np.sin(x * 2 * math.pi * 90) + .025 * np.sin(y * 2 * math.pi * 90)
+    return np.dstack([np.clip(c, 0, 1)] * 3 + [np.ones((CELL, CELL))])
+
 def props():
     white = np.ones((CELL, CELL, 4))
     cells = [
@@ -146,9 +200,10 @@ def props():
         surface('bark_brown_02', .25), surface('white_plaster_02', .8, .78), surface('clay_roof_tiles_02', .5, .66), surface('stone_wall', .5, .64),
         surface('brown_planks_03', .5, .62), surface('thatch_roof_angled', .5, .64), patch('brown_mud_dry'), surface('cobblestone_floor_04', .5, .62),
         surface('rustic_stone_wall_02', .5, .64), surface('rock_face_03', .4, .64), tuft(), white,
+        strip('road'), strip('rail'), crops('wheat'), crops('green'), crops('soil'), metal(), cloth(), surface('snow_field_aerial', .4, .72),
     ]
-    rows = [np.concatenate(cells[i:i + 4], 1) for i in range(0, 16, 4)]
+    rows = [np.concatenate(cells[i:i + 4], 1) for i in range(0, len(cells), 4)]
     Image.fromarray((np.clip(np.concatenate(rows, 0), 0, 1) * 255).astype(np.uint8), 'RGBA').save(f'{OUT}/props.png', optimize=True)
 
-ground()
+if 'props' not in sys.argv: ground()
 props()

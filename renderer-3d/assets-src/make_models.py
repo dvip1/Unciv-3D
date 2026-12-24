@@ -1,7 +1,7 @@
 """Generates resources/models3d/*.glb: blender --background --factory-startup --python make_models.py
 
 One hex has circumradius 1. Vertex colors hold linear tint * occlusion, alpha is wind sway.
-UVs address cells of the 4x4 atlas made by make_textures.py. Objects are named <model>_lod<n>.
+UVs address cells of the 4 by 6 atlas made by make_textures.py. Objects are named <model>_lod<n>.
 """
 import math, os, random
 import bpy
@@ -9,7 +9,9 @@ from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../resources/models3d')
-LEAVES, BIG_LEAVES, NEEDLES, FROND, BARK, PLASTER, TILES, STONE, PLANKS, THATCH, DIRT, COBBLE, MASONRY, ROCK, TUFT, WHITE = range(16)
+LEAVES, BIG_LEAVES, NEEDLES, FROND, BARK, PLASTER, TILES, STONE, PLANKS, THATCH, DIRT, COBBLE, MASONRY, ROCK, TUFT, WHITE, \
+    ROAD, RAIL, WHEAT, GREEN, FURROWS, METAL, CLOTH, ICE = range(24)
+ROWS = 6
 UP = Vector((0, 0, 1))
 
 class Build:
@@ -30,7 +32,7 @@ class Build:
         self.normals += normals
         self.colors += [tuple(c) for c in colors]
         for u, v in uvs:  # v counts from the top; inset against bleeding
-            self.uvs.append(((cell % 4 + .02 + .96 * u) / 4, 1 - (cell // 4 + .02 + .96 * v) / 4))
+            self.uvs.append(((cell % 4 + .02 + .96 * u) / 4, 1 - (cell // 4 + .02 + .96 * v) / ROWS))
 
     def wall(self, points, cell, color, texel=.22):
         """Quad with world scaled texture, first edge horizontal"""
@@ -431,21 +433,22 @@ def export(name, models):
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{name}.glb', export_format='GLB', export_vertex_color='ACTIVE',
                               export_all_vertex_colors=False, export_materials='NONE', export_animations=False)
 
-GREENS = [(.078, .118, .036), (.105, .132, .038), (.060, .100, .034)]
-nature = []
-for lod in (0, 1):
-    for i, (h, w) in enumerate(((.33, .112), (.29, .125), (.36, .100))): nature.append((f'broadleaf{i}_lod{lod}', broadleaf(20 + i, GREENS[i], h, w, lod)))
-    for i, (h, w) in enumerate(((.42, .098), (.35, .088))): nature.append((f'conifer{i}_lod{lod}', conifer(40 + i, h, w, lod)))
-    for i in range(2): nature.append((f'jungle{i}_lod{lod}', jungle(60 + i, lod)))
-    nature.append((f'palm0_lod{lod}', palm(70, lod)))
-    nature.append((f'bush0_lod{lod}', bush(80, lod)))
-    nature.append((f'tuft0_lod{lod}', tuft(90, lod)))
-    for i in range(2): nature.append((f'rock{i}_lod{lod}', rock(100 + i, lod)))
-export('nature', nature)
 def single_house(seed):
     b = Build(seed)
     house(b, Matrix.Identity(4), seed % 2)
     b.occlude(.9, .13, 48)
     return b
 
-export('city', [('city_lod0', city())] + [(f'house{i}_lod0', single_house(200 + i)) for i in range(3)])
+if __name__ == '__main__':
+    GREENS = [(.078, .118, .036), (.105, .132, .038), (.060, .100, .034)]
+    nature = []
+    for lod in (0, 1):
+        for i, (h, w) in enumerate(((.33, .112), (.29, .125), (.36, .100))): nature.append((f'broadleaf{i}_lod{lod}', broadleaf(20 + i, GREENS[i], h, w, lod)))
+        for i, (h, w) in enumerate(((.42, .098), (.35, .088))): nature.append((f'conifer{i}_lod{lod}', conifer(40 + i, h, w, lod)))
+        for i in range(2): nature.append((f'jungle{i}_lod{lod}', jungle(60 + i, lod)))
+        nature.append((f'palm0_lod{lod}', palm(70, lod)))
+        nature.append((f'bush0_lod{lod}', bush(80, lod)))
+        nature.append((f'tuft0_lod{lod}', tuft(90, lod)))
+        for i in range(2): nature.append((f'rock{i}_lod{lod}', rock(100 + i, lod)))
+    export('nature', nature)
+    export('city', [('city_lod0', city())] + [(f'house{i}_lod0', single_house(200 + i)) for i in range(3)])

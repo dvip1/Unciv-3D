@@ -51,7 +51,11 @@ class ChunkHashes(private val map: MapSnapshot) {
         var hash = 2L + tile.biome.ordinal
         hash = hash * 31 + tile.relief.ordinal
         hash = hash * 31 + tile.vegetation.ordinal
-        for (flag in booleanArrayOf(tile.hasBottomRightRiver, tile.hasBottomRiver, tile.hasBottomLeftRiver, tile.visible, tile.settlement))
+        hash = hash * 31 + tile.feature.ordinal
+        hash = hash * 63 + (tile.improvement?.ordinal ?: -1)
+        hash = hash * 63 + (tile.wonder?.ordinal ?: -1)
+        hash = hash * 8191 + tile.roads
+        for (flag in booleanArrayOf(tile.hasBottomRightRiver, tile.hasBottomRiver, tile.hasBottomLeftRiver, tile.visible, tile.settlement, tile.pillaged))
             hash = hash * 2 + if (flag) 1 else 0
         return hash
     }

@@ -55,7 +55,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
     private class Part(val mesh: Mesh, val triangles: Int, val instances: Int = 1, val coarseTriangles: Int = 0)
     /** A prop type's instances within a chunk, in one or two levels of detail */
     private class PropPart(val type: PropType, val full: Part, val simple: Part)
-    private class Chunk(val terrain: Part, val water: Part?, val props: List<PropPart>, val center: Vector3, val halfSize: Vector3)
+    private class Chunk(val terrain: Part, val water: Part?, val props: List<PropPart>, val decals: List<Part>, val center: Vector3, val halfSize: Vector3)
 
     private val chunks = ArrayList<Chunk>()
     private var wrapWidth = 0f
@@ -120,7 +120,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
             high.set(max(high.x, x), max(high.y, y), max(high.z, z))
         }
         high.y = max(high.y, TerrainField.WATER_LEVEL)
-        if (data.props.isNotEmpty()) high.y += TALLEST_PROP
+        if (data.props.isNotEmpty()) high.y += if (data.props.keys.any { it.isWonder }) TALLEST_WONDER else TALLEST_PROP
         fun bytes(name: String) = VertexAttribute(Usage.Generic, 4, GL20.GL_UNSIGNED_BYTE, true, name)
         fun floats(count: Int, name: String) = VertexAttribute(Usage.Generic, count, name)
         fun mesh(vertices: FloatArray, indices: ShortArray, vararg attributes: VertexAttribute): Mesh {
@@ -135,20 +135,22 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
             floats(3, "a_position"), floats(3, "a_normal"), bytes("a_biomes"), bytes("a_features"), bytes("a_state"), floats(1, "a_river"))
         val water = if (data.waterIndices.isEmpty()) null
             else mesh(data.waterVertices, data.waterIndices + data.coarseWaterIndices, floats(2, "a_position"), floats(1, "a_depth"), floats(1, "a_river"), bytes("a_state"), bytes("a_flow"))
-        val props = data.props.filterValues { it.isNotEmpty() }.map { (type, instances) ->
+        fun instanced(geometry: PropGeometry, instances: FloatArray): Part {
+            val mesh = mesh(geometry.vertices, geometry.indices, floats(3, "a_position"), floats(3, "a_normal"), floats(2, "a_uv"), bytes("a_color"))
             val count = instances.size / ChunkMesher.INSTANCE_FLOATS
-            fun part(lod: Int) = ModelLibrary.get(type.file, type.model, lod)?.let { geometry ->
-                val mesh = mesh(geometry.vertices, geometry.indices, floats(3, "a_position"), floats(3, "a_normal"), floats(2, "a_uv"), bytes("a_color"))
-                mesh.enableInstancedRendering(true, count, floats(4, "i_position"), floats(4, "i_look"))
-                mesh.setInstanceData(instances)
-                Part(mesh, geometry.indices.size / 3, count)
-            }
+            mesh.enableInstancedRendering(true, count, floats(4, "i_position"), floats(4, "i_look"))
+            mesh.setInstanceData(instances)
+            return Part(mesh, geometry.indices.size / 3, count)
+        }
+        val decals = data.decals.map { (isFogged, geometry) -> instanced(geometry, floatArrayOf(0f, 0f, 0f, 1f, 1f, 0f, 0.5f, if (isFogged) 1f else 0f)) }
+        val props = data.props.filterValues { it.isNotEmpty() }.map { (type, instances) ->
+            fun part(lod: Int) = ModelLibrary.get(type.file, type.model, lod)?.let { instanced(it, instances) }
             val full = part(0)!!
             PropPart(type, full, part(1) ?: full)
         }
         return Chunk(
             Part(terrain, data.terrainIndices.size / 3, coarseTriangles = data.coarseTerrainIndices.size / 3),
-            water?.let { Part(it, data.waterIndices.size / 3, coarseTriangles = data.coarseWaterIndices.size / 3) }, props,
+            water?.let { Part(it, data.waterIndices.size / 3, coarseTriangles = data.coarseWaterIndices.size / 3) }, props, decals,
             Vector3(low).add(high).scl(0.5f), Vector3(high).sub(low).scl(0.5f)
         )
     }
@@ -339,6 +341,11 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
         // Soft leaf edges without sorting
         if (quality.multisampling > 1) Gdx.gl.glEnable(GL20.GL_SAMPLE_ALPHA_TO_COVERAGE)
         forVisible(camera.frustum, prop) { drawProps(it, prop, PROP_DETAIL, StrategyCamera.distance(camera.zoom) < SMALL_PROPS) }
+        // Slightly closer than the ground they lie on, which has a different triangulation
+        Gdx.gl.glEnable(GL20.GL_POLYGON_OFFSET_FILL)
+        Gdx.gl.glPolygonOffset(-3f, -12f)
+        forVisible(camera.frustum, prop) { chunk -> chunk.decals.forEach { draw(it, prop) } }
+        Gdx.gl.glDisable(GL20.GL_POLYGON_OFFSET_FILL)
         Gdx.gl.glDisable(GL20.GL_SAMPLE_ALPHA_TO_COVERAGE)
 
         val terrain = shaders.get("terrain")
@@ -377,6 +384,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
     private fun dispose(chunk: Chunk) {
         chunk.terrain.mesh.dispose()
         chunk.water?.mesh?.dispose()
+        chunk.decals.forEach { it.mesh.dispose() }
         chunk.props.forEach { it.full.mesh.dispose(); if (it.simple !== it.full) it.simple.mesh.dispose() }
     }
 
@@ -404,6 +412,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, private val quality: Qua
 
     private companion object {
         const val TALLEST_PROP = 0.6f
+        const val TALLEST_WONDER = 1.2f
         /** Camera distances from which props use simpler models */
         const val PROP_DETAIL = 20f
         const val SHADOW_DETAIL = 0f

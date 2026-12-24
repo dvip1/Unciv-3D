@@ -1,17 +1,23 @@
 package com.unciv.renderer3d.game
 
 import com.unciv.Constants
+import com.unciv.UncivGame
 import com.unciv.logic.map.HexCoord
 import com.unciv.logic.map.MapShape
 import com.unciv.logic.map.TileMap
+import com.unciv.logic.map.tile.RoadStatus
 import com.unciv.models.ruleset.tile.Terrain
 import com.unciv.models.ruleset.tile.TerrainType
 import com.unciv.renderer3d.map.Biome
+import com.unciv.renderer3d.map.Feature
 import com.unciv.renderer3d.map.HexGeometry
+import com.unciv.renderer3d.map.Improvement
 import com.unciv.renderer3d.map.Relief
 import com.unciv.renderer3d.map.RenderMap
 import com.unciv.renderer3d.map.RenderTile
+import com.unciv.renderer3d.map.Road
 import com.unciv.renderer3d.map.Vegetation
+import com.unciv.renderer3d.map.Wonder
 import com.unciv.renderer3d.map.normalizeWrapped
 import com.unciv.view.CivView
 import com.unciv.view.TileView
@@ -64,13 +70,14 @@ class MapSnapshot(tiles: Map<HexCoord, RenderTile>, override val wrapColumns: In
         /** The only place where game data enters the renderer. Applies the same rules for what may be seen as the 2D map, see TileGroup.update. */
         fun of(tileMap: TileMap, civView: CivView): MapSnapshot {
             val tileMapView = civView.gameView.tileMapView
+            val wrapColumns = getWrapColumns(tileMap)
             val tiles = HashMap<HexCoord, RenderTile>()
             for (tile in tileMap.values) {
                 val tileView = tileMapView.getTile(tile)
                 if (!isKnown(tileView, civView)) continue
-                tiles[tileView.position()] = convert(tileView, civView)
+                tiles[tileView.position()] = convert(tileView, civView, wrapColumns)
             }
-            return MapSnapshot(tiles, getWrapColumns(tileMap))
+            return MapSnapshot(tiles, wrapColumns)
         }
 
         private fun getWrapColumns(tileMap: TileMap): Int {
@@ -84,11 +91,21 @@ class MapSnapshot(tiles: Map<HexCoord, RenderTile>, override val wrapColumns: In
 
         private fun isKnown(tileView: TileView, civView: CivView) = tileView.isForceVisible() || civView.hasExplored(tileView)
 
-        private fun convert(tileView: TileView, civView: CivView): RenderTile {
+        private fun convert(tileView: TileView, civView: CivView, wrapColumns: Int): RenderTile {
             val base = tileView.getBaseTerrain()
+            val wonder = Wonder.of(tileView.naturalWonder)
+            val feature = getFeature(tileView)
+            // Has a shape of its own, whatever the terrain counts as
+            val isLevel = wonder != null || feature == Feature.Lake
+            val showImprovements = UncivGame.Current.settings.showPixelImprovements
             return RenderTile(
-                biome = if (base.isMountain) getSurroundingBiome(tileView, civView) else getBiome(base),
+                biome = when {
+                    wonder != null && wonder.inWater -> Biome.Coast
+                    base.isMountain || isLevel -> getSurroundingBiome(tileView, civView)
+                    else -> getBiome(base)
+                },
                 relief = when {
+                    isLevel -> Relief.Flat
                     base.isMountain -> Relief.Mountain
                     tileView.isHill() -> Relief.Hill
                     else -> Relief.Flat
@@ -102,9 +119,40 @@ class MapSnapshot(tiles: Map<HexCoord, RenderTile>, override val wrapColumns: In
                 hasBottomRiver = tileView.hasBottomRiver,
                 hasBottomLeftRiver = tileView.hasBottomLeftRiver,
                 visible = tileView.isForceVisible() || civView.canSeeTile(tileView) || civView.isSpectator(),
-                settlement = tileView.isCityCenter()
+                settlement = tileView.isCityCenter(),
+                feature = feature,
+                improvement = if (showImprovements) Improvement.of(tileView.getShownImprovement()) else null,
+                pillaged = showImprovements && tileView.improvementIsPillaged,
+                wonder = wonder,
+                roads = getRoads(tileView, civView, wrapColumns)
             )
         }
+
+        private fun getFeature(tileView: TileView): Feature {
+            if (tileView.naturalWonder == Wonder.Fountain.title) return Feature.Spring
+            return features.firstOrNull { it.title == tileView.naturalWonder || it.title in tileView.terrainFeatures } ?: Feature.None
+        }
+        private val features = Feature.values().filter { it.title != null }
+
+        /** Same rules as TileLayerFeatures: where neither end is in sight there may be a road we do not know of, so none is shown */
+        private fun getRoads(tileView: TileView, civView: CivView, wrapColumns: Int): Int {
+            if (tileView.roadStatus == RoadStatus.None) return 0
+            val canSee = civView.canSeeTile(tileView)
+            val neighbors = tileView.getNeighbors().filter { it.roadStatus != RoadStatus.None && isKnown(it, civView) && (canSee || civView.canSeeTile(it)) }
+                .associateBy { it.position().run { normalizeWrapped(x, y, wrapColumns) } }
+            val position = tileView.position()
+            return RenderTile.packRoads { i ->
+                val other = neighbors[normalizeWrapped(position.x + HexGeometry.neighborX[i], position.y + HexGeometry.neighborY[i], wrapColumns)]
+                when {
+                    other == null -> Road.None
+                    tileView.roadStatus == RoadStatus.Road || other.roadStatus == RoadStatus.Road -> Road.Road
+                    else -> Road.Railroad
+                }
+            }
+        }
+
+        /** Whether something from the rulesets has a 3D representation, which makes its 2D image obsolete */
+        fun isShown(name: String) = Improvement.of(name) != null || Wonder.of(name) != null || features.any { it.title == name }
 
         private fun getBiome(terrain: Terrain): Biome = when {
             terrain.type == TerrainType.Water -> if (terrain.isFreshwater) Biome.Lake else if (terrain.isCoast) Biome.Coast else Biome.Ocean

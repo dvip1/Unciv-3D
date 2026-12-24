@@ -46,6 +46,10 @@ interface WorldMapRenderer3D : Disposable {
     /** @return Coordinates of the hex drawn at a point in normalized device coordinates. Not necessarily an existing tile. */
     fun pick(deviceX: Float, deviceY: Float): HexCoord?
 
+    /** Whether a terrain, natural wonder or improvement is part of the landscape, so its 2D image is not needed.
+     *  Not the case for most of what mods add. */
+    fun hasModel(name: String): Boolean
+
     companion object {
         private var instance: WorldMapRenderer3D? = null
         private var hasFailed = false

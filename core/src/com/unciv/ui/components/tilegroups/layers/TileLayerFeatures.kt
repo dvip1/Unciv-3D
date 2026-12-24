@@ -21,7 +21,7 @@ class TileLayerFeatures(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup
 
     private fun updateRoadImages(viewingCiv: CivView?) {
 
-        if (tileGroup.isForMapEditorIcon)
+        if (tileGroup.isForMapEditorIcon || tileGroup.isLandscape3D)
             return
 
         val tileView = tileGroup.tileView
