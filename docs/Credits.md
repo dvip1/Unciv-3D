@@ -893,6 +893,34 @@ With some exceptions, most sounds are from FreeSound.org. The sounds are either 
     -   [Future City ambience](https://freesound.org/people/bolkmar/sounds/502896/) by bolkmar for Future city sound (CC BY 4.0)
     -   [Jingle_Achievement](https://freesound.org/people/LittleRobotSoundFactory/sounds/270404/) by LittleRobotSoundFactory for We Love The King sound (CC BY 4.0)
 
+### Sounds of the 3D map
+
+All made by `renderer-3d/assets-src/make_sounds.py` from recordings dedicated to the public domain by their authors ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)):
+
+- [Looping Gentle Wind Ambience on an Open Desert Plain.wav](https://freesound.org/people/dhallcomposer/sounds/697217/) by dhallcomposer for ambienceWind
+- [sfx_amb_forest_spring_afternoon-01.wav](https://freesound.org/people/bajko/sounds/385280/) by bajko for ambienceForest
+- [jungle forest 02](https://freesound.org/people/rucisko/sounds/583930/) by rucisko for ambienceJungle
+- [Calm ocean waves](https://freesound.org/people/SamsterBirdies/sounds/578524/) by SamsterBirdies for ambienceSea
+- [Gentle Stream Natural Stream Sound](https://freesound.org/people/BurghRecords/sounds/446019/) by BurghRecords for ambienceRiver
+- [urbanmarket2](https://freesound.org/people/kayaker25/sounds/849935/) by kayaker25 for ambienceTown
+- [Industrial ambience](https://freesound.org/people/Lewente/sounds/393398/) by Lewente for ambienceIndustry
+- [Downtown LA, Little Tokyo, late night semi distant traffic.wav](https://freesound.org/people/janbezouska/sounds/330427/) by janbezouska for ambienceTraffic
+- [Footsteps_Boots_Gritty_Ground_(Gravel).wav](https://freesound.org/people/Nox_Sound/sounds/530589/) by Nox_Sound for moveMarch
+- [sfx-horse-steps-1.wav](https://freesound.org/people/davilca/sounds/159498/) by davilca for moveHorses
+- [G52-05-Ox Cart.wav](https://freesound.org/people/craigsmith/sounds/437078/) by craigsmith for moveWheels
+- [Driving Tank Engine.flac](https://freesound.org/people/qubodup/sounds/187676/) by qubodup for moveEngine
+- [Helicopter good overhead pass 77mel 190918.flac](https://freesound.org/people/TRP/sounds/573942/) by TRP for moveHelicopter
+- [Sailing boat, bow wave (close perspective)](https://freesound.org/people/Pfannkuchn/sounds/360631/) by Pfannkuchn for moveSail, moveOars, moveSteamer
+- [R28-03-Large Wood Ship Creaking.wav](https://freesound.org/people/craigsmith/sounds/483355/) by craigsmith for moveSail
+- [Paddles rowing on a calm water stream](https://freesound.org/people/brunoboselli/sounds/249707/) by brunoboselli for moveOars
+- [Running ship steam engine](https://freesound.org/people/derplayer/sounds/587171/) by derplayer for moveSteamer
+- [ARROW_WOOD_IMPACT_SINGLE_ARCHERY_01](https://freesound.org/people/JoeDinesSound/sounds/534956/) by JoeDinesSound for impactArrows, select
+- [Arrow Impact](https://freesound.org/people/Twisted_Euphoria/sounds/205938/) by Twisted_Euphoria for impactArrows
+- [Distant Explosion](https://freesound.org/people/Mr_KeybOred/sounds/372086/) by Mr_KeybOred for impactBlast
+- [Rocks.wav](https://freesound.org/people/adamgryu/sounds/336023/) by adamgryu for impactBlast
+- [Big Water Splash](https://freesound.org/people/qubodup/sounds/442773/) by qubodup for impactSplash
+- [BODY FALL - V HVY - DIRT](https://freesound.org/people/leonelmail/sounds/504626/) by leonelmail for impactFall
+
 ## Music
 
 The following music is from https://filmmusic.io:

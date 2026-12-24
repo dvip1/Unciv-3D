@@ -2,6 +2,8 @@ package com.unciv.renderer3d.units
 
 import com.unciv.models.ruleset.unit.BaseUnit
 
+enum class Weapon { None, Bow, Stone, Gun, Cannon, Rocket, Torpedo }
+
 /**
  * What a unit looks like. [figures] of [model] stand on its tile, fewer when it has lost health, along with two of [crew].
  *
@@ -72,6 +74,30 @@ enum class UnitModel(val model: String, val figures: Int = 6, val scale: Float =
     Scholar("scholar", 1, 1.3f, names = "Great Artist, Great Scientist, Great Merchant, Great Engineer"),
     General("general", 1, 1.25f, names = "Great General, Khan"),
     SpaceshipPart("rocket_part", 1, 1.1f, names = "SS Booster, SS Cockpit, SS Engine, SS Stasis Chamber");
+
+    /** How it fights from afar, or [Weapon.None] if it has to get close */
+    val weapon get() = when (this) {
+        Archer, Longbowman, Crossbowman, HorseArcher, Camel, Chariot, Galley -> Weapon.Bow
+        Catapult, Trebuchet -> Weapon.Stone
+        Musketman, Rifleman, Infantry, ModernInfantry, Cavalry, GatlingGun, MachineGun, MechanizedInfantry -> Weapon.Gun
+        Cannon, Artillery, AntiTankGun, AntiAircraftGun, Landship, Tank, ModernArmor -> Weapon.Cannon
+        RocketArtillery, MobileSam, DeathRobot, MissileCruiser, Helicopter -> Weapon.Rocket
+        Submarine -> Weapon.Torpedo
+        Dromon, in Caravel..Carrier -> Weapon.Cannon
+        else -> Weapon.None
+    }
+
+    /** Name of the sound it makes when moving, from assets-src/make_sounds.py */
+    val movementSound get() = when (this) {
+        Horseman, HorseArcher, Knight, Lancer, Cavalry, Camel, Elephant, General -> "moveHorses"
+        Chariot, Ram, Catapult, Trebuchet, Cannon, Artillery, GatlingGun, AntiTankGun, Settler, SpaceshipPart -> "moveWheels"
+        RocketArtillery, AntiAircraftGun, MobileSam, Landship, Tank, ModernArmor, MechanizedInfantry, DeathRobot -> "moveEngine"
+        Helicopter -> "moveHelicopter"
+        Galley, Dromon, WorkBoats, Transport -> "moveOars"
+        Caravel, Privateer, Frigate, TurtleShip -> "moveSail"
+        Ironclad, Destroyer, Battleship, MissileCruiser, Carrier, Submarine, ModernTransport -> "moveSteamer"
+        else -> "moveMarch"
+    }
 
     val isShip get() = this in Galley..ModernTransport
     val isVehicle get() = this in Ram..Helicopter || this == SpaceshipPart || this == Settler

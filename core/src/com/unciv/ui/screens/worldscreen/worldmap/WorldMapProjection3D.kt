@@ -15,6 +15,8 @@ import com.unciv.ui.components.tilegroups.TileGroupMapProjection
 import com.unciv.ui.components.tilegroups.WorldTileGroup
 import com.unciv.ui.components.widgets.UnitIconGroup
 import com.unciv.view.CivView
+import com.unciv.view.CombatantView
+import com.unciv.view.ForeignMapUnitView
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -110,6 +112,12 @@ internal class WorldMapProjection3D(
         }
     }
 
+    //region Sounds
+
+    fun getMovementSound(unit: ForeignMapUnitView) = renderer.getMovementSound(unit)
+    fun getImpactSound(attacker: CombatantView, defender: CombatantView) = renderer.getImpactSound(attacker, defender)
+
+    //endregion
     //region Camera
 
     fun getScaleRange(): ClosedFloatingPointRange<Float> {

@@ -17,6 +17,7 @@ import com.badlogic.gdx.utils.Align
 import com.unciv.UncivGame
 import com.unciv.logic.map.HexMath
 import com.unciv.models.translations.tr
+import com.unciv.ui.audio.SoundPlayer
 import com.unciv.ui.components.tilegroups.TileGroup
 import com.unciv.ui.components.tilegroups.TileSetStrings
 import com.unciv.ui.components.widgets.ShadowedLabel
@@ -195,6 +196,7 @@ object BattleTableHelpers {
             Actions.sequence(
                 MoveActorsAction(actorsToMove, attackVectorWorldCoords),
                 Actions.run {
+                    mapHolder.projection3D?.getImpactSound(attacker, defender)?.let { SoundPlayer.play(it) }
                     createDamageLabel(damageToAttacker, attackerGroup, mapHolder)
                     if (!hideDefenderDamage)
                         createDamageLabel(damageToDefender, defenderGroup, mapHolder)

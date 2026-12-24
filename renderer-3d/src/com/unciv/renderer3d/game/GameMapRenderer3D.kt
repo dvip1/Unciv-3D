@@ -4,8 +4,10 @@ import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.math.Matrix4
 import com.badlogic.gdx.math.Vector3
 import com.badlogic.gdx.math.collision.Ray
+import com.unciv.UncivGame
 import com.unciv.logic.map.HexCoord
 import com.unciv.logic.map.TileMap
+import com.unciv.models.UncivSound
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.OverlayGrid
 import com.unciv.renderer3d.map.normalizeWrapped
@@ -17,12 +19,15 @@ import com.unciv.renderer3d.terrain.ChunkKey
 import com.unciv.renderer3d.terrain.TerrainField
 import com.unciv.renderer3d.units.PlacedUnit
 import com.unciv.renderer3d.units.UnitModel
+import com.unciv.renderer3d.units.Weapon
 import com.unciv.ui.screens.worldscreen.worldmap.UnitOnMap3D
 import com.unciv.ui.screens.worldscreen.worldmap.MapArrow3D
 import com.unciv.ui.screens.worldscreen.worldmap.TileOverlay3D
 import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
 import com.unciv.view.CivView
+import com.unciv.view.CombatantView
 import com.unciv.view.ForeignMapUnitView
+import com.unciv.view.MapUnitCombatantView
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
@@ -55,6 +60,12 @@ class GameMapRenderer3D : WorldMapRenderer3D {
     private val heights = HashMap<HexCoord, Float>()
     private var placedUnits = emptyList<PlacedUnit>()
     private var arrows = emptyList<MapArrow3D>()
+
+    /** What [updateSounds] has seen last */
+    private var heardSnapshot: MapSnapshot? = null
+    private var heardX = 0f
+    private var heardY = 0f
+    private var heardZoom = 0f
 
     override fun updateMap(tileMap: TileMap, civView: CivView) {
         val civ = civView.getCiv()
@@ -115,6 +126,20 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         else -> UnitModel.similarTo(unit.getBaseUnit())
     }?.name
 
+    override fun getMovementSound(unit: ForeignMapUnitView) = getUnitModel(unit, false)?.let { UncivSound(UnitModel.valueOf(it).movementSound) }
+
+    override fun getImpactSound(attacker: CombatantView, defender: CombatantView): UncivSound? {
+        if (attacker !is MapUnitCombatantView) return null
+        val weapon = getUnitModel(attacker.getUnitView(), false)?.let { UnitModel.valueOf(it).weapon } ?: Weapon.None
+        val name = when {
+            weapon == Weapon.Bow -> "impactArrows"
+            weapon > Weapon.Bow && weapon != Weapon.Gun -> if (defender.getTile().isWater) "impactSplash" else "impactBlast"
+            defender.isDefeated() && !defender.isCity() && defender.getTile().isLand -> "impactFall"
+            else -> return null
+        }
+        return UncivSound(name)
+    }
+
     override fun setUnits(units: List<UnitOnMap3D>) {
         placedUnits = units.map { unit ->
             // White is the usual tint of images, and red what they get when hit
@@ -136,8 +161,20 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         renderer.update(delta)
         val currentField = field
         renderer.units.update(placedUnits, delta) { x, y -> currentField?.height(x, y) ?: DEFAULT_HEIGHT }
+        updateSounds()
         renderer.render(null, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
         if (scheduler.isBusy || renderer.units.isAnimating) Gdx.graphics.requestRendering()
+    }
+
+    /** Only when something has changed, as frames are frequent and sounds are not */
+    private fun updateSounds() {
+        val zoom = camera.targetZoom
+        if (snapshot === heardSnapshot && abs(camera.targetX - heardX) + abs(camera.targetY - heardY) < 0.3f && abs(zoom - heardZoom) < 0.03f) return
+        heardSnapshot = snapshot
+        heardX = camera.targetX
+        heardY = camera.targetY
+        heardZoom = zoom
+        UncivGame.Current.musicController.worldAmbience.setLevels(Soundscape.of(snapshot, heardX, heardY, zoom))
     }
 
     private fun getDistance(key: ChunkKey): Float {
@@ -180,6 +217,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
 
     override fun dispose() {
         executor.shutdownNow()
+        UncivGame.Current.musicController.worldAmbience.setLevels(emptyMap())
         renderer.dispose()
         shaders.dispose()
     }

@@ -658,8 +658,10 @@ object GameHarness {
     private fun measure() = onGL {
         fun time(what: String, times: Int, action: () -> Unit) {
             val start = System.nanoTime()
-            repeat(times) { action() }
-            println("HARNESS time for $what: ${(System.nanoTime() - start) / 1000 / times} us, average of $times")
+            var count = 0
+            // Software rendering would take minutes
+            while (count < times && System.nanoTime() - start < 10_000_000_000L) { action(); count++ }
+            println("HARNESS time for $what: ${(System.nanoTime() - start) / 1000 / count} us, average of $count")
         }
         println("HARNESS ${world.gameInfo.tileMap.values.size} tiles")
         time("frame including GPU", 60) { UncivGame.Current.render(); Gdx.gl.glFinish() }

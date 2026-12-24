@@ -7,6 +7,7 @@ import com.badlogic.gdx.files.FileHandle
 import com.unciv.UncivGame
 import com.unciv.logic.multiplayer.storage.DropBox
 import com.unciv.models.metadata.GameSettings
+import com.unciv.ui.screens.worldscreen.WorldScreen
 import com.unciv.utils.Concurrency
 import com.unciv.utils.Log
 import java.util.EnumSet
@@ -155,6 +156,9 @@ class MusicController {
     /** These listeners get notified when track changes */
     private var onTrackChangeListeners = mutableListOf<(MusicTrackInfo)->Unit>()
 
+    /** Sounds of the landscape shown by the world screen, independent of music */
+    val worldAmbience = WorldAmbience()
+
     //endregion
     //region Pure functions
 
@@ -241,6 +245,7 @@ class MusicController {
         // This ticks [ticksPerSecond] times per second. Runs on Gdx main thread in desktop only
 
         overlay?.overlayTick()
+        if (worldAmbience.isActive) worldAmbience.tick(settings.citySoundsVolume, UncivGame.Current.screen is WorldScreen)
 
         when (state) {
             ControllerState.Idle -> return
@@ -312,6 +317,7 @@ class MusicController {
         // Gdx _will_ try to read more data from file in Lwjgl3Application.loop even for
         // Music instances that already have thrown an exception.
         // disposing as quickly as possible is a feeble attempt to prevent that.
+        if (worldAmbience.onError(music)) return
         music.dispose()
         if (music == next?.music) clearNext()
         if (music == current?.music) clearCurrent()
@@ -526,6 +532,7 @@ class MusicController {
      */
     fun pause(speedFactor: Float = 1f, onShutdown: Boolean = false) {
         Log.debug("MusicTrackController.pause called")
+        worldAmbience.isPaused = true
 
         if (!state.canPause) return // for example, we're already in "pause" and we activated "pause on shutdown"
         state = if (onShutdown) ControllerState.PauseOnShutdown else ControllerState.Pause
@@ -539,6 +546,7 @@ class MusicController {
     }
     
     fun resumeFromShutdown(){
+        worldAmbience.isPaused = false
         if (state == ControllerState.PauseOnShutdown) resume()
     }
 
@@ -550,6 +558,7 @@ class MusicController {
      */
     fun resume(speedFactor: Float = 1f) {
         Log.debug("MusicTrackController.resume called")
+        worldAmbience.isPaused = false
         if ((state == ControllerState.Pause || state == ControllerState.PauseOnShutdown)
                 && current != null
                 && current!!.state.canPlay

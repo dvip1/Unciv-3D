@@ -141,7 +141,7 @@ class WorldMapHolder(
                     return
                 }
                 if (child is WorldTileGroup) {
-                    Concurrency.runOnGLThread("Sound") { SoundPlayer.play(UncivSound.Click) }
+                    Concurrency.runOnGLThread("Sound") { SoundPlayer.play(if (projection3D != null) UncivSound("select") else UncivSound.Click) }
 
                     if (button == 0) onTileClicked(child.tileView) // Regular click
                     else if (button == 1) { // Right button click = move unit to tile
@@ -359,7 +359,7 @@ class WorldMapHolder(
 
                     if (selectedUnitView.isExploring() || selectedUnitView.isMoving())
                         selectedUnitView.tryResetAction() // remove explore on manual move
-                    SoundPlayer.play(UncivSound.Whoosh)
+                    SoundPlayer.play(projection3D?.getMovementSound(selectedUnitView) ?: UncivSound.Whoosh)
                     if (selectedUnitView.getTile() != targetTileView)
                         selectedUnitView.trySetMoveToAction(targetTileView)
                     if (selectedUnitView.hasMovement()) worldScreen.bottomUnitTable.selectUnit(selectedUnitView)

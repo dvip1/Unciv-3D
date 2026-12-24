@@ -6,10 +6,12 @@ import com.unciv.UncivGame
 import com.unciv.logic.map.HexCoord
 import com.unciv.logic.map.HexMath
 import com.unciv.logic.map.TileMap
+import com.unciv.models.UncivSound
 import com.unciv.utils.Concurrency
 import com.unciv.utils.Log
 import com.unciv.utils.PlatformSpecific
 import com.unciv.view.CivView
+import com.unciv.view.CombatantView
 import com.unciv.view.ForeignMapUnitView
 
 /**
@@ -57,6 +59,12 @@ interface WorldMapRenderer3D : Disposable {
     /** @param has2DImage Whether there is an image of this very unit, which is then better than a model of a similar one
      *  @return What to use for [UnitOnMap3D], or `null` to show the 2D image */
     fun getUnitModel(unit: ForeignMapUnitView, has2DImage: Boolean): String?
+
+    /** @return What to hear when it moves, or `null` for the same as in 2D */
+    fun getMovementSound(unit: ForeignMapUnitView): UncivSound?
+
+    /** @return What to hear when an attack hits, in addition to the sound of the attack itself. Call it after the damage was dealt. */
+    fun getImpactSound(attacker: CombatantView, defender: CombatantView): UncivSound?
 
     /** All units to be shown by the next [render], which must not modify or keep them */
     fun setUnits(units: List<UnitOnMap3D>)
