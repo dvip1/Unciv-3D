@@ -1,6 +1,6 @@
 # Overnight work
 
-**Status:** ACTIVE 2026-12-25 01:59 IST
+**Status:** ACTIVE 2026-12-25 02:08 IST
 
 ## Done
 - Setup: `renderer-3d/dev/software.sh` (virtual screen with software rendering), harness fixes for slow machines, and a real bug: with several background threads, terrain heights of an older map could replace the newer ones, so clicks and units were placed by outdated ground until the next change (`BackgroundField`, with test).
@@ -9,12 +9,15 @@
 - **B. Sound** (3D map only, so 2D sounds as before): 8 ambience loops (wind, forest, jungle, sea, river, town, industry, traffic) mixed by what is in view and zoom, following the "City sounds" volume; 8 movement and 4 impact sounds, and a soft click, following the effects volume. All cut from CC0 recordings (`docs/Credits.md`, "Sounds of the 3D map"). Unexplored land is silent, cities are only heard in sight. Checked by analysis (loudness, clipping, loop seams, ends) and by recording the output of a game: ambience plays steadily, pauses in menus, never clips. **Nobody has listened to them yet.**
 - **C. Animation**: melee, bow, gun, cannon, rocket, catapult and trebuchet attacks; arrows, stones, cannonballs, rockets and torpedoes in the air; muzzle smoke, dust, splashes, explosions; units walk up to their enemy, and figures fall when the blow lands, not before; wrecks and sinking ships; ship wakes, dust when marching; idle breathing, banners, bobbing ships, turning rotors, working workers (only with continuous rendering on). Units now take 0.65 to 1.5 s for a move in 3D rather than 0.5 s. Sandbox: `--showcase --battle`. Pictures: `docs/overnight/battle-*.jpg`.
 - **D. World wonders**: 38 original models (all with a physical form; not Great Firewall and Hubble), at the edge of their city, or inside it where there is no level ground around. Everybody who has explored a city can look its wonders up in the wonder overview, so the map shows them by the same rule. Up to 14 per city. Sandbox: `--showcase --views=world`. Pictures: `docs/overnight/wonders-*.jpg`.
+- **E. Graphics settings**: Options > Display > "Quality of the 3D map" (low, medium, high, ultra), applied at once. Low also uses simpler models from closer up.
+- **F. Less clutter**: icons of improvements are hidden in 3D where there is a model (60 down to 4 in the test map), with a setting to get them back. Pillaged ones keep theirs. Trees make room along borders, so these stay readable in forests. Pictures: `docs/overnight/icons.jpg`.
+- **G. Unique units**: 28 new models (Samurai, Legion, Keshik, Ship of the Line, Panzer, Hoplite, Persian Immortal, Jaguar, Mohawk Warrior, Landsknecht, Berserker, Slinger, Chu-Ko-Nu, Musketeer, Janissary, Tercio, Minuteman, Norwegian Ski Infantry, Foreign Legion, Conquistador, Cataphract, Mandekalu Cavalry, Sipahi, Cossack, Hussar, Ballista, Hwach'a, Quinquereme). The common Swordsman and Spearman look plainer now, so Legion and Hoplite stand out. Pictures: `docs/overnight/unique-units.jpg`.
 
 ## In progress
-- E: graphics settings
+- H: city styles, Fallout, resources
 
 ## Next
-- E to L
+- H to L
 
 ## Decisions
 - Cities: size steps are population 1-4, 5-9, 10-16, 17+. Population, defense strength and era are visible to everybody on the 2D map (city button, tile images), also in fog, so the 3D city uses these three and nothing else. Buildings other than walls are not public and not shown. Atomic uses the modern look, information the future one.

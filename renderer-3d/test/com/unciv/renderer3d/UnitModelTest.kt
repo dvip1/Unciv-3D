@@ -8,6 +8,7 @@ import com.unciv.models.ruleset.RulesetCache
 import com.unciv.renderer3d.render.ModelLibrary
 import com.unciv.renderer3d.render.PropGeometry
 import com.unciv.renderer3d.units.UnitModel
+import com.unciv.renderer3d.units.UnitMotion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -51,6 +52,19 @@ class UnitModelTest {
             // See code() in make_units.py: these bits survive packing
             val teams = (0 until count).map { (vertices[it * PropGeometry.FLOATS + 8].toRawBits() ushr 24) / 2 and 3 }.toSet()
             assertTrue("$model has no part in the colors of its nation", 1 in teams)
+        }
+    }
+
+    @Test
+    fun `models unique to a nation behave like common ones`() {
+        val unique = UnitModel.values().filter { it.kind != it }
+        assertEquals(emptyList<UnitModel>(), unique.filter { it.kind.kind != it.kind || it.isShip != it.kind.isShip || it.isVehicle != it.kind.isVehicle })
+        // Whoever has legs must not be animated like a cart
+        for (model in unique) assertEquals(model.name, UnitMotion.of(model.kind.model).body, UnitMotion.of(model.model).body)
+        val units = RulesetCache.values.flatMap { it.units.values }
+        for (name in listOf("Samurai", "Legion", "Keshik", "Panzer", "Ship of the Line")) {
+            val unit = units.first { it.name == name }
+            assertTrue(name, UnitModel.of(name) != UnitModel.of(unit.replaces!!))
         }
     }
 }

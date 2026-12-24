@@ -64,6 +64,7 @@ class ShowcaseMap : RenderMap {
         for (row in WONDER_ROW until WONDER_ROW + 5) for (column in 0 until COLUMNS) set(column, row, RenderTile(Biome.Grass))
         for ((i, wonders) in WorldWonder.values().toList().chunked(5).withIndex())
             set(1 + i % 8 * 3, WONDER_ROW + 1, RenderTile(Biome.Grass, city = CityLook(1 + i % 4, CityStyle.values()[(i * 6 / 7).coerceAtMost(6)], walls = i % 3 == 1, wonders = wonders)))
+        for (row in UNIQUE_ROW until UNIQUE_ROW + 5) for (column in 0 until COLUMNS) set(column, row, RenderTile(Biome.Grass))
         for (row in UNIT_ROW until UNIT_ROW + 5) for (column in 0 until COLUMNS) set(column, row, RenderTile(if (row < UNIT_ROW + 3) Biome.Grass else Biome.Coast))
     }
 
@@ -75,8 +76,9 @@ class ShowcaseMap : RenderMap {
             val (first, second) = nations[i % nations.size]
             return PlacedUnit(i, model, HexGeometry.centerX(hex), HexGeometry.centerY(hex), health = health, first = Color.valueOf(first), second = Color.valueOf(second), spot = spot)
         }
-        val (ships, others) = UnitModel.values().partition { it.isShip }
-        return others.mapIndexed { i, model -> unit(i, model, i % 15, UNIT_ROW + i / 15) } + ships.mapIndexed { i, model -> unit(100 + i, model, i % 15, UNIT_ROW + 3 + i / 15) } +
+        val (ships, onLand) = UnitModel.values().partition { it.isShip }
+        val (others, unique) = onLand.partition { it.kind == it }
+        return unique.mapIndexed { i, model -> unit(130 + i, model, 1 + i % 7, UNIQUE_ROW + i / 7) } + others.mapIndexed { i, model -> unit(i, model, i % 15, UNIT_ROW + i / 15) } + ships.mapIndexed { i, model -> unit(100 + i, model, i % 15, UNIT_ROW + 3 + i / 15) } +
             listOf(unit(200, UnitModel.Swordsman, 12, 14, spot = UnitOnMap3D.Spot.Gate), unit(200 + 6, UnitModel.Spearman, 6, 16, 45, UnitOnMap3D.Spot.Back), unit(200 + 12, UnitModel.Worker, 6, 16, spot = UnitOnMap3D.Spot.Front),
                 unit(202, UnitModel.Archer, 2, 14), unit(203, UnitModel.Knight, 1, 15), unit(204, UnitModel.Tank, 1, 17))
     }
@@ -105,10 +107,11 @@ class ShowcaseMap : RenderMap {
 
     companion object {
         const val COLUMNS = 24
-        const val ROWS = 41
+        const val ROWS = 47
         const val UNIT_ROW = 19
         const val CITY_ROW = 25
         const val WONDER_ROW = 36
+        const val UNIQUE_ROW = 42
         fun at(column: Int, row: Int) = HexGeometry.fromColumnRow(column - COLUMNS / 2, ROWS / 2 - row)
     }
 }

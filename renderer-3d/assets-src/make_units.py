@@ -142,6 +142,26 @@ def person(b, at=(0, 0, 0), legs=LINEN, boots=DARK_LEATHER, top=None, skirt=None
     if head == 'steel': top_of(1.78, .19, hat or OLIVE, PLASTER, 2.02); b.sweep([P(0, 0, 1.76), P(0, 0, 1.81)], [(.215, .235), (.19, .20)], 10, PLASTER, hat or OLIVE)
     if head == 'hood': b.sweep([P(0, .02, 1.50), P(0, .04, 1.74), P(0, .05, 1.94), P(0, .08, 2.02)], [(.20, .19), (.175, .165), (.12, .13), .02], 8, CLOTH, hat or team(.8), False)
     if head == 'turban': b.sweep([P(0, 0, 1.78), P(0, 0, 1.86), P(0, 0, 1.97), P(0, 0, 2.05)], [(.17, .18), (.22, .23), (.17, .18), .04], 9, CLOTH, hat or LINEN)
+    if head == 'kabuto':
+        b.sweep([P(0, .02, 1.72), P(0, .02, 1.84)], [(.27, .27), (.18, .19)], 9, PLASTER, second(.7), False); top_of(1.80, .175, hat or BLACK)
+        for s in (-1, 1): b.plate([P(s * .03, -.19, 1.88), P(s * .10, -.20, 1.86), P(s * .24, -.22, 2.20), P(s * .19, -.22, 2.20)], METAL, GOLD)
+    if head == 'cone': b.sweep([P(0, 0, 1.80), P(0, 0, 1.92), P(0, 0, 2.06)], [(.34, .34), (.18, .18), .01], 10, THATCH, hat or (.62, .48, .24, 0))
+    if head == 'bork':
+        b.sweep([P(0, 0, 1.76), P(0, 0, 1.90)], [(.17, .18), (.17, .18)], 9, METAL, GOLD, False); b.sweep([P(0, 0, 1.88), P(0, .02, 2.22), P(0, .12, 2.32)], [(.16, .16), (.17, .13), (.17, .05)], 9, CLOTH, LINEN)
+        b.plate([P(-.16, .12, 2.32), P(.16, .12, 2.32), P(.15, .26, 1.62), P(-.15, .26, 1.62)], CLOTH, LINEN)
+    if head == 'kepi': b.sweep([P(0, 0, 1.79), P(0, -.01, 2.00)], [(.16, .17), (.145, .15)], 9, CLOTH, hat or LINEN); b.block(P(0, -.21, 1.82), (.20, .14, .025), CLOTH, BLACK); b.plate([P(-.15, .13, 1.84), P(.15, .13, 1.84), P(.17, .20, 1.52), P(-.17, .20, 1.52)], CLOTH, hat or LINEN)
+    if head == 'morion':
+        top_of(1.80, .16, hat or IRON, high=2.06); b.plate([P(0, -.20, 1.96), P(0, .20, 1.96), P(0, .08, 2.20), P(0, -.08, 2.20)], METAL, hat or IRON)
+        for s in (-1, 1): b.plate([P(0, -.36, 1.92), P(s * .20, -.05, 1.80), P(s * .20, .05, 1.80), P(0, .34, 1.92)], METAL, hat or IRON)
+    if head == 'fur': b.sweep([P(0, 0, 1.76), P(0, 0, 1.84), P(0, 0, 1.94), P(0, 0, 2.02)], [(.19, .20), (.225, .235), (.20, .21), .10], 9, THATCH, hat or DARK_LEATHER)
+    if head == 'plumes':
+        b.sweep([P(0, 0, 1.84), P(0, 0, 1.88)], [(.36, .34), (.33, .31)], 10, CLOTH, hat or second()); top_of(1.84, .17, hat or second(), CLOTH)
+        for x, tall in ((.12, 2.34), (.22, 2.22), (.0, 2.24)): b.sweep([P(x, .10, 1.94), P(x + .04, .16, tall), P(x + .10, .30, tall + .02)], [(.03, .03), (.075, .05), .02], 5, CLOTH, LINEN if x else team())
+    if head == 'mohawk': b.block(P(0, .03, 2.01), (.045, .30, .16), CLOTH, HAIR, .8); b.sweep([P(.02, .16, 2.0), P(.10, .26, 2.24)], [.03, .008], 4, CLOTH, LINEN)
+    if head == 'beast':
+        c = hat or (.72, .40, .10, 0)
+        top_of(1.74, .19, c, THATCH, 2.02); b.sweep([P(0, -.10, 1.92), P(0, -.27, 1.88)], [(.11, .08), (.07, .05)], 7, THATCH, c); b.sweep([P(0, .10, 1.80), P(0, .20, 1.45), P(0, .24, 1.05)], [(.16, .07), (.24, .05), (.16, .03)], 7, THATCH, c)
+        for s in (-1, 1): b.sweep([P(s * .11, .0, 1.98), P(s * .14, .0, 2.08)], [.045, .02], 5, THATCH, c)
     if cape: b.plate([P(-.24, .18, 1.46), P(.24, .18, 1.46), P(.33, .36, .55), P(-.33, .36, .55)], CLOTH, cape)
 
 def spear(b, x, y, low, high, lean=.0, r=.022, tip=IRON, color=PALE_WOOD):
@@ -210,11 +230,11 @@ def soldier(kind):
         with b.part(ARM): b.sweep([(-.44, -.20, 1.10), (-.46, -.36, 1.55), (-.48, -.52, 1.95)], [.035, .06, .11], 6, PLANKS, WOOD)
         round_shield(b, .36, -.30, 1.05, .30, team(), LEATHER)
     if kind == 'spearman':
-        person(b, legs=SKIN, boots=LEATHER, top=(.55, .36, .16, 0), skirt=team(), sleeves=SKIN, head='crest', right=(-.42, -.18, 1.20), cape=team(.8))
-        spear(b, -.42, -.20, .10, 2.35); round_shield(b, .30, -.32, 1.08, .40, team(), BRONZE)
+        person(b, legs=SKIN, boots=LEATHER, top=LEATHER, skirt=team(), sleeves=SKIN, head='cap', hat=BRONZE, right=(-.42, -.18, 1.20))
+        spear(b, -.42, -.20, .10, 2.35); round_shield(b, .32, -.30, 1.06, .33, team(), LEATHER)
     if kind == 'swordsman':
-        person(b, legs=SKIN, boots=LEATHER, top=IRON, skirt=team(), sleeves=team(), head='crest', hat=IRON, right=(-.42, -.32, 1.15))
-        blade(b, (-.42, -.34, 1.15), (-.46, -.72, 1.92), .06); tall_shield(b, .30, -.28, 1.00, .56, .98, team(), second())
+        person(b, legs=LINEN, boots=LEATHER, top=IRON, skirt=team(), sleeves=team(), head='helmet', hat=IRON, right=(-.42, -.32, 1.15))
+        blade(b, (-.42, -.34, 1.15), (-.46, -.72, 1.98), .06); round_shield(b, .34, -.30, 1.06, .37, team(), IRON)
     if kind == 'pikeman':
         person(b, legs=team(.7), boots=DARK_LEATHER, top=IRON, skirt=team(), sleeves=second(), head='kettle', right=(-.34, -.26, 1.28), left=(-.22, -.34, .98))
         spear(b, -.28, -.30, .05, 3.0, .15)
@@ -588,13 +608,180 @@ def ship(kind):
         b.sweep([(0, 1.25, 1.2), (0, 1.28, 1.75)], [.15, .14], 9, METAL, team()); b.block((0, -.15, .68), (.75, .95, .28), CLOTH, OLIVE); b.block((0, -.95, .66), (.55, .4, .22), PLANKS, WOOD); b.sweep([(0, -1.45, .6), (0, -1.45, 1.4)], [.035, .02], 5, METAL, BLACK); b.plate([(0, -1.45, 1.4), (0, -1.0, 1.36), (0, -1.0, 1.12), (0, -1.45, 1.15)], CLOTH, team())
     return b
 
+# ---------------------------------------------------------------- unique to nations
+
+def two_handed(b, low, high):
+    with b.part(ARM): b.sweep([low, high], [.028, .025], 5, PLANKS, WOOD)
+
+def axe(b, x, y, z, size=.20, double=False):
+    with b.part(ARM):
+        for s in (-1, 1) if double else (-1,):
+            p = [Vector((x, y + s * q * size, z + h * size)) for q, h in ((.15, -.25), (1.0, -.75), (1.15, 0), (1.0, .75), (.15, .25))]
+            b.plate(p, METAL, IRON)
+
+def unique_soldier(kind):
+    b = Unit(500)
+    if kind == 'legion':
+        person(b, legs=SKIN, boots=LEATHER, top=IRON, skirt=team(), sleeves=team(), head='crest', hat=IRON, right=(-.42, -.32, 1.15), cape=team(.85))
+        blade(b, (-.42, -.34, 1.15), (-.46, -.72, 1.86), .06); tall_shield(b, .28, -.30, 1.00, .62, 1.05, team(), GOLD)
+    if kind == 'hoplite':
+        person(b, legs=SKIN, boots=BRONZE, top=(.55, .36, .16, 0), skirt=team(), sleeves=SKIN, head='crest', right=(-.42, -.18, 1.20), cape=team(.8))
+        spear(b, -.42, -.20, .10, 2.5); round_shield(b, .28, -.33, 1.08, .43, team(), BRONZE); b.block((.28, -.43, 1.10), (.30, .03, .07), PLASTER, second())
+    if kind == 'immortal':
+        person(b, robe=team(), top=team(), sleeves=second(), head='turban', hat=(.70, .48, .12, 0), right=(-.42, -.18, 1.20), belt=GOLD); spear(b, -.42, -.20, .10, 2.35, tip=GOLD); quiver(b)
+        for x in (.18, .30, .42): b.block((x, -.34, .98), (.115, .05, .92), THATCH, (.52, .36, .17, 0))
+        b.block((.30, -.375, .98), (.36, .02, .08), CLOTH, second())
+    if kind == 'jaguar':
+        person(b, legs=SKIN, boots=LEATHER, top=(.72, .40, .10, 0), skirt=team(), sleeves=SKIN, head='beast', right=(-.44, -.28, 1.30))
+        with b.part(ARM):
+            b.sweep([(-.44, -.20, 1.10), (-.47, -.56, 2.02)], [(.03, .03), (.035, .09)], 5, PLANKS, WOOD)
+            for i in range(4): t = .35 + i * .2; b.block((-.44 - .03 * t, -.20 - .36 * t - .07, 1.10 + .92 * t + .03), (.02, .07, .10), PLASTER, BLACK); b.block((-.44 - .03 * t, -.20 - .36 * t + .07, 1.10 + .92 * t - .03), (.02, .07, .10), PLASTER, BLACK)
+        round_shield(b, .36, -.30, 1.08, .33, team(), LEATHER)
+        for i in range(4): b.sweep([(.21 + i * .10, -.33, .82), (.21 + i * .10, -.34, .52)], [(.035, .02), .01], 4, CLOTH, second())
+        for x, z in ((-.12, 1.32), (.08, 1.22), (.13, 1.38), (-.04, 1.14), (-.17, 1.18)): b.block((x, -.185, z), (.06, .02, .06), CLOTH, BLACK)
+    if kind == 'mohawk':
+        person(b, legs=LEATHER, boots=LEATHER, top=SKIN, skirt=team(), sleeves=SKIN, head='mohawk', right=(-.44, -.30, 1.25), left=(.40, -.30, 1.12))
+        two_handed(b, (-.44, -.20, .98), (-.47, -.56, 1.90)); axe(b, -.465, -.52, 1.80, .19); blade(b, (.40, -.30, 1.12), (.44, -.66, 1.42), .035); b.sweep([(-.20, -.14, 1.45), (0, -.20, 1.2), (.19, -.16, .98)], [(.04, .014)] * 3, 4, CLOTH, second())
+    if kind == 'landsknecht':
+        person(b, legs=second(), boots=BLACK, top=team(), skirt=team(), sleeves=second(), head='plumes', right=(-.34, -.26, 1.28), left=(-.22, -.34, .98))
+        for s in (-1, 1): b.sweep([(s * .27, 0, 1.46), (s * .37, -.03, 1.36), (s * .40, -.06, 1.22)], [.10, .16, .09], 7, CLOTH, team()); b.sweep([(s * .13, 0, .86), (s * .15, 0, .70), (s * .15, 0, .54)], [.13, .18, .10], 7, CLOTH, of(team(), LEFT_LEG if s > 0 else RIGHT_LEG))
+        spear(b, -.28, -.30, .05, 3.0, .15)
+    if kind == 'samurai':
+        person(b, legs=(.08, .08, .10, 0), boots=BLACK, top=team(), skirt=team(.85), sleeves=(.10, .10, .12, 0), head='kabuto', right=(-.30, -.40, 1.24), left=(-.20, -.42, 1.08), belt=second())
+        for s in (-1, 1): b.block((s * .36, .0, 1.32), (.07, .28, .32), PLASTER, team(), 1.0, R(s * 14, 'Y'))
+        for z in (1.10, 1.22, 1.34): b.block((0, -.18, z), (.40, .06, .035), PLASTER, second())
+        blade(b, (-.27, -.42, 1.18), (-.60, -.66, 2.22), .06, (.55, .57, .60, 0), GOLD)
+        b.sweep([(.08, .22, 1.0), (.08, .24, 2.62)], [.02, .018], 4, PLANKS, WOOD)
+        with b.part(FLAG): b.plate([(.08, .24, 2.60), (.40, .24, 2.60), (.40, .24, 1.95), (.08, .24, 1.95)], CLOTH, team()); b.plate([(.17, .225, 2.38), (.31, .225, 2.38), (.31, .225, 2.20), (.17, .225, 2.20)], CLOTH, second()); b.plate([(.17, .255, 2.38), (.31, .255, 2.38), (.31, .255, 2.20), (.17, .255, 2.20)], CLOTH, second())
+    if kind == 'berserker':
+        person(b, legs=LEATHER, boots=DARK_LEATHER, top=SKIN, skirt=team(), sleeves=SKIN, head='beast', hat=(.11, .065, .035, 0), right=(-.38, -.36, 1.20), left=(-.06, -.42, 1.02))
+        b.sweep([(.0, -.17, 1.60), (0, -.20, 1.42)], [(.10, .05), .02], 6, THATCH, (.42, .20, .06, 0)); two_handed(b, (.10, -.34, .72), (-.52, -.56, 2.05)); axe(b, -.50, -.55, 1.94, .26, True); round_shield(b, .10, .30, 1.15, .34, team(), IRON)
+    if kind == 'chukonu':
+        person(b, legs=(.12, .13, .17, 0), boots=BLACK, top=team(), skirt=team(.8), sleeves=team(), head='cone', right=(-.14, -.30, 1.26), left=(.10, -.52, 1.26), belt=second()); quiver(b)
+        b.sweep([(-.05, -.18, 1.27), (-.02, -.80, 1.32)], [(.04, .05), (.035, .04)], 5, PLANKS, WOOD); b.block((-.03, -.50, 1.42), (.09, .38, .20), PLANKS, PALE_WOOD); b.sweep([(-.03, -.40, 1.50), (-.03, -.16, 1.60)], [.02, .02], 4, PLANKS, WOOD)
+        b.sweep([(-.40, -.58, 1.31), (-.02, -.78, 1.32), (.36, -.58, 1.31)], [.015, .03, .015], 5, PLANKS, WOOD); b.sweep([(-.40, -.58, 1.31), (.36, -.58, 1.31)], [.007, .007], 3, PLASTER, LINEN, False)
+    if kind == 'slinger':
+        person(b, legs=SKIN, boots=LEATHER, top=team(), skirt=team(), sleeves=SKIN, head='cap', hat=second(), right=(-.44, -.20, 1.62), left=(.34, -.34, 1.12)); b.block((.22, .10, .90), (.22, .20, .26), CLOTH, LEATHER)
+        with b.part(ARMS): b.sweep([(-.44, -.20, 1.62), (-.52, .02, 1.98), (-.50, .22, 2.18)], [.014, .012, .012], 4, CLOTH, LEATHER); b.sweep([(-.50, .18, 2.14), (-.50, .28, 2.22)], [.05, .05], 6, PLASTER, (.42, .41, .39, 0))
+        b.plate([(-.20, -.20, 1.46), (.20, -.20, 1.46), (.24, -.24, .92), (-.24, -.24, .92)], CLOTH, second())
+    if kind == 'musketeer':
+        person(b, legs=(.10, .10, .13, 0), boots=DARK_LEATHER, top=team(), skirt=team(), sleeves=LINEN, head='brim', hat=BLACK, right=(-.22, -.30, 1.10), left=(.14, -.46, 1.28), both=True, cape=team(.8))
+        gun(b, (-.22, -.30, 1.10), (.42, -.72, 1.72)); b.sweep([(.10, .05, 1.92), (.24, .18, 2.10), (.26, .36, 2.02)], [.03, .07, .02], 5, CLOTH, LINEN); b.block((0, -.205, 1.24), (.07, .02, .32), CLOTH, second()); b.block((0, -.205, 1.28), (.24, .02, .07), CLOTH, second())
+    if kind == 'janissary':
+        person(b, robe=team(), top=team(), sleeves=team(), head='bork', right=(-.22, -.30, 1.10), left=(.14, -.46, 1.28), belt=second(), both=True); gun(b, (-.22, -.30, 1.10), (.42, -.72, 1.72)); b.sweep([(.24, .0, .98), (.40, .14, .70), (.36, .30, .44)], [(.03, .05)] * 3, 4, CLOTH, LEATHER)
+    if kind == 'tercio':
+        person(b, legs=(.55, .40, .10, 0), boots=LEATHER, top=IRON, skirt=team(), sleeves=team(), head='morion', right=(-.22, -.30, 1.10), left=(.14, -.46, 1.28), belt=second(), both=True); gun(b, (-.22, -.30, 1.10), (.42, -.72, 1.72))
+        b.sweep([(s * .20, -.13, 1.45) for s in (-1,)] + [(0, -.21, 1.2), (.19, -.17, .98)], [(.045, .014)] * 3, 4, CLOTH, second())
+    if kind == 'minuteman':
+        person(b, legs=LINEN, boots=BLACK, top=(.26, .16, .08, 0), skirt=(.26, .16, .08, 0), sleeves=LINEN, head='tricorne', hat=DARK_LEATHER, right=(-.22, -.30, 1.10), left=(.14, -.46, 1.28), both=True)
+        gun(b, (-.22, -.30, 1.10), (.42, -.72, 1.72)); b.block((.02, -.19, 1.24), (.20, .05, .42), CLOTH, team()); b.sweep([(-.20, -.14, 1.45), (0, -.225, 1.2), (.19, -.17, .98)], [(.035, .012)] * 3, 4, CLOTH, LEATHER); b.block((.26, .02, .92), (.12, .22, .22), CLOTH, second())
+    if kind == 'ski':
+        white = (.66, .68, .70, 0)
+        person(b, legs=white, boots=BLACK, top=white, skirt=white, sleeves=white, head='hood', hat=white, right=(-.20, -.30, 1.16), left=(.12, -.54, 1.24), both=True); gun(b, (-.20, -.30, 1.16), (.16, -1.02, 1.36)); b.block((0, .26, 1.25), (.36, .20, .44), CLOTH, team())
+        for s in (-1, 1): b.sweep([(s * .15, .62, .03), (s * .15, -.70, .03), (s * .15, -.92, .14)], [(.055, .015)] * 3, 4, PLANKS, WOOD); b.sweep([(s * .20, .30, .95), (s * .10, .36, 2.0)], [.012, .012], 4, PLANKS, PALE_WOOD)
+        b.sweep([(0, 0, 1.52), (0, 0, 1.62)], [(.17, .17), (.15, .15)], 8, CLOTH, team())
+    if kind == 'foreign_legion':
+        person(b, legs=(.52, .44, .28, 0), boots=BLACK, top=KHAKI, skirt=KHAKI, sleeves=KHAKI, head='kepi', right=(-.20, -.30, 1.16), left=(.12, -.54, 1.24), both=True, belt=team()); gun(b, (-.20, -.30, 1.16), (.16, -1.02, 1.36), True)
+        b.block((0, .27, 1.25), (.40, .22, .48), CLOTH, team()); b.sweep([(0, 0, 1.52), (0, 0, 1.60)], [(.15, .15), (.13, .13)], 8, CLOTH, team())
+    return b
+
+def unique_rider(kind):
+    b = Unit(600)
+    seat = (0, .05, .62)
+    hand = lambda x, y, z: (seat[0] + x, seat[1] + y, seat[2] + z)
+    if kind == 'keshik':
+        horse(b, 'bay', team(), tall=.94); person(b, seat, LEATHER, DARK_LEATHER, (.30, .20, .11, 0), team(), team(), 'fur', mounted=True, right=(-.16, -.26, 1.38), left=(.24, -.56, 1.34), belt=second()); bow(b, *hand(.24, -.60, 1.34), .55); quiver(b, hand(.10, .20, 1.24))
+        b.sweep([hand(0, 0, 1.98), hand(0, 0, 2.12), hand(0, .04, 2.30)], [(.10, .10), .05, .01], 6, METAL, IRON); round_shield(b, .42, .10, 1.55, .24, team(), LEATHER)
+        for z in (1.12, 1.22, 1.32): b.block(hand(0, -.185, z), (.36, .03, .05), PLASTER, second())
+    if kind == 'conquistador':
+        horse(b, 'bay', second()); person(b, seat, (.55, .10, .06, 0), LEATHER, IRON, team(), team(), 'morion', mounted=True, right=(-.44, -.24, 1.36), left=(.22, -.34, 1.10), belt=second(), cape=team(.8)); blade(b, hand(-.44, -.24, 1.36), hand(-.54, -.72, 2.20), .045, STEEL, GOLD)
+        round_shield(b, .40, -.10, 1.66, .25, second(), IRON)
+    if kind == 'cataphract':
+        horse(b, 'black', None, (.36, .37, .38, 0)); person(b, seat, IRON, IRON, IRON, team(), IRON, 'crest', IRON, mounted=True, right=(-.42, -.20, 1.10), left=(.24, -.34, 1.10), cape=team()); spear(b, -.44, .55, 1.42, 2.60, 2.2, .032, IRON, WOOD)
+        for s in (-1, 1):
+            b.plate([(s * .345, .70, .74), (s * .345, -.62, .74), (s * .35, -.62, .62), (s * .35, .70, .62)], CLOTH, team())
+        b.sweep([(0, .34, 1.13), (0, -.30, 1.13)], [(.29, .34), (.29, .34)], 9, CLOTH, team(), False); round_shield(b, .42, -.08, 1.66, .24, team(), GOLD)
+    if kind == 'sipahi':
+        horse(b, 'white', team()); person(b, seat, second(.8), LEATHER, team(), team(), team(), 'turban', mounted=True, right=(-.44, -.20, 1.16), left=(.22, -.34, 1.10), belt=GOLD); spear(b, -.44, .10, .95, 3.2, .8, tip=GOLD); round_shield(b, .40, -.10, 1.62, .27, team(), GOLD)
+        b.sweep([hand(0, -.16, 1.92), hand(0, -.14, 2.20)], [(.04, .02), .01], 4, CLOTH, second())
+    if kind == 'cossack':
+        horse(b, 'bay', (.10, .08, .07, 0)); person(b, seat, (.07, .08, .14, 0), BLACK, team(), team(), team(), 'fur', BLACK, mounted=True, right=(-.46, -.22, 1.52), left=(.20, -.34, 1.10), belt=second()); blade(b, hand(-.46, -.22, 1.52), hand(-.56, -.66, 2.42), .05)
+        b.sweep([hand(-.22, .22, .95), hand(.26, .24, 1.75)], [.024, .018], 5, METAL, BLACK)
+        for s in (-1, 1): b.block(hand(s * .11, -.18, 1.34), (.12, .04, .06), METAL, STEEL)
+    if kind == 'hussar':
+        horse(b, 'white', team()); person(b, seat, second(.8), BLACK, team(), None, team(), 'shako', (.09, .06, .045, 0), mounted=True, right=(-.46, -.22, 1.52), left=(.20, -.34, 1.10), belt=GOLD); blade(b, hand(-.46, -.22, 1.52), hand(-.56, -.66, 2.42), .05)
+        for z in (1.10, 1.20, 1.30, 1.40): b.block(hand(0, -.185, z), (.26, .03, .03), PLASTER, GOLD)
+        b.plate([hand(.12, .16, 1.48), hand(.44, .06, 1.46), hand(.50, .16, .92), hand(.18, .28, .90)], CLOTH, second()); b.sweep([hand(.12, .14, 1.50), hand(.44, .04, 1.48)], [.05, .05], 5, THATCH, (.09, .06, .045, 0))
+    if kind == 'mandekalu':
+        horse(b, 'bay', None, team()); person(b, seat, LINEN, LEATHER, second(), second(), second(), 'turban', mounted=True, right=(-.42, -.24, 1.24), left=(.22, -.34, 1.10), belt=GOLD); spear(b, -.42, -.22, 1.05, 3.05, .55)
+        for s in (-1, 1):
+            for i in range(4): b.block((s * .325, -.48 + i * .36, .86), (.02, .15, .15), CLOTH, second(), 1.0, R(45, 'X'))
+        round_shield(b, .40, -.10, 1.62, .27, LINEN, LEATHER)
+    return b
+
+def unique_machine(kind):
+    b = Unit(700)
+    if kind == 'panzer':
+        paint = (.34, .29, .16, 0)
+        for s in (-1, 1): tracks(b, s * .86, 3.2, .46, .70); b.block((s * .90, .05, .80), (.54, 3.0, .08), METAL, paint); b.block((s * 1.13, .10, .66), (.05, 2.5, .28), METAL, paint)
+        b.box(T(0, .05, .40), 1.35, 2.95, .60, METAL, paint, 1.6, .97); b.block((0, -1.34, .82), (1.30, .30, .26), METAL, paint, .9)
+        b.sweep([(0, .20, .98), (0, .20, 1.42)], [(.62, .80), (.52, .66)], 7, METAL, paint); b.block((0, .92, 1.20), (.66, .28, .34), METAL, paint); b.block((0, -.60, 1.20), (.62, .16, .32), METAL, paint)
+        barrel(b, (0, -.62, 1.22), (0, -2.55, 1.28), .085, paint); b.sweep([(.24, .42, 1.40), (.24, .42, 1.56)], [.16, .15], 8, METAL, paint)
+        for s in (-1, 1): b.block((s * .61, .30, 1.18), (.08, .44, .28), PLASTER, team())
+        b.block((0, 1.10, 1.03), (.80, .50, .07), PLASTER, team()); b.block((-.45, -1.0, 1.02), (.10, .40, .05), PLANKS, WOOD)
+    if kind == 'hwacha':
+        for s in (-1, 1): b.wheel(s * .62, 0, .55); b.block((s * .32, .75, .55), (.09, 1.5, .10), PLANKS, WOOD)
+        b.sweep([(-.66, 0, .55), (.66, 0, .55)], [.05, .05], 5, PLANKS, WOOD); b.block((0, .10, .80), (.80, .80, .14), PLANKS, WOOD)
+        with b.part(BARREL):
+            m = R(-28, 'X'); c = Vector((0, -.05, 1.22)); b.block(c, (1.05, .85, .62), PLANKS, PALE_WOOD, 1.0, m)
+            for i in range(7):
+                for j in range(4):
+                    p = c + m @ Vector(((i - 3) * .14, -.40, (j - 1.5) * .14)); d = m @ Vector((0, -1, 0)); b.sweep([p, p + d * .20], [.022, .018], 4, PLANKS, BLACK, False); b.sweep([p + d * .20, p + d * .32], [.035, .003], 4, METAL, IRON, False)
+            for s in (-1, 1): b.block(c + m @ Vector((s * .54, 0, 0)), (.04, .60, .40), PLASTER, team(), 1.0, m)
+    if kind == 'ballista':
+        for s in (-1, 1): b.wheel(s * .62, .25, .42); b.block((s * .36, .10, .62), (.12, 1.7, .14), PLANKS, WOOD); b.block((s * .30, -.30, 1.0), (.14, .16, .70), PLANKS, WOOD)
+        b.block((0, -.30, 1.36), (.90, .22, .12), PLANKS, WOOD); b.block((0, -.30, .72), (.90, .22, .12), PLANKS, WOOD); b.block((0, .15, 1.04), (.16, 2.1, .12), PLANKS, PALE_WOOD)
+        with b.part(BARREL): b.sweep([(0, .75, 1.13), (0, -1.15, 1.13)], [.03, .03], 5, PLANKS, WOOD); b.sweep([(0, -1.15, 1.13), (0, -1.45, 1.13)], [.07, .004], 4, METAL, IRON)
+        for s in (-1, 1): b.sweep([(s * .30, -.30, 1.10), (s * .72, -.18, 1.12), (s * 1.02, .12, 1.12)], [.06, .05, .03], 5, PLANKS, WOOD); b.sweep([(s * 1.02, .12, 1.12), (0, .72, 1.13)], [.014, .014], 3, PLASTER, LINEN, False); b.sweep([(s * .30, -.30, .78), (s * .30, -.30, 1.32)], [.12, .12], 8, THATCH, (.55, .42, .24, 0))
+        b.sweep([(-.40, 1.08, .92), (.40, 1.08, .92)], [.04, .04], 5, PLANKS, WOOD); b.block((0, -.42, 1.04), (.42, .03, .40), PLASTER, team())
+    return b
+
+def unique_ship(kind):
+    b = Unit(800)
+    timber, decks, pale = (.20, .105, .05, 0), (.42, .29, .16, 0), (.62, .50, .30, 0)
+    if kind == 'ship_of_the_line':
+        hull(b, [(-2.35, .05, 1.30), (-2.0, .34, 1.16), (-1.2, .62, .96), (0, .70, .88), (1.05, .66, .96), (1.10, .66, 1.32), (2.0, .54, 1.52), (2.25, .46, 1.62)], timber, decks, stripe=pale)
+        b.sweep([(0, -2.2, 1.18), (0, -3.15, 1.78)], [.06, .025], 6, PLANKS, WOOD)
+        for y0, y1 in ((-3.0, -1.35), (-2.6, -1.25)): b.plate([(0, y0, 1.66 if y0 < -2.8 else 1.44), (0, y1, 1.15), (0, y1 + .1, 2.5 if y0 < -2.8 else 2.1)], CLOTH, LINEN)
+        for y, h in ((-1.15, 3.25), (.10, 3.65), (1.40, 3.0)): mast(b, y, .7, h, [(1.15, h * .52, 1.6), (h * .54, h * .75, 1.25), (h * .77, h * .92, .85)], LINEN)
+        b.block((0, -.40, 1.55), (.50, .02, .46), CLOTH, team())
+        for s in (-1, 1):
+            for z, w in ((.34, .60), (.62, .66)):
+                for i in range(8): y = -1.45 + i * .39; b.sweep([(s * (w - .08), y, z), (s * (w + .13), y, z + .01)], [.045, .04], 6, METAL, BLACK); b.block((s * (w + .015), y, z), (.03, .16, .15), PLASTER, second())
+        b.block((0, 2.27, 1.22), (.78, .06, .58), PLASTER, GOLD)
+        for x in (-.22, 0, .22): b.block((x, 2.31, 1.26), (.13, .02, .18), PLASTER, (.03, .05, .07, 0))
+        with b.part(FLAG): b.plate([(0, 2.35, 2.35), (0, 3.0, 2.28), (0, 3.0, 1.80), (0, 2.35, 1.86)], CLOTH, team())
+        b.sweep([(0, 2.3, 1.5), (0, 2.38, 2.40)], [.025, .02], 5, PLANKS, WOOD)
+    if kind == 'quinquereme':
+        hull(b, [(-2.75, .05, 1.05), (-2.25, .28, .80), (-1.3, .54, .62), (0, .62, .58), (1.3, .54, .66), (2.1, .32, 1.0), (2.45, .12, 1.45)], timber, decks, stripe=team())
+        b.sweep([(0, -2.6, .02), (0, -3.25, .06)], [.13, .02], 6, METAL, BRONZE); b.sweep([(0, 2.4, 1.4), (0, 2.7, 1.9), (0, 2.4, 2.2)], [.09, .08, .02], 6, PLANKS, team()); oars(b, 10, .54, .42, .85); oars(b, 9, .56, .26, .62)
+        mast(b, .15, .4, 2.75, [(1.1, 2.4, 1.8)], second()); b.block((0, -.28, 1.75), (.50, .02, .50), CLOTH, team()); mast(b, -1.75, .7, 1.9, [(1.15, 1.7, .8)], LINEN, flag=False)
+        b.block((0, -1.05, .98), (.66, .60, .72), PLANKS, WOOD)
+        for x in (-.26, 0, .26): b.block((x, -1.33, 1.42), (.14, .06, .16), PLANKS, WOOD); b.block((x, -.78, 1.42), (.14, .06, .16), PLANKS, WOOD)
+    return b
+
 MODELS = [(soldier, 'warrior spearman swordsman pikeman longswordsman archer longbowman crossbowman musketman rifleman infantry modern scout worker settler pilgrim scholar'),
           (rider, 'horseman knight horse_archer cavalry lancer general camel elephant chariot'),
           (machine, 'catapult trebuchet ram cannon artillery at_gun rocket_artillery gatling machine_gun tank modern_tank landship apc aa_gun sam robot helicopter rocket_part wagon'),
-          (ship, 'galley dromon caravel privateer frigate turtle_ship ironclad destroyer battleship missile_cruiser carrier submarine work_boat transport transport_modern')]
+          (ship, 'galley dromon caravel privateer frigate turtle_ship ironclad destroyer battleship missile_cruiser carrier submarine work_boat transport transport_modern'),
+          (unique_soldier, 'legion hoplite immortal jaguar mohawk landsknecht samurai berserker chukonu slinger musketeer janissary tercio minuteman ski foreign_legion'),
+          (unique_rider, 'keshik conquistador cataphract sipahi cossack hussar mandekalu'),
+          (unique_machine, 'panzer hwacha ballista'),
+          (unique_ship, 'ship_of_the_line quinquereme')]
 
 # People are giants compared to machines, but one has to recognize them
 SIZES = {soldier: 1.38, rider: 1.2, machine: 1.0, ship: 1.42}
+SIZES.update({unique_soldier: 1.38, unique_rider: 1.2, unique_machine: 1.0, unique_ship: 1.30})
 
 if __name__ == '__main__':
     built = []

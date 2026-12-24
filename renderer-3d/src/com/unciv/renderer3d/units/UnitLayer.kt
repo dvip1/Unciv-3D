@@ -329,7 +329,7 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
         if (model.isShip) return effects.wake(Vector3(x - directionX * 0.22f, TerrainField.WATER_LEVEL + 0.006f, -(y - directionY * 0.22f)), directionX, -directionY)
         val ground = height(x, y)
         if (ground < TerrainField.WATER_LEVEL || model == UnitModel.Helicopter) return
-        val amount = if (model.isVehicle) 1f else if (model in UnitModel.Horseman..UnitModel.Elephant) 0.8f else 0.45f
+        val amount = if (model.isVehicle) 1f else if (model.kind in UnitModel.Horseman..UnitModel.Elephant) 0.8f else 0.45f
         val side = (state.way * 977 + clock * 31) % 1f - 0.5f
         effects.dust(Vector3(x - directionX * 0.12f + directionY * side * 0.4f, ground + 0.02f, -(y - directionY * 0.12f - directionX * side * 0.4f)), amount)
     }
@@ -337,7 +337,7 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
     /** Very dark or saturated colors would leave nothing of the shape */
     private fun linear(value: Float) = 0.025f + 0.72f * value * value
 
-    private fun spacing(model: UnitModel) = when (model) {
+    private fun spacing(model: UnitModel) = when (model.kind) {
         UnitModel.Tank, UnitModel.ModernArmor, UnitModel.Landship, UnitModel.MechanizedInfantry, UnitModel.AntiAircraftGun, UnitModel.MobileSam,
         UnitModel.RocketArtillery, UnitModel.Elephant -> 0.42f
         UnitModel.Helicopter -> 0.52f
