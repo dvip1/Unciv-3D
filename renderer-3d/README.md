@@ -34,11 +34,12 @@ Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--qual
 `resources/models3d` and `resources/textures3d` are generated, so change the scripts rather than the files:
 
     python3 assets-src/make_textures.py <folder with Poly Haven maps>     # needs numpy and Pillow
-    blender --background --factory-startup --python assets-src/make_models.py       # likewise make_structures.py, make_cities.py, make_units.py
+    blender --background --factory-startup --python assets-src/make_models.py       # likewise make_structures.py, make_cities.py, make_wonders.py, make_units.py
 
 - Models: made by `make_models.py` (Blender 5.3). Occlusion is baked into vertex colors; `_lod1` is the version for far away.
 - Cities: `make_cities.py` makes the buildings by era, `CityPlan` decides what stands where. Size (4 steps by population), era of the owner and
   walls come from `CityLook`, which only holds what the 2D map shows of any known city. Lots decide for themselves, so growing only adds.
+- World wonders: `make_wonders.py`, placed by `CityPlan`. What a player may know of them follows the wonder overview.
 - Improvements, natural wonders: `make_structures.py`. Units: `make_units.py`; which unit uses which model is in `UnitModel.kt`.
 - Movement of units: `make_units.py` marks legs, arms, barrels, flags and rotors in the vertex colors, `UnitMotion` says how a model fights,
   and `unit.vert` moves them. `Fight` is the timeline of an attack, `UnitLayer` lets figures fall when they are hit, `BattleEffects` makes smoke,

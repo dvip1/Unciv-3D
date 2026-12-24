@@ -57,6 +57,7 @@ class ChunkHashes(private val map: MapSnapshot) {
         hash = hash * 63 + (tile.wonder?.ordinal ?: -1)
         hash = hash * 8191 + tile.roads
         hash = hash * 127 + (tile.city?.run { 1 + style.ordinal * 2 * (CityLook.LARGEST + 1) + size * 2 + if (walls) 1 else 0 } ?: 0)
+        for (wonder in tile.city?.wonders ?: emptyList()) hash = hash * 67 + wonder.ordinal
         for (flag in booleanArrayOf(tile.hasBottomRightRiver, tile.hasBottomRiver, tile.hasBottomLeftRiver, tile.visible, tile.pillaged))
             hash = hash * 2 + if (flag) 1 else 0
         return hash

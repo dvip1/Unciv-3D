@@ -21,6 +21,7 @@ import com.unciv.renderer3d.map.RenderTile
 import com.unciv.renderer3d.map.Road
 import com.unciv.renderer3d.map.Vegetation
 import com.unciv.renderer3d.map.Wonder
+import com.unciv.renderer3d.map.WorldWonder
 import com.unciv.renderer3d.map.normalizeWrapped
 import com.unciv.view.CivView
 import com.unciv.view.ForeignCityView
@@ -132,8 +133,10 @@ class MapSnapshot(tiles: Map<HexCoord, RenderTile>, override val wrapColumns: In
             )
         }
 
-        /** Population, defense and era are shown to everybody who knows of a city, whether or not it is in sight - see CityButton and TileSetStrings */
-        private fun getCityLook(city: ForeignCityView) = CityLook(CityLook.sizeOf(city.getPopulationCount()), getStyle(city.owningCiv().getEra()), city.hasWalls())
+        /** Population, defense and era are shown to everybody who knows of a city, whether or not it is in sight - see CityButton and TileSetStrings.
+         *  So are its wonders, in WonderOverviewTab. */
+        private fun getCityLook(city: ForeignCityView) = CityLook(CityLook.sizeOf(city.getPopulationCount()), getStyle(city.owningCiv().getEra()), city.hasWalls(),
+            city.getBuiltWonders().mapNotNull { WorldWonder.of(it) }.distinct().sorted())
 
         private fun getStyle(era: Era): CityStyle = cityStyles[era.name] ?: when (era.eraNumber) { // Eras of mods, most of which start with those we know
             in 0..5 -> CityStyle.values()[era.eraNumber]

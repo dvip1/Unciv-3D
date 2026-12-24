@@ -41,13 +41,31 @@ enum class Wonder(val title: String, val inWater: Boolean = false) {
     }
 }
 
+/** Wonders built in cities, as far as there is anything to be seen of them */
+enum class WorldWonder(val title: String) {
+    Pyramids("The Pyramids"), Stonehenge("Stonehenge"), Artemis("Temple of Artemis"), GreatLibrary("The Great Library"), Mausoleum("Mausoleum of Halicarnassus"),
+    Zeus("Statue of Zeus"), Lighthouse("The Great Lighthouse"), HangingGardens("Hanging Gardens"), TerracottaArmy("Terracotta Army"), Oracle("The Oracle"),
+    Petra("Petra"), GreatWall("Great Wall"), Colossus("Colossus"), HagiaSophia("Hagia Sophia"), Djenne("Great Mosque of Djenne"),
+    ChichenItza("Chichen Itza"), MachuPicchu("Machu Picchu"), AngkorWat("Angkor Wat"), Alhambra("Alhambra"), NotreDame("Notre Dame"),
+    SistineChapel("Sistine Chapel"), ForbiddenPalace("Forbidden Palace"), LeaningTower("Leaning Tower of Pisa"), Himeji("Himeji Castle"), TajMahal("Taj Mahal"),
+    PorcelainTower("Porcelain Tower"), Kremlin("Kremlin"), Louvre("The Louvre"), BigBen("Big Ben"), BrandenburgGate("Brandenburg Gate"),
+    Eiffel("Eiffel Tower"), Liberty("Statue of Liberty"), Neuschwanstein("Neuschwanstein"), Cristo("Cristo Redentor"), Pentagon("Pentagon"),
+    SydneyOpera("Sydney Opera House"), CnTower("CN Tower"), UnitedNations("United Nations");
+
+    companion object {
+        private val byTitle = values().associateBy { it.title }
+        fun of(title: String) = byTitle[title]
+    }
+}
+
 enum class Road { None, Road, Railroad }
 
 /** How cities of an era are built */
 enum class CityStyle { Ancient, Classical, Medieval, Renaissance, Industrial, Modern, Future }
 
-/** @property size 1 to [LARGEST] */
-data class CityLook(val size: Int = 3, val style: CityStyle = CityStyle.Classical, val walls: Boolean = false) {
+/** @property size 1 to [LARGEST]
+ *  @property wonders in the order of the enum */
+data class CityLook(val size: Int = 3, val style: CityStyle = CityStyle.Classical, val walls: Boolean = false, val wonders: List<WorldWonder> = emptyList()) {
     companion object {
         const val LARGEST = 4
         fun sizeOf(population: Int) = if (population < 5) 1 else if (population < 10) 2 else if (population < 17) 3 else LARGEST

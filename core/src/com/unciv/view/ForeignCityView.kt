@@ -56,6 +56,8 @@ open class ForeignCityView(protected open val city: City,
     }
     @Readonly fun getTiles(): Sequence<TileView> = city.getTiles().map { gameView.tileMapView.getTile(it) }
     @Readonly fun canBombard(): Boolean = city.canBombard()
+    /** World wonders. Everybody who has explored the city can look these up in the wonder overview. */
+    @Readonly fun getBuiltWonders(): List<String> = city.cityConstructions.getBuiltBuildings().filter { it.type == Building.BuildingType.Wonder }.map { it.name }.toList()
     /** Walls and their successors. Like [getDefendingStrength], which they are part of, this is known to everybody. */
     @Readonly fun hasWalls(): Boolean = city.cityConstructions.getBuiltBuildings().any { it.cityStrength > 0 && it.type == Building.BuildingType.Building }
     @Readonly fun getBombardRange(): Int = city.getBombardRange()

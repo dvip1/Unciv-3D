@@ -1,6 +1,7 @@
 package com.unciv.renderer3d.terrain
 
 import com.unciv.renderer3d.map.Wonder
+import com.unciv.renderer3d.map.WorldWonder
 
 /** Models in resources/models3d, see assets-src/make_models.py, make_structures.py and make_cities.py */
 enum class PropType(val file: String, val model: String) {
@@ -34,7 +35,18 @@ enum class PropType(val file: String, val model: String) {
     Fuji("wonders", "fuji"), Kilimanjaro("wonders", "kilimanjaro"), Krakatoa("wonders", "krakatoa"), Gibraltar("wonders", "gibraltar"),
     Potosi("wonders", "potosi"), Kailash("wonders", "kailash"), Sinai("wonders", "sinai"), SriPada("wonders", "sri_pada"),
     Uluru("wonders", "uluru"), GrandMesa("wonders", "grand_mesa"), Crater("wonders", "crater"), Geyser("wonders", "geyser"),
-    ElDorado("wonders", "el_dorado"), Solomon("wonders", "solomon"), Fountain("wonders", "fountain");
+    ElDorado("wonders", "el_dorado"), Solomon("wonders", "solomon"), Fountain("wonders", "fountain"),
+
+    Pyramids("world_wonders", "pyramids"), Stonehenge("world_wonders", "stonehenge"), Artemis("world_wonders", "artemis"), GreatLibrary("world_wonders", "great_library"),
+    Mausoleum("world_wonders", "mausoleum"), Zeus("world_wonders", "zeus"), Lighthouse("world_wonders", "lighthouse"), HangingGardens("world_wonders", "hanging_gardens"),
+    TerracottaArmy("world_wonders", "terracotta_army"), Oracle("world_wonders", "oracle"), Petra("world_wonders", "petra"), GreatWall("world_wonders", "great_wall"),
+    Colossus("world_wonders", "colossus"), HagiaSophia("world_wonders", "hagia_sophia"), Djenne("world_wonders", "djenne"), ChichenItza("world_wonders", "chichen_itza"),
+    MachuPicchu("world_wonders", "machu_picchu"), AngkorWat("world_wonders", "angkor_wat"), Alhambra("world_wonders", "alhambra"), NotreDame("world_wonders", "notre_dame"),
+    SistineChapel("world_wonders", "sistine_chapel"), ForbiddenPalace("world_wonders", "forbidden_palace"), LeaningTower("world_wonders", "leaning_tower"), Himeji("world_wonders", "himeji"),
+    TajMahal("world_wonders", "taj_mahal"), PorcelainTower("world_wonders", "porcelain_tower"), Kremlin("world_wonders", "kremlin"), Louvre("world_wonders", "louvre"),
+    BigBen("world_wonders", "big_ben"), BrandenburgGate("world_wonders", "brandenburg_gate"), Eiffel("world_wonders", "eiffel"), Liberty("world_wonders", "liberty"),
+    Neuschwanstein("world_wonders", "neuschwanstein"), Cristo("world_wonders", "cristo"), Pentagon("world_wonders", "pentagon"), SydneyOpera("world_wonders", "sydney_opera"),
+    CnTower("world_wonders", "cn_tower"), UnitedNations("world_wonders", "united_nations");
 
     /** Not worth a shadow from far away */
     val small get() = this in Bush..Rock1
@@ -44,5 +56,6 @@ enum class PropType(val file: String, val model: String) {
 
     companion object {
         fun of(wonder: Wonder) = valueOf(wonder.name)
+        fun of(wonder: WorldWonder) = valueOf(wonder.name)
     }
 }

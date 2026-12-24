@@ -5,6 +5,7 @@ import com.unciv.logic.map.HexCoord
 import com.unciv.renderer3d.map.Biome
 import com.unciv.renderer3d.map.CityLook
 import com.unciv.renderer3d.map.CityStyle
+import com.unciv.renderer3d.map.WorldWonder
 import com.unciv.renderer3d.map.Feature
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.Improvement
@@ -60,6 +61,9 @@ class ShowcaseMap : RenderMap {
         for (row in CITY_ROW until CITY_ROW + 10) for (column in 0 until COLUMNS) set(column, row, RenderTile(if (row == CITY_ROW + 9) Biome.Coast else Biome.Grass))
         for (style in CityStyle.values()) for (size in 1..CityLook.LARGEST)
             set(1 + style.ordinal * 3, CITY_ROW + size * 2, RenderTile(Biome.Grass, city = CityLook(size, style, walls = size == 2 || size == 4)))
+        for (row in WONDER_ROW until WONDER_ROW + 5) for (column in 0 until COLUMNS) set(column, row, RenderTile(Biome.Grass))
+        for ((i, wonders) in WorldWonder.values().toList().chunked(5).withIndex())
+            set(1 + i % 8 * 3, WONDER_ROW + 1, RenderTile(Biome.Grass, city = CityLook(1 + i % 4, CityStyle.values()[(i * 6 / 7).coerceAtMost(6)], walls = i % 3 == 1, wonders = wonders)))
         for (row in UNIT_ROW until UNIT_ROW + 5) for (column in 0 until COLUMNS) set(column, row, RenderTile(if (row < UNIT_ROW + 3) Biome.Grass else Biome.Coast))
     }
 
@@ -101,9 +105,10 @@ class ShowcaseMap : RenderMap {
 
     companion object {
         const val COLUMNS = 24
-        const val ROWS = 36
+        const val ROWS = 41
         const val UNIT_ROW = 19
         const val CITY_ROW = 25
+        const val WONDER_ROW = 36
         fun at(column: Int, row: Int) = HexGeometry.fromColumnRow(column - COLUMNS / 2, ROWS / 2 - row)
     }
 }

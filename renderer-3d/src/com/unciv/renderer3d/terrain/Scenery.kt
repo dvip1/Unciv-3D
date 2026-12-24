@@ -178,7 +178,16 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
         val level = center.height
         val fog = center.fog
         addHarbour(hex, city, fog)
-        for (building in CityPlan(city) { random(hex, 30000 + it) }.buildings) {
+        // Reach out a bit beyond level ground
+        fun isBuildable(x: Float, y: Float): Boolean {
+            if (isTaken(x, y, CityPlan.WONDER_RADIUS * 0.8f)) return false
+            return (0 until 8).all { i ->
+                val angle = i * PI.toFloat() / 4
+                val ground = land(hex, x + cos(angle) * CityPlan.WONDER_RADIUS * 0.9f, y + sin(angle) * CityPlan.WONDER_RADIUS * 0.9f, 0.17f)
+                ground != null && abs(ground.height - level) < 0.035f
+            }
+        }
+        for (building in CityPlan(city, ::isBuildable) { random(hex, 30000 + it) }.buildings) {
             var height = level
             if (building.outside) { // On whatever ground there is, avoiding rivers, coasts and roads
                 if (isTaken(building.x, building.y, 0.045f)) continue

@@ -8,12 +8,13 @@
 
 - **B. Sound** (3D map only, so 2D sounds as before): 8 ambience loops (wind, forest, jungle, sea, river, town, industry, traffic) mixed by what is in view and zoom, following the "City sounds" volume; 8 movement and 4 impact sounds, and a soft click, following the effects volume. All cut from CC0 recordings (`docs/Credits.md`, "Sounds of the 3D map"). Unexplored land is silent, cities are only heard in sight. Checked by analysis (loudness, clipping, loop seams, ends) and by recording the output of a game: ambience plays steadily, pauses in menus, never clips. **Nobody has listened to them yet.**
 - **C. Animation**: melee, bow, gun, cannon, rocket, catapult and trebuchet attacks; arrows, stones, cannonballs, rockets and torpedoes in the air; muzzle smoke, dust, splashes, explosions; units walk up to their enemy, and figures fall when the blow lands, not before; wrecks and sinking ships; ship wakes, dust when marching; idle breathing, banners, bobbing ships, turning rotors, working workers (only with continuous rendering on). Units now take 0.65 to 1.5 s for a move in 3D rather than 0.5 s. Sandbox: `--showcase --battle`. Pictures: `docs/overnight/battle-*.jpg`.
+- **D. World wonders**: 38 original models (all with a physical form; not Great Firewall and Hubble), at the edge of their city, or inside it where there is no level ground around. Everybody who has explored a city can look its wonders up in the wonder overview, so the map shows them by the same rule. Up to 14 per city. Sandbox: `--showcase --views=world`. Pictures: `docs/overnight/wonders-*.jpg`.
 
 ## In progress
-- D: world wonders
+- E: graphics settings
 
 ## Next
-- D to L
+- E to L
 
 ## Decisions
 - Cities: size steps are population 1-4, 5-9, 10-16, 17+. Population, defense strength and era are visible to everybody on the 2D map (city button, tile images), also in fog, so the 3D city uses these three and nothing else. Buildings other than walls are not public and not shown. Atomic uses the modern look, information the future one.

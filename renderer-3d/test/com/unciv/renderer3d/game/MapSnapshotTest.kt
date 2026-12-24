@@ -26,6 +26,7 @@ import com.unciv.renderer3d.map.Improvement
 import com.unciv.renderer3d.map.Relief
 import com.unciv.renderer3d.map.Road
 import com.unciv.renderer3d.map.Vegetation
+import com.unciv.renderer3d.map.WorldWonder
 import com.unciv.renderer3d.terrain.ChunkData
 import com.unciv.renderer3d.terrain.ChunkKey
 import com.unciv.renderer3d.map.normalizeWrapped
@@ -166,8 +167,18 @@ class MapSnapshotTest {
         greece.tech.addTechnology("Theology")
         assertEquals(CityStyle.Medieval, look()!!.style)
         assertFalse(ChunkHashes(before).chunks == ChunkHashes(game.snapshot()).chunks)
+        val withoutWonders = game.snapshot()
+        for (building in listOf("The Pyramids", "National College", "Library")) city.cityConstructions.addBuilding(building)
+        assertEquals(listOf(WorldWonder.Pyramids), look()!!.wonders) // The others are nobody else's business
+        assertFalse(ChunkHashes(withoutWonders).chunks == ChunkHashes(game.snapshot()).chunks)
         tile.setExplored(game.player, false)
         assertNull(game.snapshot().get(tile))
+    }
+
+    @Test
+    fun `world wonders have the names of the rulesets`() {
+        val names = RulesetCache.values.flatMap { it.buildings.keys }.toSet()
+        assertEquals(emptyList<String>(), WorldWonder.values().map { it.title }.filter { it !in names })
     }
 
     @Test
