@@ -2,6 +2,7 @@ package com.unciv.ui.screens.worldscreen.minimap
 
 import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.graphics.g2d.Batch
+import com.badlogic.gdx.math.MathUtils
 import com.badlogic.gdx.math.Rectangle
 import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.scenes.scene2d.Actor
@@ -9,15 +10,20 @@ import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.InputEvent
 import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.ui.Image
+import com.badlogic.gdx.utils.Align
 import com.unciv.logic.civilization.Civilization
 import com.unciv.logic.map.MapShape
 import com.unciv.logic.map.MapSize
 import com.unciv.ui.components.NonTransformGroup
+import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.input.UncivActorGestureListener
+import com.unciv.ui.components.input.onClick
 import com.unciv.ui.images.ClippingImage
 import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.screens.worldscreen.worldmap.WorldMapHolder
+import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
 import yairm210.purity.annotations.Readonly
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -33,6 +39,9 @@ class Minimap(val mapHolder: WorldMapHolder, minimapSize: Int, private val civIn
 
     private val minimapTiles: List<MinimapTile>
     private val scrollPositionIndicators: List<ClippingImage>
+
+    /** Shows that the 3D map is not seen from the south, and turns it back when clicked. `null` in 2D. */
+    private val compass = if (mapHolder.projection3D != null) createCompass() else null
 
     private var tileSize = 0f
     private var tileMapWidth = 0f
@@ -75,6 +84,8 @@ class Minimap(val mapHolder: WorldMapHolder, minimapSize: Int, private val civIn
         scrollPositionIndicators = createScrollPositionIndicators()
         scrollPositionIndicators.forEach(scrollIndicatorLayer::addActor)
         addActor(scrollIndicatorLayer)
+
+        compass?.let(::addActor)
 
         mapHolder.onViewportChangedListener = ::updateScrollPosition
         addClickListener()
@@ -187,6 +198,27 @@ class Minimap(val mapHolder: WorldMapHolder, minimapSize: Int, private val civIn
         })
     }
 
+    private fun createCompass() = Group().apply {
+        val size = 34f
+        setSize(size, size)
+        setPosition(5f, 5f)
+        setOrigin(size / 2, size / 2)
+        addActor(ImageGetter.getCircle(Hud3D.brightGold, size))
+        val dial = ImageGetter.getCircle(ImageGetter.CHARCOAL, size - 3f)
+        dial.setPosition(size / 2, size / 2, Align.center)
+        addActor(dial)
+        val north = "N".toLabel(Hud3D.brightGold, 16, hideIcons = true)
+        north.pack()
+        north.setPosition(size / 2, size - 3f, Align.top)
+        addActor(north)
+        val hub = ImageGetter.getCircle(Hud3D.brightGold, 5f)
+        hub.setPosition(size / 2, size * 0.22f, Align.center)
+        addActor(hub)
+        children.forEach { it.touchable = Touchable.disabled }
+        isVisible = false
+        onClick { mapHolder.projection3D?.resetRotation() }
+    }
+
     private fun createMinimapTiles(tileSize: Float): List<MinimapTile> {
         val tiles = ArrayList<MinimapTile>(mapHolder.tileMap.tileList.size / 5) // at most 4 resizes
         val pad = if (mapHolder.tileMap.mapParameters.shape != MapShape.rectangular)
@@ -211,6 +243,7 @@ class Minimap(val mapHolder: WorldMapHolder, minimapSize: Int, private val civIn
         val listener = object : UncivActorGestureListener() {
             override fun tap(event: InputEvent?, x: Float, y: Float, count: Int, button: Int) {
                 // tileLayer is at (0,0) with no transform so Minimap coordinates == tileLayer coordinates
+                if (compass != null && event?.target === compass) return
                 val image = tileLayer.hit(x, y, true) as? Image ?: return
                 val tile = imageToTile[image]?.tile ?: return
                 mapHolder.setCenterPosition(tile.position)
@@ -263,6 +296,16 @@ class Minimap(val mapHolder: WorldMapHolder, minimapSize: Int, private val civIn
         miniViewport.y += (tileLayer.height - tileMapHeight) * 0.5f
         // This _could_ place parts of the 'camera' icon outside the minimap if it were a standard Image, thus the ClippingImage helper class
         scrollPositionIndicators[0].setViewport(miniViewport)
+
+        if (compass != null) {
+            val degrees = WorldMapRenderer3D.yaw * MathUtils.radiansToDegrees
+            for (indicator in scrollPositionIndicators) {
+                indicator.setOrigin(miniViewport.width / 2, miniViewport.height / 2)
+                indicator.rotation = degrees
+            }
+            compass.rotation = -degrees
+            compass.isVisible = abs(degrees) > 0.5f
+        }
 
         // If world wrap enabled, draw another 2 viewports at proper offset to simulate wrapping
         if (scrollPositionIndicators.size != 1) {

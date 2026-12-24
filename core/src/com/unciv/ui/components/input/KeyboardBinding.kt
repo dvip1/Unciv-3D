@@ -95,6 +95,9 @@ enum class KeyboardBinding(
     ToggleImprovementDisplay(Category.WorldScreen, KeyCharAndCode.UNKNOWN),
     ZoomIn(Category.WorldScreen, Input.Keys.NUMPAD_ADD),
     ZoomOut(Category.WorldScreen, Input.Keys.NUMPAD_SUBTRACT),
+    RotateMapLeft(Category.WorldScreen, "Rotate 3D map left", KeyCharAndCode(Input.Keys.LEFT_BRACKET)),
+    RotateMapRight(Category.WorldScreen, "Rotate 3D map right", KeyCharAndCode(Input.Keys.RIGHT_BRACKET)),
+    ResetMapRotation(Category.WorldScreen, "3D map: North up", KeyCharAndCode(Input.Keys.BACKSLASH)),
 
     // Map Panning - separate to get own expander. Map editor use will need to check this - it's arrows only
     PanUp(Category.MapPanning, Input.Keys.UP),

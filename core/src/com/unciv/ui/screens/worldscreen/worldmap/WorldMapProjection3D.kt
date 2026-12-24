@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.worldscreen.worldmap
 
+import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.math.Matrix4
 import com.badlogic.gdx.math.Vector2
@@ -17,10 +18,14 @@ import com.unciv.ui.components.widgets.UnitIconGroup
 import com.unciv.view.CivView
 import com.unciv.view.CombatantView
 import com.unciv.view.ForeignMapUnitView
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -66,8 +71,9 @@ internal class WorldMapProjection3D(
         val onStage = Vector2()
     }
 
-    /** From north to south, so nearer ones get drawn over those farther away */
-    private val tiles = tileGroups.map { ProjectedTile(it) }.sortedByDescending { it.worldY }
+    /** From the farthest to the nearest, so these get drawn last. See [sortTiles]. */
+    private var tiles = tileGroups.map { ProjectedTile(it) }.sortedByDescending { it.worldY }
+    private var sortedForYaw = 0f
     private val tilesByGroup = tiles.associateBy { it.group }
     private val tilesByPosition = tiles.associateBy { it.position }
 
@@ -140,8 +146,61 @@ internal class WorldMapProjection3D(
     fun getVerticalForeshortening(): Float {
         val x = cameraX()
         val y = cameraY()
-        val length = project(x, y + 0.5f, 0f).y - project(x, y - 0.5f, 0f).y
+        val forwardX = -sin(yaw) / 2
+        val forwardY = cos(yaw) / 2
+        val length = project(x + forwardX, y + forwardY, 0f).y - project(x - forwardX, y - forwardY, 0f).y
         return (length / (mapHolder.scaleY * HEX_RADIUS)).coerceIn(0.2f, 1f)
+    }
+
+    /** What dragging the ground on the screen means for the flat map */
+    fun toMapDirection(deltaX: Float, deltaY: Float): Vector2 {
+        val away = deltaY / getVerticalForeshortening()
+        return Vector2(deltaX * cos(yaw) - away * sin(yaw), deltaX * sin(yaw) + away * cos(yaw))
+    }
+
+    private val yaw get() = WorldMapRenderer3D.yaw
+
+    /** Turns the camera around what it looks at, counterclockwise for positive [radians] */
+    fun rotateBy(radians: Float, smoothly: Boolean = false) {
+        WorldMapRenderer3D.targetYaw += radians
+        if (!smoothly) WorldMapRenderer3D.yaw = WorldMapRenderer3D.targetYaw
+        onRotated()
+    }
+
+    /** To the next multiple of [STEPS_PER_TURN], so a few steps always lead back to north */
+    fun rotateStep(direction: Int) {
+        val step = 2 * PI.toFloat() / STEPS_PER_TURN
+        rotateBy((round(WorldMapRenderer3D.targetYaw / step) + direction) * step - WorldMapRenderer3D.targetYaw, true)
+    }
+
+    /** North up again, the shorter way */
+    fun resetRotation() {
+        val turn = 2 * PI.toFloat()
+        WorldMapRenderer3D.yaw -= round(yaw / turn) * turn
+        WorldMapRenderer3D.targetYaw = 0f
+        onRotated()
+    }
+
+    private fun updateRotation() {
+        val target = WorldMapRenderer3D.targetYaw
+        if (yaw == target) return
+        // There may have been a long time without any frames before
+        val blend = 1 - exp(-min(Gdx.graphics.deltaTime, 1 / 30f) * 10)
+        WorldMapRenderer3D.yaw = if (abs(target - yaw) < 0.002f) target else yaw + (target - yaw) * blend
+        onRotated()
+    }
+
+    private fun onRotated() {
+        mapHolder.onViewportChanged()
+        Gdx.graphics.requestRendering()
+    }
+
+    private fun sortTiles() {
+        if (abs(yaw - sortedForYaw) < 0.02f) return
+        sortedForYaw = yaw
+        val forwardX = -sin(yaw)
+        val forwardY = cos(yaw)
+        tiles = tiles.sortedByDescending { (it.worldX + it.shiftX) * forwardX + it.worldY * forwardY }
     }
 
     private fun cameraX() = (mapHolder.visualScrollX - originX) / HEX_RADIUS
@@ -151,9 +210,10 @@ internal class WorldMapProjection3D(
     fun drawLandscape(batch: Batch) {
         if (!hasMap) return
         val stage = mapHolder.stage
+        updateRotation()
         batch.end()
         guarded {
-            renderer.setCamera(cameraX(), cameraY(), mapHolder.scaleX * HEX_RADIUS, stage.width, stage.height)
+            renderer.setCamera(cameraX(), cameraY(), mapHolder.scaleX * HEX_RADIUS, yaw, stage.width, stage.height)
             renderer.setUnits(collectUnits())
             overlays.update()
             renderer.render()
@@ -199,6 +259,7 @@ internal class WorldMapProjection3D(
             project(tile.worldX + tile.shiftX, tile.worldY, tile.height)
             tile.onStage.set(point.x, point.y)
         }
+        sortTiles()
     }
 
     /** Projects to stage coordinates, returning [point]. Its z is beyond 1 if there is no valid projection. */
@@ -346,8 +407,9 @@ internal class WorldMapProjection3D(
         }
     }
 
+    /** @param offsetY Away from the camera */
     private fun projectToVector(tile: ProjectedTile, offsetY: Float, lift: Float) =
-        project(tile.worldX + tile.shiftX, tile.worldY + offsetY, tile.height + lift).let { Vector2(it.x, it.y) }
+        project(tile.worldX + tile.shiftX - offsetY * sin(yaw), tile.worldY + offsetY * cos(yaw), tile.height + lift).let { Vector2(it.x, it.y) }
 
     /** Puts the point of the tile that is horizontally centered and at [referenceY] at [onStage] */
     private fun place(anchor: Anchor, onStage: Vector2, referenceY: Float) {
@@ -380,6 +442,7 @@ internal class WorldMapProjection3D(
         /** Distance from the center of a hex to its corners in a [TileGroupMap] */
         const val HEX_RADIUS = 0.8f * TileGroupMap.groupSize
         const val MIN_UPRIGHT_SCALE = 0.8f
+        const val STEPS_PER_TURN = 8
         /** Slightly above flat land. The same for hills, as roads of neighboring tiles would not fit together otherwise. */
         const val LYING_HEIGHT = 0.18f
         /** Above the heads of riders */

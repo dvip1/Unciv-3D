@@ -248,11 +248,8 @@ open class ZoomableScrollPane(
                 isZooming = true
                 onZoomStartListener?.invoke()
             }
-            scrollTo(
-                scrollX - translation.x / scaleX,
-                scrollY + translation.y / scaleY,
-                true
-            )
+            val moved = toMapDirection(translation.x / scaleX, translation.y / scaleY)
+            scrollTo(scrollX - moved.x, scrollY + moved.y, true)
             zoom(scaleX * scaleChange)
         }
 
@@ -306,8 +303,7 @@ open class ZoomableScrollPane(
                 onPanStartListener?.invoke()
             }
             setScrollbarsVisible(true)
-            scrollX = restrictX(deltaX)
-            scrollY = restrictY(deltaY)
+            dragged(deltaX, deltaY)
 
             //clamp() call is missing here but it doesn't seem to make any big difference in this case
 
@@ -321,6 +317,16 @@ open class ZoomableScrollPane(
         }
     }
 
+    /** Called while the content is being dragged */
+    protected open fun dragged(deltaX: Float, deltaY: Float) {
+        val moved = toMapDirection(deltaX, deltaY)
+        scrollX = restrictX(moved.x)
+        scrollY = restrictY(moved.y)
+    }
+
+    /** Converts a movement on screen to one of the content, for when these are not the same */
+    protected open fun toMapDirection(deltaX: Float, deltaY: Float) = Vector2(deltaX, deltaY)
+
     open fun restrictX(deltaX: Float): Float = scrollX - deltaX
     open fun restrictY(deltaY: Float): Float = scrollY + deltaY
 
@@ -333,8 +339,9 @@ open class ZoomableScrollPane(
     fun doKeyOrMousePanning(deltaX: Float, deltaY: Float) {
         if (deltaX == 0f && deltaY == 0f) return
         val amountToMove = mapPanningSpeed / scaleX
-        scrollX = restrictX(deltaX * amountToMove)
-        scrollY = restrictY(deltaY * amountToMove)
+        val moved = toMapDirection(deltaX * amountToMove, deltaY * amountToMove)
+        scrollX = restrictX(moved.x)
+        scrollY = restrictY(moved.y)
         updateVisualScroll()
     }
 

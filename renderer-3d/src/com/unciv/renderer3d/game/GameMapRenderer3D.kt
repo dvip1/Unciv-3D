@@ -106,10 +106,10 @@ class GameMapRenderer3D : WorldMapRenderer3D {
     private fun getScale(zoom: Float, viewHeight: Float) =
         viewHeight / (2 * StrategyCamera.distance(zoom) * tan(Math.toRadians(camera.fieldOfView / 2.0)).toFloat())
 
-    override fun setCamera(worldX: Float, worldY: Float, scale: Float, viewWidth: Float, viewHeight: Float) {
+    override fun setCamera(worldX: Float, worldY: Float, scale: Float, yaw: Float, viewWidth: Float, viewHeight: Float) {
         camera.viewportWidth = Gdx.graphics.backBufferWidth.toFloat()
         camera.viewportHeight = Gdx.graphics.backBufferHeight.toFloat()
-        camera.jump(worldX, worldY, getZoom(scale, viewHeight))
+        camera.jump(worldX, worldY, getZoom(scale, viewHeight), yaw)
         camera.update(0f)
     }
 

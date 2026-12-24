@@ -9,6 +9,7 @@ import com.unciv.view.isPreparingAirSweep
 import com.unciv.view.isPreparingParadrop
 import com.badlogic.gdx.Application
 import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.Input
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.scenes.scene2d.actions.Actions
@@ -756,6 +757,15 @@ class WorldMapHolder(
             super.reloadMaxZoom()
     }
 
+    override fun toMapDirection(deltaX: Float, deltaY: Float) =
+        projection3D?.toMapDirection(deltaX, deltaY) ?: super.toMapDirection(deltaX, deltaY)
+
+    override fun dragged(deltaX: Float, deltaY: Float) {
+        val projection3D = projection3D
+        if (projection3D == null || !Gdx.input.isButtonPressed(Input.Buttons.MIDDLE)) return super.dragged(deltaX, deltaY)
+        projection3D.rotateBy(deltaX * ROTATION_PER_PIXEL * scaleX)
+    }
+
     override fun restrictX(deltaX: Float): Float {
         var result = scrollX - deltaX
         if (worldScreen.selectedGameView.spectatorMode) return result
@@ -776,7 +786,7 @@ class WorldMapHolder(
     }
 
     override fun restrictY(deltaY: Float): Float {
-        var result = scrollY + deltaY / (projection3D?.getVerticalForeshortening() ?: 1f)
+        var result = scrollY + deltaY
         if (worldScreen.selectedGameView.spectatorMode) return result
 
         val exploredRegion = worldScreen.selectedGameView.civView.getCiv().exploredRegion
@@ -799,4 +809,9 @@ class WorldMapHolder(
     // For debugging purposes
     override fun act(delta: Float) = super.act(delta)
     override fun clear() = super.clear()
+
+    private companion object {
+        /** In radians, for dragging the 3D map */
+        const val ROTATION_PER_PIXEL = 0.005f
+    }
 }

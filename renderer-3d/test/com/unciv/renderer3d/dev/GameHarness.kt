@@ -4,6 +4,7 @@
 package com.unciv.renderer3d.dev
 
 import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.Input
 import com.badlogic.gdx.files.FileHandle
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.Pixmap
@@ -202,12 +203,12 @@ object GameHarness {
     }
 
     /** Presses the drag along the ground, like a player would */
-    private fun drag(dx: Int, dy: Int) {
+    private fun drag(dx: Int, dy: Int, button: Int = 0) {
         val x = Gdx.graphics.width / 2
         val y = Gdx.graphics.height / 2
-        onGL { Gdx.input.inputProcessor.touchDown(x, y, 0, 0) }
+        onGL { Gdx.input.inputProcessor.touchDown(x, y, 0, button) }
         for (step in 1..10) onGL { Gdx.input.inputProcessor.touchDragged(x + dx * step / 10, y + dy * step / 10, 0) }
-        onGL { Gdx.input.inputProcessor.touchUp(x + dx, y + dy, 0, 0) }
+        onGL { Gdx.input.inputProcessor.touchUp(x + dx, y + dy, 0, button) }
         Thread.sleep(200)
     }
 
@@ -269,6 +270,7 @@ object GameHarness {
         scroll(1f, 5)
         drag(200, 100)
         capture("panned")
+        checkRotation()
 
         onGL { Gdx.graphics.setWindowedMode(1100, 800) }
         Thread.sleep(1500)
@@ -312,6 +314,42 @@ object GameHarness {
         }
         check("clicks select the right tile: $hits of ${targets.size}", hits == targets.size && targets.isNotEmpty())
         closePopups()
+    }
+
+    /** Everything has to work from any side */
+    private fun checkRotation() {
+        fun rotation() = onGL { WorldMapRenderer3D.yaw }
+        fun press(key: Int) { onGL { Gdx.input.inputProcessor.keyDown(key); Gdx.input.inputProcessor.keyUp(key) }; Thread.sleep(200) }
+        fun compass() = onGL { world.minimapWrapper.minimap.children.last() }
+        if (onGL { map.projection3D } == null) {
+            press(Input.Keys.LEFT_BRACKET)
+            return check("2D does not rotate", rotation() == 0f)
+        }
+        for (turn in 1..3) {
+            press(Input.Keys.LEFT_BRACKET)
+            waitFor("rotation") { WorldMapRenderer3D.yaw == WorldMapRenderer3D.targetYaw }
+            settle("rotated")
+            capture("rotated-$turn")
+            checkClicks()
+            // The ground follows the pointer, unless that's where the known world ends
+            onGL { map.setCenterPosition(world.viewingCiv.getCapital()!!.location.toHexCoord(), immediately = true, selectUnit = false) }
+            Thread.sleep(300)
+            val tile = onGL { world.gameInfo.tileMap.values.minByOrNull { val at = screenPosition(it); at.dst(Gdx.graphics.width / 2f, Gdx.graphics.height / 2f) }!! }
+            val before = onGL { screenPosition(tile) }
+            drag(90, 0)
+            drag(0, 60)
+            val after = onGL { screenPosition(tile) }
+            println("HARNESS dragged ${after.x - before.x}, ${after.y - before.y} rather than 90, 60")
+            check("the map follows the pointer", kotlin.math.abs(after.x - before.x - 90) < 30 && kotlin.math.abs(kotlin.math.abs(after.y - before.y) - 60) < 25 )
+        }
+        val scrolled = onGL { map.scrollX to map.scrollY }
+        val turned = rotation()
+        drag(100, 0, Input.Buttons.MIDDLE)
+        check("dragging with the middle button turns the map", rotation() - turned > 0.2f && onGL { map.scrollX to map.scrollY } == scrolled)
+        check("compass shown", compass().isVisible)
+        click(compass())
+        waitFor("north") { WorldMapRenderer3D.yaw == 0f }
+        check("compass hidden again", !compass().isVisible)
     }
 
     private fun checkMoveAndCity() {
@@ -587,17 +625,21 @@ object GameHarness {
     /** In 3D improvements are models, and only need an icon if the player wants that */
     private fun checkIcons() {
         fun count() = onGL { map.tileGroups.values.count { it.layerImprovement.improvementIcon?.isVisible == true } }
+        fun withModel() = onGL { map.tileGroups.values.filter { it.layerImprovement.improvementIcon?.isVisible == true }
+            .mapNotNull { it.tileView.getShownImprovement() }.filter { WorldMapRenderer3D.getIfEnabled()?.hasModel(it) == true } }
         fun show(value: Boolean) {
             onGL { UncivGame.Current.settings.showImprovementIcons3D = value; world.shouldUpdate = true }
             Thread.sleep(500)
         }
         val without = count()
+        val needless = withModel()
         show(true)
         val with = count()
         capture("improvement-icons")
         show(false)
         if (onGL { WorldMapRenderer3D.getIfEnabled() } == null) check("2D always has icons of improvements: $without, $with", without == with && with > 20)
-        else check("icons of improvements: $without rather than $with", without < 5 && with > 20)
+        else check("icons of improvements: $without rather than $with", without < 10 && with > 20)
+        check("no icons where there are models: $needless", needless.isEmpty())
     }
 
     private fun checkQuality() {
@@ -680,7 +722,11 @@ object GameHarness {
         check("the attack was deadly", defender.isDestroyed)
         if (renderer == null) return
         check("$mostFallen figures fell", mostFallen > 0)
-        waitFor("end of the animation") { !renderer.isAnimating }
+        // Counted in frames, as these may take very long without a GPU
+        val attacked = onGL { Gdx.graphics.frameId }
+        waitFor("end of the animation", 600) { !renderer.isAnimating }
+        val needed = onGL { Gdx.graphics.frameId } - attacked
+        check("the animation ended after $needed more frames", needed < 300)
         Thread.sleep(3000)
         // Asking makes for a frame as well
         val before = onGL { Gdx.graphics.frameId }

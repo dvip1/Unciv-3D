@@ -34,8 +34,9 @@ interface WorldMapRenderer3D : Disposable {
     fun setOverlays(tiles: List<TileOverlay3D>, arrows: List<MapArrow3D>)
 
     /** @param worldX,worldY Center of the view on the ground plane
-     *  @param scale Size of one world unit there, in the same units as [viewWidth] and [viewHeight] */
-    fun setCamera(worldX: Float, worldY: Float, scale: Float, viewWidth: Float, viewHeight: Float)
+     *  @param scale Size of one world unit there, in the same units as [viewWidth] and [viewHeight]
+     *  @param yaw Counterclockwise from north, in radians */
+    fun setCamera(worldX: Float, worldY: Float, scale: Float, yaw: Float, viewWidth: Float, viewHeight: Float)
 
     /** Valid `scale` arguments for [setCamera] */
     fun getScaleRange(viewHeight: Float): ClosedFloatingPointRange<Float>
@@ -77,6 +78,10 @@ interface WorldMapRenderer3D : Disposable {
     fun setUnits(units: List<UnitOnMap3D>)
 
     companion object {
+        /** Which way the camera looks, and which way it turns to. Kept while screens come and go, but not saved. */
+        internal var yaw = 0f
+        internal var targetYaw = 0f
+
         private var instance: WorldMapRenderer3D? = null
         private var hasFailed = false
 
@@ -112,6 +117,8 @@ interface WorldMapRenderer3D : Disposable {
         fun release() {
             val renderer = instance ?: return
             instance = null
+            yaw = 0f
+            targetYaw = 0f
             try {
                 renderer.dispose()
             } catch (ex: Exception) {

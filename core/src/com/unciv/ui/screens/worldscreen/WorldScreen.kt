@@ -350,6 +350,10 @@ class WorldScreen(
         }
         globalShortcuts.add(Input.Keys.NUMPAD_ADD) { this.mapHolder.zoomIn() }    //   '+' Zoom
         globalShortcuts.add(Input.Keys.NUMPAD_SUBTRACT) { this.mapHolder.zoomOut() }    //   '-' Zoom
+        // Do nothing in 2D
+        globalShortcuts.add(KeyboardBinding.RotateMapLeft) { mapHolder.projection3D?.rotateStep(1) }
+        globalShortcuts.add(KeyboardBinding.RotateMapRight) { mapHolder.projection3D?.rotateStep(-1) }
+        globalShortcuts.add(KeyboardBinding.ResetMapRotation) { mapHolder.projection3D?.resetRotation() }
         globalShortcuts.add(KeyboardBinding.ToggleUI) { toggleUI() }
         globalShortcuts.add(KeyboardBinding.ToggleYieldDisplay) { minimapWrapper.yieldImageButton.toggle() }
         globalShortcuts.add(KeyboardBinding.ToggleWorkedTilesDisplay) { minimapWrapper.populationImageButton.toggle() }
