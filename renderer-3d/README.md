@@ -12,6 +12,8 @@ The last one plays a scripted game in a window, with its own settings and saves.
 use a real one. Its options are described in `GameHarness`. As always when running from source, the game may repack atlases in
 `android/assets`.
 
+`dev/headless.sh <command>` runs any of these in an invisible session of its own (needs mutter), so no windows pop up.
+
 Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--quality=low|medium|high|ultra`, `--msaa=0|2|4`, `--shadows=1024|2048|4096`,
 `--preset=file.json`, `--drawer` (open sliders), `--seconds=N` (measurement time per view when capturing, 0 to skip).
 
