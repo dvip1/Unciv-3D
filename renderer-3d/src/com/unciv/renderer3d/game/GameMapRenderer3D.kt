@@ -24,7 +24,6 @@ import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
 import com.unciv.view.CivView
 import com.unciv.view.ForeignMapUnitView
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -52,7 +51,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
 
     /** For heights and picking on the GL thread. Lags behind [snapshot], as it takes a while to create. */
     private var field: TerrainField? = null
-    private val nextField = AtomicReference<Pair<MapSnapshot, TerrainField>?>()
+    private val nextField = BackgroundField(executor) { Gdx.graphics.requestRendering() }
     private val heights = HashMap<HexCoord, Float>()
     private var placedUnits = emptyList<PlacedUnit>()
     private var arrows = emptyList<MapArrow3D>()
@@ -74,10 +73,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         } else if (newSnapshot.hasSameContent(snapshot)) return
         snapshot = newSnapshot
         scheduler.setMap(newSnapshot)
-        executor.execute {
-            nextField.set(newSnapshot to TerrainField(newSnapshot))
-            Gdx.graphics.requestRendering()
-        }
+        nextField.request(newSnapshot)
     }
 
     override fun setOverlays(tiles: List<TileOverlay3D>, arrows: List<MapArrow3D>) {
@@ -129,12 +125,10 @@ class GameMapRenderer3D : WorldMapRenderer3D {
     }
 
     override fun render() {
-        nextField.getAndSet(null)?.let { (fieldSnapshot, newField) ->
-            if (fieldSnapshot === snapshot) {
-                field = newField
-                heights.clear()
-                renderer.overlays.setArrows(arrows, ::getSurface)
-            }
+        nextField.poll(snapshot)?.let {
+            field = it
+            heights.clear()
+            renderer.overlays.setArrows(arrows, ::getSurface)
         }
         scheduler.update(UPLOAD_BUDGET_NANOS, ::getDistance)
         // Without continuous rendering there may have been a long pause

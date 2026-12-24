@@ -335,6 +335,7 @@ object GameHarness {
         check("unit moved by button from ${from.position} to ${target.position}: now at ${warrior.getTile().position}", warrior.getTile() == target)
         settle("move")
         capture("moved")
+        closePopups() // One may have met somebody
 
         val settler = world.viewingCiv.units.getCivUnits().first { it.name == "Settler" }
         val settlerFrom = settler.getTile()
@@ -361,7 +362,16 @@ object GameHarness {
         capture("city")
 
         val cityButton = onGL { map.tileGroups[world.selectedGameView.getTile(world.viewingCiv.getCapital()!!.getCenterTile())]!!.layerCityButton.cityButtonForHarness() }
-        repeat(2) { if (UncivGame.Current.screen is WorldScreen) click(cityButton) } // The first one may only move it
+        repeat(2) { // The first one may only move it
+            if (UncivGame.Current.screen !is WorldScreen) return@repeat
+            click(cityButton)
+            // That takes a number of frames, so on slow machines the second click would miss it
+            var lastY = Float.NaN
+            waitFor("city button to rest") {
+                val y = cityButton.localToStageCoordinates(Vector2()).y
+                (y == lastY || UncivGame.Current.screen !is WorldScreen).also { lastY = y }
+            }
+        }
         waitFor("city screen", 10) { UncivGame.Current.screen is CityScreen }
         Thread.sleep(500)
         capture("city-screen")

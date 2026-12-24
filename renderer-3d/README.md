@@ -13,6 +13,7 @@ use a real one. Its options are described in `GameHarness`. As always when runni
 `android/assets`.
 
 `dev/headless.sh <command>` runs any of these in an invisible session of its own (needs mutter), so no windows pop up.
+Without a GPU, `dev/software.sh <command>` does so on a virtual screen with software rendering (needs xvfb). Judge looks there, not speed.
 
 Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--quality=low|medium|high|ultra`, `--msaa=0|2|4`, `--shadows=1024|2048|4096`,
 `--preset=file.json`, `--overlays` (borders, highlights and arrows), `--drawer` (open sliders), `--seconds=N` (measurement time per view when capturing, 0 to skip).
