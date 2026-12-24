@@ -2,6 +2,7 @@ package com.unciv.renderer3d.sandbox
 
 import com.unciv.logic.map.HexCoord
 import com.unciv.renderer3d.map.Biome
+import com.unciv.renderer3d.map.CityLook
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.Relief
 import com.unciv.renderer3d.map.RenderMap
@@ -69,7 +70,7 @@ class FixtureMap(columns: Int = 20, rows: Int = 20, wrap: Boolean = false) : Ren
             'F' -> RenderTile(biome, Relief.Hill, Vegetation.Forest)
             'j' -> RenderTile(biome, vegetation = Vegetation.Jungle)
             'J' -> RenderTile(biome, Relief.Hill, Vegetation.Jungle)
-            '@' -> RenderTile(biome, settlement = true)
+            '@' -> RenderTile(biome, city = CityLook(walls = true))
             else -> RenderTile(biome)
         }
     }

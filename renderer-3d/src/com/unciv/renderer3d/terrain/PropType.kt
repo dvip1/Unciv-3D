@@ -2,13 +2,24 @@ package com.unciv.renderer3d.terrain
 
 import com.unciv.renderer3d.map.Wonder
 
-/** Models in resources/models3d, see assets-src/make_models.py and make_structures.py */
+/** Models in resources/models3d, see assets-src/make_models.py, make_structures.py and make_cities.py */
 enum class PropType(val file: String, val model: String) {
     Broadleaf0("nature", "broadleaf0"), Broadleaf1("nature", "broadleaf1"), Broadleaf2("nature", "broadleaf2"),
     Conifer0("nature", "conifer0"), Conifer1("nature", "conifer1"),
     Jungle0("nature", "jungle0"), Jungle1("nature", "jungle1"), Palm("nature", "palm0"),
     Bush("nature", "bush0"), Tuft("nature", "tuft0"), Rock0("nature", "rock0"), Rock1("nature", "rock1"),
-    City("city", "city"), House0("city", "house0"), House1("city", "house1"), House2("city", "house2"),
+
+    Hut("city", "hut"), LongHut("city", "long_hut"), MudHouse("city", "mud_house"), RaisedStore("city", "raised_store"), GreatHall("city", "great_hall"),
+    Palisade0("city", "palisade0"), Palisade1("city", "palisade1"), House0("city", "house0"), House1("city", "house1"), House2("city", "house2"),
+    Temple("city", "temple"), Amphitheatre("city", "amphitheatre"), Timbered0("city", "timbered0"), Timbered1("city", "timbered1"), Timbered2("city", "timbered2"),
+    Church("city", "church"), Keep("city", "keep"), Townhouse0("city", "townhouse0"), Townhouse1("city", "townhouse1"), Townhouse2("city", "townhouse2"),
+    Townhouse3("city", "townhouse3"), Duomo("city", "duomo"), Loggia("city", "loggia"), Terrace0("city", "terrace0"), Terrace1("city", "terrace1"),
+    Tenement("city", "tenement"), Factory("city", "factory"), TownHall("city", "town_hall"), Apartments("city", "apartments"), Office("city", "office"),
+    Deco("city", "deco"), Slab("city", "slab"), Bungalow0("city", "bungalow0"), Bungalow1("city", "bungalow1"), Capitol("city", "capitol"),
+    Stadium("city", "stadium"), Twist("city", "twist"), Shell("city", "shell"), Gardens("city", "gardens"), Villa("city", "villa"),
+    Needle("city", "needle"), Biodome("city", "biodome"), GroundDirt0("city", "ground_dirt0"), GroundDirt1("city", "ground_dirt1"), GroundCobble0("city", "ground_cobble0"),
+    GroundCobble1("city", "ground_cobble1"), GroundGrid0("city", "ground_grid0"), GroundGrid1("city", "ground_grid1"), Walls0("city", "walls0"), Walls1("city", "walls1"), Bastions0("city", "bastions0"), Bastions1("city", "bastions1"),
+    Jetty("city", "jetty"), Quay("city", "quay"), Warehouse0("city", "warehouse0"), Warehouse1("city", "warehouse1"), Park("city", "park"),
 
     Barn("works", "barn"), Haystack("works", "haystack"), Fence("works", "fence"), Sheep("works", "sheep"), Cow("works", "cow"),
     MineEntrance("works", "mine"), Cart("works", "cart"), Headframe("works", "headframe"), Quarry("works", "quarry"), Crane("works", "crane"),

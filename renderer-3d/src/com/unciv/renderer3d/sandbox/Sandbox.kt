@@ -22,6 +22,8 @@ import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.utils.viewport.ScreenViewport
 import com.badlogic.gdx.graphics.Color
 import com.unciv.logic.map.HexCoord
+import com.unciv.renderer3d.map.CityLook
+import com.unciv.renderer3d.map.CityStyle
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.RenderMap
 import com.unciv.renderer3d.map.OverlayGrid
@@ -47,7 +49,9 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
         View("5-wonders-a", 6, 6, 0.35f), View("6-wonders-b", 17, 6, 0.35f), View("7-features-a", 3, 11, 0.12f), View("8-features-b", 11, 11, 0.12f),
         View("9-features-c", 18, 12, 0.12f), View("10-roads", 4, 15, 0.12f), View("11-roads", 10, 15, 0.12f),
         View("12-units-a", 2, 20, 0.03f), View("13-units-b", 7, 20, 0.03f), View("14-units-c", 12, 20, 0.03f), View("15-ships-a", 3, 22, 0.03f), View("16-ships-b", 8, 22, 0.03f), View("17-ships-c", 13, 22, 0.03f),
-    ) else listOf(
+    ) + CityStyle.values().flatMap { style -> (1..CityLook.LARGEST).map { size -> View("city-${style.name}-$size", 1 + style.ordinal * 3, ShowcaseMap.CITY_ROW + size * 2, 0f) } } +
+        View("cities", 10, 30, 0.45f)
+    else listOf(
         View("1-close", 7, 11, 0f),
         View("2-normal", 7, 9, 0.5f),
         View("3-strategic", 9, 9, 1f),
@@ -274,7 +278,7 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
         stage.viewport.update(width, height, true)
         status.setText("Unciv 3D sandbox    HUD drawn with Unciv's own sprite batch")
         if (options.drawer) toggleDrawer()
-        for (view in views) {
+        for (view in views.filter { options.views in it.name }) {
             jumpTo(view)
             repeat(3) { frame(1 / 60f, target, width, height) }
             target.begin()
@@ -282,6 +286,7 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
             target.end()
             PixmapIO.writePNG(FileHandle(File(directory, "${view.name}.png")), pixmap, 1, true)
             pixmap.dispose()
+            println("${view.name}: ${renderer.drawnTriangles / 1000}k triangles")
             check(Gdx.gl.glGetError() == GL20.GL_NO_ERROR) { "GL error while drawing ${view.name}" }
         }
         if (options.seconds > 0) for (view in views.take(3)) measure(view, target)

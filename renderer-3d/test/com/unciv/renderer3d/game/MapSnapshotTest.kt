@@ -19,6 +19,8 @@ import com.unciv.models.metadata.Player
 import com.unciv.models.ruleset.RulesetCache
 import com.unciv.models.ruleset.tile.TerrainType
 import com.unciv.renderer3d.map.Biome
+import com.unciv.renderer3d.map.CityLook
+import com.unciv.renderer3d.map.CityStyle
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.Improvement
 import com.unciv.renderer3d.map.Relief
@@ -145,6 +147,27 @@ class MapSnapshotTest {
             assertEquals(emptyList<String>(), (improvements + terrains).filter { it !in withoutModel && it !in handledElsewhere && !MapSnapshot.isShown(it) })
         }
         for (type in PropType.values()) assertNotNull("$type", ModelLibrary.get(type.file, type.model, 0))
+    }
+
+    @Test
+    fun `cities look like what is known about them`() {
+        val game = createGame()
+        game.exploreAll()
+        val greece = game.getCivilization("Greece")
+        val tile = game.tileMap.values.first { it !in game.player.viewableTiles && it.isLand && !it.isImpassible() && it.getOwner() == null }
+        val city = greece.addCity(tile.position)
+        fun look() = game.snapshot().get(tile)!!.city
+        val before = game.snapshot()
+        assertEquals(CityLook(1, CityStyle.Ancient, false), look())
+        city.population.addPopulation(9)
+        assertEquals(3, look()!!.size)
+        city.cityConstructions.addBuilding("Walls")
+        assertEquals(CityLook(3, CityStyle.Ancient, true), look())
+        greece.tech.addTechnology("Theology")
+        assertEquals(CityStyle.Medieval, look()!!.style)
+        assertFalse(ChunkHashes(before).chunks == ChunkHashes(game.snapshot()).chunks)
+        tile.setExplored(game.player, false)
+        assertNull(game.snapshot().get(tile))
     }
 
     @Test

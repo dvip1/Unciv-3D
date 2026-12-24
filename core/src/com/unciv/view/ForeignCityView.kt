@@ -8,6 +8,7 @@ import com.unciv.logic.civilization.diplomacy.DiplomacyManager
 import com.unciv.logic.map.HexCoord
 import com.unciv.models.ImmutableColor
 import com.unciv.models.Religion
+import com.unciv.models.ruleset.Building
 import com.unciv.ui.screens.civilopediascreen.FormattedLine
 import com.unciv.utils.DebugUtils
 import yairm210.purity.annotations.Readonly
@@ -55,6 +56,8 @@ open class ForeignCityView(protected open val city: City,
     }
     @Readonly fun getTiles(): Sequence<TileView> = city.getTiles().map { gameView.tileMapView.getTile(it) }
     @Readonly fun canBombard(): Boolean = city.canBombard()
+    /** Walls and their successors. Like [getDefendingStrength], which they are part of, this is known to everybody. */
+    @Readonly fun hasWalls(): Boolean = city.cityConstructions.getBuiltBuildings().any { it.cityStrength > 0 && it.type == Building.BuildingType.Building }
     @Readonly fun getBombardRange(): Int = city.getBombardRange()
     /** Cities (of any civ) within [maxDistance] of this city */
     @Readonly fun getNeighboringCities(maxDistance: Int = 12): List<ForeignCityView> =

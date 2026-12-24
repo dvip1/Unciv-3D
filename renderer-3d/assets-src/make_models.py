@@ -377,56 +377,6 @@ def amphitheatre(b, m, radius=.088):
         b.wall(p, MASONRY, STONE_COLOR)
         b.face([m @ Vector((0, 0, .012)), p[3], p[2]], [(.5, .5), (.3, .3), (.6, .3)], ROCK, (.80, .66, .42, 0))
 
-def city():
-    b = Build(12)
-    b.disc((0, 0, .004), .74, 28, DIRT, (.52, .42, .29, 0))
-    b.disc((0, 0, .006), .20, 18, COBBLE, (.66, .60, .50, 0))
-    gates = [math.radians(a) for a in (-90, 35, 155)]
-    for g in gates:  # streets
-        m = Matrix.Rotation(g, 4, 'Z')
-        for i in range(5):
-            x0, x1 = .17 + i * .1, .27 + i * .1
-            b.wall([m @ Vector(p) for p in ((x0, -.026, .0075), (x1, -.026, .0075), (x1, .026, .0075), (x0, .026, .0075))], COBBLE, (.62, .56, .46, 0), .15)
-    R, n = .575, 24
-    def ring(k): return Vector((math.cos(2 * math.pi * k / n), math.sin(2 * math.pi * k / n), 0)) * R
-    def near_gate(angle, width): return any(abs((angle - g + math.pi) % (2 * math.pi) - math.pi) < width for g in gates)
-    for k in range(n):
-        p, q = ring(k), ring(k + 1)
-        mid = (p + q) / 2
-        angle = math.atan2(mid.y, mid.x)
-        length = (q - p).length
-        m = Matrix.Translation(mid) @ Matrix.Rotation(angle + math.pi / 2, 4, 'Z')
-        if not near_gate(angle, math.pi / n):
-            b.box(m, length + .006, .022, .070, STONE, STONE_COLOR, .16)
-            for i in range(5):  # battlements
-                b.box(m @ Matrix.Translation(((i / 4 - .5) * length * .86, -.008, .070)), .014, .007, .011, STONE, STONE_COLOR)
-        if k % 2 == 0 and not near_gate(2 * math.pi * k / n, .12):
-            b.tube([p, p + UP * .098, p + UP * .100, p + UP * .112], [.027, .025, .030, .030], 9, STONE, STONE_COLOR)
-            b.cone(p + UP * .112, .035, .046, 9, TILES, opaque(b.rnd.choice(CLAY)))
-    for g in gates:
-        for s in (-1, 1):
-            m = Matrix.Rotation(g, 4, 'Z') @ Matrix.Translation((R, s * .048, 0))
-            b.box(m, .050, .042, .115, MASONRY, STONE_COLOR)
-            for x in (-1, 1):
-                for y in (-1, 1): b.box(m @ Matrix.Translation((x * .018, y * .015, .115)), .012, .010, .012, MASONRY, STONE_COLOR)
-        m = Matrix.Rotation(g, 4, 'Z') @ Matrix.Translation((R, 0, .058))
-        b.box(m, .036, .058, .034, MASONRY, STONE_COLOR)
-    temple(b, Matrix.Translation((-.01, .035, .004)) @ Matrix.Rotation(math.radians(0), 4, 'Z'))
-    spots = [(Matrix.Rotation(math.radians(95), 4, 'Z') @ Vector((.385, 0, 0)), .135)]
-    amphitheatre(b, Matrix.Translation(spots[0][0]) @ Matrix.Rotation(math.radians(5), 4, 'Z'))
-    houses = 0
-    for radius, count in ((.265, 15), (.365, 21), (.475, 28)):
-        for i in range(count):
-            a = 2 * math.pi * (i + b.rnd.uniform(-.13, .13)) / count
-            if near_gate(a, .062 / radius): continue
-            p = Vector((math.cos(a), math.sin(a), 0)) * (radius + b.rnd.uniform(-.010, .010))
-            if any((p - c).length < keep for c, keep in spots): continue
-            turn = a + (math.pi / 2 if b.rnd.random() < .3 else 0) + b.rnd.uniform(-.13, .13)
-            house(b, Matrix.Translation(p) @ Matrix.Rotation(turn, 4, 'Z'), 1 if b.rnd.random() < .22 else 0)
-            houses += 1
-    b.occlude(.78, .13, 48)
-    return b
-
 def export(name, models):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for model, build in models: build.emit(model)
@@ -451,4 +401,3 @@ if __name__ == '__main__':
         nature.append((f'tuft0_lod{lod}', tuft(90, lod)))
         for i in range(2): nature.append((f'rock{i}_lod{lod}', rock(100 + i, lod)))
     export('nature', nature)
-    export('city', [('city_lod0', city())] + [(f'house{i}_lod0', single_house(200 + i)) for i in range(3)])

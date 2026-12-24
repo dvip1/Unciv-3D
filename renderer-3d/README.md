@@ -16,7 +16,7 @@ use a real one. Its options are described in `GameHarness`. As always when runni
 Without a GPU, `dev/software.sh <command>` does so on a virtual screen with software rendering (needs xvfb). Judge looks there, not speed.
 
 Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--quality=low|medium|high|ultra`, `--msaa=0|2|4`, `--shadows=1024|2048|4096`,
-`--preset=file.json`, `--overlays` (borders, highlights and arrows), `--drawer` (open sliders), `--seconds=N` (measurement time per view when capturing, 0 to skip).
+`--preset=file.json`, `--overlays` (borders, highlights and arrows), `--drawer` (open sliders), `--views=text` (capture only views with that in their name), `--seconds=N` (measurement time per view when capturing, 0 to skip).
 
 ## In the game
 
@@ -34,9 +34,11 @@ Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--qual
 `resources/models3d` and `resources/textures3d` are generated, so change the scripts rather than the files:
 
     python3 assets-src/make_textures.py <folder with Poly Haven maps>     # needs numpy and Pillow
-    blender --background --factory-startup --python assets-src/make_models.py       # likewise make_structures.py, make_units.py
+    blender --background --factory-startup --python assets-src/make_models.py       # likewise make_structures.py, make_cities.py, make_units.py
 
 - Models: made by `make_models.py` (Blender 5.3). Occlusion is baked into vertex colors; `_lod1` is the version for far away.
+- Cities: `make_cities.py` makes the buildings by era, `CityPlan` decides what stands where. Size (4 steps by population), era of the owner and
+  walls come from `CityLook`, which only holds what the 2D map shows of any known city. Lots decide for themselves, so growing only adds.
 - Improvements, natural wonders: `make_structures.py`. Units: `make_units.py`; which unit uses which model is in `UnitModel.kt`.
 - Leaves, needles and grass: drawn by `make_textures.py`.
 - Surfaces: [Poly Haven](https://polyhaven.com) scans, CC0, 1k JPG. The script expects `<name>.diff.jpg`, `<name>.nor.jpg` (OpenGL) and

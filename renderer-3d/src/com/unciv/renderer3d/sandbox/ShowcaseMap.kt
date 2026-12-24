@@ -3,6 +3,8 @@ package com.unciv.renderer3d.sandbox
 import com.badlogic.gdx.graphics.Color
 import com.unciv.logic.map.HexCoord
 import com.unciv.renderer3d.map.Biome
+import com.unciv.renderer3d.map.CityLook
+import com.unciv.renderer3d.map.CityStyle
 import com.unciv.renderer3d.map.Feature
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.Improvement
@@ -16,7 +18,7 @@ import com.unciv.renderer3d.units.PlacedUnit
 import com.unciv.renderer3d.units.UnitModel
 import com.unciv.ui.screens.worldscreen.worldmap.UnitOnMap3D
 
-/** Every improvement, feature, natural wonder and kind of road, for judging models. Columns 0 to 23, rows downwards from 0. */
+/** Every improvement, feature, natural wonder and kind of road, for judging models. Columns 0 to 23, rows downwards from 0. Cities of all eras by size. */
 class ShowcaseMap : RenderMap {
     private val tiles = HashMap<HexCoord, RenderTile>()
     override val explored: Collection<HexCoord> get() = tiles.keys
@@ -54,6 +56,10 @@ class ShowcaseMap : RenderMap {
         set(17, 12, RenderTile(Biome.Coast, feature = Feature.Reef))
         for (row in 11..12) for (column in 19..22) set(column, row, RenderTile(Biome.Ocean, feature = Feature.Ice))
         roads()
+        // By era from left to right, by size downwards. The last two rows have walls, the last one is at the coast.
+        for (row in CITY_ROW until CITY_ROW + 10) for (column in 0 until COLUMNS) set(column, row, RenderTile(if (row == CITY_ROW + 9) Biome.Coast else Biome.Grass))
+        for (style in CityStyle.values()) for (size in 1..CityLook.LARGEST)
+            set(1 + style.ordinal * 3, CITY_ROW + size * 2, RenderTile(Biome.Grass, city = CityLook(size, style, walls = size == 2 || size == 4)))
         for (row in UNIT_ROW until UNIT_ROW + 5) for (column in 0 until COLUMNS) set(column, row, RenderTile(if (row < UNIT_ROW + 3) Biome.Grass else Biome.Coast))
     }
 
@@ -78,7 +84,7 @@ class ShowcaseMap : RenderMap {
         for (row in 14..17) for (column in 0..12) {
             val relief = if (column in 6..8) Relief.Hill else Relief.Flat
             set(column, row, RenderTile(if (column < 9) Biome.Grass else Biome.Plains, relief, if (column in 1..2) Vegetation.Forest else Vegetation.None,
-                improvement = if (column in 9..10) Improvement.Farm else null, settlement = column == 12 && row == 14))
+                improvement = if (column in 9..10) Improvement.Farm else null, city = if (column == 12 && row == 14) CityLook(3, CityStyle.Classical, true) else null))
         }
         set(5, 15, tiles[at(5, 15)]!!.copy(hasBottomLeftRiver = true))
         set(5, 14, tiles[at(5, 14)]!!.copy(hasBottomLeftRiver = true))
@@ -95,8 +101,9 @@ class ShowcaseMap : RenderMap {
 
     companion object {
         const val COLUMNS = 24
-        const val ROWS = 26
+        const val ROWS = 36
         const val UNIT_ROW = 19
+        const val CITY_ROW = 25
         fun at(column: Int, row: Int) = HexGeometry.fromColumnRow(column - COLUMNS / 2, ROWS / 2 - row)
     }
 }

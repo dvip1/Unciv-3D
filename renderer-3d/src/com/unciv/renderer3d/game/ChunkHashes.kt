@@ -1,6 +1,7 @@
 package com.unciv.renderer3d.game
 
 import com.unciv.logic.map.HexCoord
+import com.unciv.renderer3d.map.CityLook
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.RenderTile
 import com.unciv.renderer3d.map.normalizeWrapped
@@ -55,7 +56,8 @@ class ChunkHashes(private val map: MapSnapshot) {
         hash = hash * 63 + (tile.improvement?.ordinal ?: -1)
         hash = hash * 63 + (tile.wonder?.ordinal ?: -1)
         hash = hash * 8191 + tile.roads
-        for (flag in booleanArrayOf(tile.hasBottomRightRiver, tile.hasBottomRiver, tile.hasBottomLeftRiver, tile.visible, tile.settlement, tile.pillaged))
+        hash = hash * 127 + (tile.city?.run { 1 + style.ordinal * 2 * (CityLook.LARGEST + 1) + size * 2 + if (walls) 1 else 0 } ?: 0)
+        for (flag in booleanArrayOf(tile.hasBottomRightRiver, tile.hasBottomRiver, tile.hasBottomLeftRiver, tile.visible, tile.pillaged))
             hash = hash * 2 + if (flag) 1 else 0
         return hash
     }

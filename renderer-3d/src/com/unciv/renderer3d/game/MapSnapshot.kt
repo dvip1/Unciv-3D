@@ -6,9 +6,12 @@ import com.unciv.logic.map.HexCoord
 import com.unciv.logic.map.MapShape
 import com.unciv.logic.map.TileMap
 import com.unciv.logic.map.tile.RoadStatus
+import com.unciv.models.ruleset.tech.Era
 import com.unciv.models.ruleset.tile.Terrain
 import com.unciv.models.ruleset.tile.TerrainType
 import com.unciv.renderer3d.map.Biome
+import com.unciv.renderer3d.map.CityLook
+import com.unciv.renderer3d.map.CityStyle
 import com.unciv.renderer3d.map.Feature
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.Improvement
@@ -20,6 +23,7 @@ import com.unciv.renderer3d.map.Vegetation
 import com.unciv.renderer3d.map.Wonder
 import com.unciv.renderer3d.map.normalizeWrapped
 import com.unciv.view.CivView
+import com.unciv.view.ForeignCityView
 import com.unciv.view.TileView
 import com.unciv.view.getBaseTerrain
 import com.unciv.view.isHill
@@ -119,7 +123,7 @@ class MapSnapshot(tiles: Map<HexCoord, RenderTile>, override val wrapColumns: In
                 hasBottomRiver = tileView.hasBottomRiver,
                 hasBottomLeftRiver = tileView.hasBottomLeftRiver,
                 visible = tileView.isForceVisible() || civView.canSeeTile(tileView) || civView.isSpectator(),
-                settlement = tileView.isCityCenter(),
+                city = if (tileView.isCityCenter()) tileView.getCity()?.let(::getCityLook) else null,
                 feature = feature,
                 improvement = if (showImprovements) Improvement.of(tileView.getShownImprovement()) else null,
                 pillaged = showImprovements && tileView.improvementIsPillaged,
@@ -127,6 +131,18 @@ class MapSnapshot(tiles: Map<HexCoord, RenderTile>, override val wrapColumns: In
                 roads = getRoads(tileView, civView, wrapColumns)
             )
         }
+
+        /** Population, defense and era are shown to everybody who knows of a city, whether or not it is in sight - see CityButton and TileSetStrings */
+        private fun getCityLook(city: ForeignCityView) = CityLook(CityLook.sizeOf(city.getPopulationCount()), getStyle(city.owningCiv().getEra()), city.hasWalls())
+
+        private fun getStyle(era: Era): CityStyle = cityStyles[era.name] ?: when (era.eraNumber) { // Eras of mods, most of which start with those we know
+            in 0..5 -> CityStyle.values()[era.eraNumber]
+            6 -> CityStyle.Modern
+            else -> if (era.eraNumber < 0) CityStyle.Ancient else CityStyle.Future
+        }
+        private val cityStyles = mapOf("Ancient era" to CityStyle.Ancient, "Classical era" to CityStyle.Classical, "Medieval era" to CityStyle.Medieval,
+            "Renaissance era" to CityStyle.Renaissance, "Industrial era" to CityStyle.Industrial, "Modern era" to CityStyle.Modern, "Atomic era" to CityStyle.Modern,
+            "Information era" to CityStyle.Future, "Future era" to CityStyle.Future)
 
         private fun getFeature(tileView: TileView): Feature {
             if (tileView.naturalWonder == Wonder.Fountain.title) return Feature.Spring

@@ -2,6 +2,8 @@ package com.unciv.renderer3d.terrain
 
 import com.unciv.logic.map.HexCoord
 import com.unciv.renderer3d.map.Biome
+import com.unciv.renderer3d.map.CityLook
+import com.unciv.renderer3d.map.CityStyle
 import com.unciv.renderer3d.map.Feature
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.Improvement
@@ -67,7 +69,7 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
         isWorked = tile.improvement != null
         if (tile.wonder != null) return addWonder(hex, tile)
         if (tile.roads != 0) addRoads(hex, tile)
-        if (tile.settlement) return addCity(hex)
+        tile.city?.let { return addCity(hex, it) }
         if (tile.improvement != null) ImprovementKit(hex, tile).build()
         when (tile.feature) {
             Feature.Ice -> addIce(hex)
@@ -171,21 +173,48 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
         }
     }
 
-    private fun addCity(hex: HexCoord) {
+    private fun addCity(hex: HexCoord, city: CityLook) {
         val center = field.sample(HexGeometry.centerX(hex), HexGeometry.centerY(hex), sample)
-        props.getOrPut(PropType.City) { FloatList(8) }
-            .addInstance(HexGeometry.centerX(hex), center.height, HexGeometry.centerY(hex), CITY_SCALE, 0f, 0.5f, center.fog)
-        // Suburbs avoid rivers and coasts, so they can not be part of the city model
-        val types = listOf(PropType.House0, PropType.House1, PropType.House2)
-        for (i in 0 until 22) {
-            val angle = 6.28f * (i + 0.6f * random(hex, 30000 + i * 4)) / 22
-            val radius = 0.69f + 0.12f * random(hex, 30001 + i * 4)
-            if (random(hex, 30002 + i * 4) < 0.4f) continue
-            if (isTaken(radius * cos(angle), radius * sin(angle), 0.03f)) continue
-            val s = land(hex, radius * cos(angle), radius * sin(angle), 0.24f) ?: continue
-            props.getOrPut(types[i % 3]) { FloatList(64) }.addInstance(HexGeometry.centerX(hex) + radius * cos(angle), s.height - 0.004f,
-                HexGeometry.centerY(hex) + radius * sin(angle), CITY_SCALE, angle, 0.5f, s.fog)
+        val level = center.height
+        val fog = center.fog
+        addHarbour(hex, city, fog)
+        for (building in CityPlan(city) { random(hex, 30000 + it) }.buildings) {
+            var height = level
+            if (building.outside) { // On whatever ground there is, avoiding rivers, coasts and roads
+                if (isTaken(building.x, building.y, 0.045f)) continue
+                height = land(hex, building.x, building.y, 0.24f)?.height ?: continue
+                val isEven = (0 until 4).all { i -> land(hex, building.x + (i / 2 - 0.5f) * 0.1f, building.y + (i % 2 - 0.5f) * 0.1f, 0.2f)?.let { abs(it.height - height) < 0.035f } == true }
+                if (!isEven) continue
+                height -= 0.004f
+            }
+            put(building.type, hex, building.x, building.y, height, building.scale, -building.angle, 0.5f, fog)
         }
+    }
+
+    /** Where the sea is next to a city */
+    private fun addHarbour(hex: HexCoord, city: CityLook, fog: Float) {
+        if (city.size == 1) return
+        val direction = (0 until 6).firstOrNull { map.get(hex.x + HexGeometry.neighborX[it], hex.y + HexGeometry.neighborY[it])?.biome == Biome.Coast } ?: return
+        val towardsX = HexGeometry.centerX(HexGeometry.neighborX[direction], HexGeometry.neighborY[direction]) / HexGeometry.SQRT3
+        val towardsY = HexGeometry.centerY(HexGeometry.neighborX[direction], HexGeometry.neighborY[direction]) / HexGeometry.SQRT3
+        val shore = (60..115).map { it / 100f }.firstOrNull { field.height(HexGeometry.centerX(hex) + towardsX * it, HexGeometry.centerY(hex) + towardsY * it) < 0.01f } ?: return
+        val angle = atan2(towardsY, towardsX) + PI.toFloat() / 2
+        fun put(type: PropType, along: Float, out: Float, height: Float, turn: Float = 0f) =
+            put(type, hex, towardsX * (shore + out) - towardsY * along, towardsY * (shore + out) + towardsX * along, height, 1f, -(angle + turn), 0.5f, fog)
+        val modern = city.style >= CityStyle.Industrial
+        put(if (modern) PropType.Quay else PropType.Jetty, 0f, 0f, TerrainField.WATER_LEVEL)
+        if (!modern) {
+            put(PropType.Boat, 0.072f, 0.17f, TerrainField.WATER_LEVEL, 0.1f)
+            put(PropType.Boat, -0.068f, 0.09f, TerrainField.WATER_LEVEL, 3.1f)
+        }
+        for (side in floatArrayOf(-0.11f, 0.11f)) {
+            val x = towardsX * (shore - 0.12f) - towardsY * side
+            val y = towardsY * (shore - 0.12f) + towardsX * side
+            val ground = land(hex, x, y, 0.24f)?.height ?: continue
+            put(if (modern) PropType.Warehouse1 else PropType.Warehouse0, side, -0.12f, ground)
+            taken += Spot(x, y, 0.06f)
+        }
+        taken += Spot(towardsX * (shore - 0.05f), towardsY * (shore - 0.05f), 0.08f)
     }
 
     private fun addWonder(hex: HexCoord, tile: RenderTile) {
@@ -646,7 +675,6 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
     }
 
     private companion object {
-        const val CITY_SCALE = 0.93f
         const val ROAD_WIDTH = 0.075f
         const val BRIDGE_HEIGHT = 0.085f
         const val TERRACE_BASE = 0.12f

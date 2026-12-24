@@ -13,6 +13,8 @@ class SandboxOptions(args: Array<String>) {
     val height = int("height", 900)
     /** Directory for screenshots; renders the standard views, measures, and exits */
     val capture = values["capture"]?.let { File(it) }
+    /** Part of the names of views to capture */
+    val views = values["views"] ?: ""
     val seconds = int("seconds", 4)
     val columns = int("columns", 20)
     val rows = int("rows", 20)

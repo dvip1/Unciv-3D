@@ -43,6 +43,17 @@ enum class Wonder(val title: String, val inWater: Boolean = false) {
 
 enum class Road { None, Road, Railroad }
 
+/** How cities of an era are built */
+enum class CityStyle { Ancient, Classical, Medieval, Renaissance, Industrial, Modern, Future }
+
+/** @property size 1 to [LARGEST] */
+data class CityLook(val size: Int = 3, val style: CityStyle = CityStyle.Classical, val walls: Boolean = false) {
+    companion object {
+        const val LARGEST = 4
+        fun sizeOf(population: Int) = if (population < 5) 1 else if (population < 10) 2 else if (population < 17) 3 else LARGEST
+    }
+}
+
 /**
  * Everything the renderer may know about one tile.
  * Instances exist only for tiles the player has explored, see [RenderMap.get].
@@ -56,7 +67,8 @@ data class RenderTile(
     val hasBottomLeftRiver: Boolean = false,
     /** Currently observed; `false` means explored but under fog of war */
     val visible: Boolean = true,
-    val settlement: Boolean = false,
+    /** The city whose center this is */
+    val city: CityLook? = null,
     val feature: Feature = Feature.None,
     val improvement: Improvement? = null,
     val pillaged: Boolean = false,
@@ -66,6 +78,8 @@ data class RenderTile(
     /** Atlas region of a visible unit's icon */
     val unitIcon: String? = null,
 ) {
+    val settlement get() = city != null
+
     /** The road leaving the tile across an edge, indexed like [HexGeometry.neighborX] */
     fun roadTo(neighbor: Int): Road = roadKinds[roads shr (neighbor * 2) and 3]
 
