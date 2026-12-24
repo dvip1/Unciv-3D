@@ -1,0 +1,318 @@
+package com.unciv.ui.screens.worldscreen.worldmap
+
+import com.badlogic.gdx.graphics.g2d.Batch
+import com.badlogic.gdx.math.Matrix4
+import com.badlogic.gdx.math.Vector2
+import com.badlogic.gdx.math.Vector3
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.badlogic.gdx.scenes.scene2d.Group
+import com.badlogic.gdx.scenes.scene2d.Touchable
+import com.unciv.logic.map.HexCoord
+import com.unciv.logic.map.HexMath
+import com.unciv.ui.components.tilegroups.TileGroup
+import com.unciv.ui.components.tilegroups.TileGroupMap
+import com.unciv.ui.components.tilegroups.TileGroupMapProjection
+import com.unciv.ui.components.tilegroups.WorldTileGroup
+import com.unciv.view.CivView
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.round
+import kotlin.math.sqrt
+
+/**
+ *  Shows the actors of a [TileGroupMap] on top of a 3D landscape.
+ *
+ *  The [WorldMapHolder] keeps working in the flat coordinates of the 2D map: its scroll position and scale define the camera, so
+ *  everything built on them (minimap, zoom buttons, keyboard panning, restoring the view after next turn) needs no changes.
+ *  Only drawing and hit detection differ:
+ *  - Borders, roads, highlights and arrows are drawn lying on the ground, by giving the batch a perspective matrix.
+ *  - Units and icons are drawn upright at the projected position of their tile.
+ *  - Actors that receive input (city buttons, move buttons) are wrapped in an [Anchor], which is moved
+ *    so that regular Scene2D hit detection finds them where they are drawn.
+ */
+internal class WorldMapProjection3D(
+    private val mapHolder: WorldMapHolder,
+    private val renderer: WorldMapRenderer3D,
+    private val tileGroupMap: TileGroupMap<WorldTileGroup>,
+    tileGroups: Collection<WorldTileGroup>
+) : TileGroupMapProjection {
+
+    /** Has its position and scale managed by [WorldMapProjection3D]. Children use the same coordinates as in 2D. */
+    class Anchor(val tileGroup: TileGroup) : Group() {
+        init { touchable = Touchable.childrenOnly }
+    }
+
+    private class ProjectedTile(val group: WorldTileGroup) {
+        val position = group.tileView.position()
+        /** Ground plane coordinates of the center */
+        val worldX = HexMath.hex2WorldCoords(position).x
+        val worldY = HexMath.hex2WorldCoords(position).y
+        private val isWonder = group.tileView.naturalWonder != null
+        val lyingLayers = listOf(group.layerTerrain.takeIf { !isWonder }, group.layerBorders, group.layerFeatures, group.layerMisc, group.layerOverlay)
+        val uprightLayers = listOfNotNull(group.layerTerrain.takeIf { isWonder }, group.layerResource, group.layerImprovement,
+            group.layerYield, group.layerUnitArt, group.layerUnitFlag)
+        var isVisible = false
+        /** Offset to the copy nearest to the camera on wrapping maps */
+        var shiftX = 0f
+        var height = 0f
+        /** Projection of the center in stage coordinates */
+        val onStage = Vector2()
+    }
+
+    /** From north to south, so nearer ones get drawn over those farther away */
+    private val tiles = tileGroups.map { ProjectedTile(it) }.sortedByDescending { it.worldY }
+    private val tilesByGroup = tiles.associateBy { it.group }
+    private val tilesByPosition = tiles.associateBy { it.position }
+
+    /** Center of the hex image within a [TileGroup] */
+    private val centerX = tiles.first().group.run { hexagonImagePosition.first + hexagonImageOriginX }
+    private val centerY = tiles.first().group.run { hexagonImagePosition.second + hexagonImageOriginY }
+    /** Center of hex (0,0) in the coordinates of [tileGroupMap] */
+    private val originX = tiles.first().run { group.x + centerX - worldX * HEX_RADIUS }
+    private val originY = tiles.first().run { group.y + centerY - worldY * HEX_RADIUS }
+    private val wrapWidth = if (mapHolder.continuousScrollingX) tileGroupMap.width / HEX_RADIUS else 0f
+
+    private val overlayAnchors = ArrayList<Anchor>()
+    /** Before the first update there is nothing we may show */
+    private var hasMap = false
+    private var uprightScale = 1f
+
+    private val point = Vector3()
+    private val savedProjection = Matrix4()
+    private val savedTransform = Matrix4()
+    private val matrix = Matrix4()
+
+    fun updateMap(civView: CivView) = guarded {
+        renderer.updateMap(mapHolder.tileMap, civView)
+        hasMap = true
+    }
+
+    /** A problem with 3D must never keep anyone from playing */
+    private inline fun guarded(action: () -> Unit) {
+        try {
+            action()
+        } catch (ex: Exception) {
+            hasMap = false
+            WorldMapRenderer3D.abandon(ex)
+        }
+    }
+
+    //region Camera
+
+    fun getScaleRange(): ClosedFloatingPointRange<Float> {
+        val range = renderer.getScaleRange(mapHolder.stage?.height ?: mapHolder.worldScreen.stage.height)
+        return range.start / HEX_RADIUS..range.endInclusive / HEX_RADIUS
+    }
+
+    /** Distances on screen get shorter towards the horizon, this is the factor at the center of the view */
+    fun getVerticalForeshortening(): Float {
+        val x = cameraX()
+        val y = cameraY()
+        val length = project(x, y + 0.5f, 0f).y - project(x, y - 0.5f, 0f).y
+        return (length / (mapHolder.scaleY * HEX_RADIUS)).coerceIn(0.2f, 1f)
+    }
+
+    private fun cameraX() = (mapHolder.visualScrollX - originX) / HEX_RADIUS
+    private fun cameraY() = (mapHolder.maxY - mapHolder.visualScrollY - originY) / HEX_RADIUS
+
+    /** Draws the landscape. Must happen before the scroll pane enables clipping. */
+    fun drawLandscape(batch: Batch) {
+        if (!hasMap) return
+        val stage = mapHolder.stage
+        batch.end()
+        guarded {
+            renderer.setCamera(cameraX(), cameraY(), mapHolder.scaleX * HEX_RADIUS, stage.width, stage.height)
+            renderer.render()
+        }
+        stage.viewport.apply()
+        batch.begin()
+        if (hasMap) projectTiles()
+    }
+
+    private fun projectTiles() {
+        val stage = mapHolder.stage
+        val cameraX = cameraX()
+        // Icons should grow less than the landscape when zooming in, there's more than enough space
+        uprightScale = max(MIN_UPRIGHT_SCALE, sqrt(mapHolder.scaleX))
+        val margin = HEX_RADIUS * mapHolder.scaleX * 2
+        for (tile in tiles) {
+            tile.shiftX = if (wrapWidth == 0f) 0f else round((cameraX - tile.worldX) / wrapWidth) * wrapWidth
+            project(tile.worldX + tile.shiftX, tile.worldY, 0f)
+            tile.isVisible = abs(point.z) <= 1f && point.x in -margin..stage.width + margin && point.y in -margin..stage.height + margin
+            if (!tile.isVisible) continue
+            tile.height = renderer.getHeight(tile.position)
+            project(tile.worldX + tile.shiftX, tile.worldY, tile.height)
+            tile.onStage.set(point.x, point.y)
+        }
+    }
+
+    /** Projects to stage coordinates, returning [point]. Its z is beyond 1 if there is no valid projection. */
+    private fun project(worldX: Float, worldY: Float, height: Float): Vector3 {
+        val m = renderer.viewProjection.`val`
+        val w = m[Matrix4.M30] * worldX + m[Matrix4.M31] * height - m[Matrix4.M32] * worldY + m[Matrix4.M33]
+        if (w <= 0f) return point.set(0f, 0f, 2f)
+        point.set(worldX, height, -worldY).prj(renderer.viewProjection)
+        point.x = (point.x + 1) / 2 * mapHolder.stage.width
+        point.y = (point.y + 1) / 2 * mapHolder.stage.height
+        return point
+    }
+
+    /** Where a point given relative to [tileGroup] is on the stage */
+    fun toStageCoordinates(tileGroup: TileGroup, local: Vector2): Vector2 {
+        val tile = tilesByGroup[tileGroup]
+        if (tile == null || !tile.isVisible) return local.set(-FAR_AWAY, -FAR_AWAY)
+        return local.sub(centerX, centerY).scl(uprightScale).add(tile.onStage)
+    }
+
+    //endregion
+    //region Drawing
+
+    override fun draw(batch: Batch, parentAlpha: Float) {
+        if (!hasMap) return
+        savedProjection.set(batch.projectionMatrix)
+        savedTransform.set(batch.transformMatrix)
+        drawLyingLayers(batch, parentAlpha)
+        batch.projectionMatrix = savedProjection
+        batch.transformMatrix = matrix.setToScaling(uprightScale, uprightScale, 1f)
+        drawUpright(batch, parentAlpha)
+        batch.transformMatrix = savedTransform
+        drawAnchors(batch, parentAlpha)
+    }
+
+    private fun drawLyingLayers(batch: Batch, parentAlpha: Float) {
+        batch.projectionMatrix = renderer.viewProjection
+        // Every matrix change costs a draw call, so collect tiles that can share one
+        val tilesByShift = tiles.filter { it.isVisible }.groupBy { it.shiftX }
+        for (layerIndex in tiles.first().lyingLayers.indices) {
+            for ((shiftX, shiftedTiles) in tilesByShift) {
+                var isMatrixSet = false
+                for (tile in shiftedTiles) tile.lyingLayers[layerIndex]?.forEachOwnedActor {
+                    if (!it.isVisible) return@forEachOwnedActor
+                    if (!isMatrixSet) batch.transformMatrix = getGroundMatrix(shiftX)
+                    isMatrixSet = true
+                    it.draw(batch, parentAlpha)
+                }
+            }
+        }
+    }
+
+    /** From the coordinates of [tileGroupMap] to a horizontal plane in 3D */
+    private fun getGroundMatrix(shiftX: Float) = matrix.idt().apply {
+        `val`[Matrix4.M00] = 1 / HEX_RADIUS
+        `val`[Matrix4.M03] = shiftX - originX / HEX_RADIUS
+        `val`[Matrix4.M11] = 0f
+        `val`[Matrix4.M13] = LYING_HEIGHT
+        `val`[Matrix4.M21] = -1 / HEX_RADIUS
+        `val`[Matrix4.M23] = originY / HEX_RADIUS
+    }
+
+    private fun drawUpright(batch: Batch, parentAlpha: Float) {
+        for (tile in tiles) {
+            if (!tile.isVisible) continue
+            for (layer in tile.uprightLayers) {
+                // The city is there as a model already
+                if (layer === tile.group.layerImprovement && tile.group.tileView.isCityCenter()) continue
+                layer.forEachOwnedActor { drawUpright(it, tile, batch, parentAlpha) }
+            }
+        }
+        // Whatever was added to the map directly - moving units and effects
+        for (actor in tileGroupMap.children) {
+            if (actor is Anchor || tileGroupMap.isMapLayer(actor)) continue
+            val worldX = (actor.x + centerX - originX) / HEX_RADIUS
+            val worldY = (actor.y + centerY - originY) / HEX_RADIUS
+            val hex = HexMath.roundHexCoords(HexMath.world2HexCoords(Vector2(worldX, worldY)))
+            val nearest = tilesByPosition[HexCoord.of(hex.x.toInt(), hex.y.toInt())] ?: continue
+            if (!nearest.isVisible) continue
+            project(worldX + nearest.shiftX, worldY, nearest.height)
+            drawAt(actor, point.x / uprightScale - centerX, point.y / uprightScale - centerY, batch, parentAlpha)
+        }
+    }
+
+    private fun drawUpright(actor: Actor, tile: ProjectedTile, batch: Batch, parentAlpha: Float) = drawAt(actor,
+        actor.x - tile.group.x + tile.onStage.x / uprightScale - centerX,
+        actor.y - tile.group.y + tile.onStage.y / uprightScale - centerY, batch, parentAlpha)
+
+    /** Moving the actor instead of the batch allows drawing all of them in one go */
+    private fun drawAt(actor: Actor, x: Float, y: Float, batch: Batch, parentAlpha: Float) {
+        if (!actor.isVisible) return
+        val oldX = actor.x
+        val oldY = actor.y
+        actor.setPosition(x, y)
+        actor.draw(batch, parentAlpha)
+        actor.setPosition(oldX, oldY)
+    }
+
+    //endregion
+    //region Interactive actors
+
+    /** Shows [actor], which is positioned as in 2D, at the projected position of [tileGroup]
+     *  @return What to [remove][Actor.remove] to get rid of it */
+    fun addAnchored(tileGroup: TileGroup, actor: Actor): Actor {
+        val anchor = Anchor(tileGroup)
+        anchor.addActor(actor)
+        overlayAnchors += anchor
+        tileGroupMap.addActor(anchor)
+        return anchor
+    }
+
+    private fun drawAnchors(batch: Batch, parentAlpha: Float) {
+        for (tile in tiles) {
+            val layer = tile.group.layerCityButton
+            val anchor = layer.anchor ?: continue
+            if (tile.isVisible) {
+                // The button hovers above the city, or lies below it when moved down
+                val target = projectToVector(tile, 0f, CITY_BUTTON_HEIGHT)
+                    .lerp(projectToVector(tile, -CITY_BUTTON_DISTANCE, 0f), layer.getMovedDownFraction())
+                place(anchor, target, 0f)
+                if (anchor.isVisible) anchor.draw(batch, parentAlpha)
+            } else anchor.setPosition(-FAR_AWAY, -FAR_AWAY)
+        }
+        overlayAnchors.removeAll { it.parent == null }
+        for (anchor in overlayAnchors) {
+            val tile = tilesByGroup[anchor.tileGroup] ?: continue
+            if (tile.isVisible) {
+                place(anchor, tile.onStage, centerY)
+                anchor.draw(batch, parentAlpha)
+            } else anchor.setPosition(-FAR_AWAY, -FAR_AWAY)
+        }
+    }
+
+    private fun projectToVector(tile: ProjectedTile, offsetY: Float, lift: Float) =
+        project(tile.worldX + tile.shiftX, tile.worldY + offsetY, tile.height + lift).let { Vector2(it.x, it.y) }
+
+    /** Puts the point of the tile that is horizontally centered and at [referenceY] at [onStage] */
+    private fun place(anchor: Anchor, onStage: Vector2, referenceY: Float) {
+        val target = tileGroupMap.stageToLocalCoordinates(Vector2(onStage))
+        val scale = uprightScale / mapHolder.scaleX
+        anchor.setScale(scale)
+        anchor.setPosition(target.x - (anchor.tileGroup.x + centerX) * scale, target.y - (anchor.tileGroup.y + referenceY) * scale)
+    }
+
+    override fun hit(x: Float, y: Float, touchable: Boolean): Actor? {
+        if (!hasMap) return null
+        val stage = mapHolder.stage ?: return null
+        val local = Vector2()
+        fun hitAnchor(anchor: Anchor) = anchor.hit(anchor.parentToLocalCoordinates(local.set(x, y)).x, local.y, touchable)
+        for (anchor in overlayAnchors.asReversed()) if (anchor.parent != null) hitAnchor(anchor)?.let { return it }
+        for (tile in tiles.asReversed()) tile.group.layerCityButton.anchor?.let { hitAnchor(it) }?.let { return it }
+
+        val onStage = tileGroupMap.localToStageCoordinates(local.set(x, y))
+        val hex = renderer.pick(onStage.x / stage.width * 2 - 1, onStage.y / stage.height * 2 - 1) ?: return null
+        val tile = mapHolder.tileMap.getIfTileExistsOrNull(hex.x, hex.y) ?: return null
+        return tilesByPosition[tile.position]?.group
+    }
+
+    //endregion
+
+    private companion object {
+        /** Distance from the center of a hex to its corners in a [TileGroupMap] */
+        const val HEX_RADIUS = 0.8f * TileGroupMap.groupSize
+        const val MIN_UPRIGHT_SCALE = 0.8f
+        /** Slightly above flat land. The same for hills, as borders and highlights of neighboring tiles would not fit together otherwise. */
+        const val LYING_HEIGHT = 0.18f
+        const val CITY_BUTTON_HEIGHT = 0.5f
+        const val CITY_BUTTON_DISTANCE = 0.75f
+        /** Out of reach for any pointer */
+        const val FAR_AWAY = 1e6f
+    }
+}

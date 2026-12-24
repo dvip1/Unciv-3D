@@ -6,6 +6,7 @@ import com.unciv.view.CivView
 import com.unciv.ui.components.tilegroups.citybutton.CityButton
 import com.unciv.ui.components.tilegroups.TileGroup
 import com.unciv.ui.components.tilegroups.WorldTileGroup
+import com.unciv.ui.screens.worldscreen.worldmap.WorldMapProjection3D
 import com.unciv.utils.DebugUtils
 
 class TileLayerCityButton(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup, size) {
@@ -15,6 +16,16 @@ class TileLayerCityButton(tileGroup: TileGroup, size: Float) : TileLayer(tileGro
     // Per-city-tile wrapper Group so that CityButton.moveButtonDown/Up can still call
     // `parent.addAction(moveTo(...))` and have the action processed by the actable cityButtonMapLayer.
     private var cityButtonWrapper: Group? = null
+
+    /** Additional parent of the [wrapper][cityButtonWrapper] for positioning it in 3D, unused in 2D */
+    internal var anchor: WorldMapProjection3D.Anchor? = null
+        private set
+
+    /** 0 for the normal position, 1 after [moveDown] */
+    internal fun getMovedDownFraction(): Float {
+        val height = cityButton?.height ?: return 0f
+        return if (height == 0f) 0f else (tileY - cityButtonWrapper!!.y) / height
+    }
 
     fun moveUp() {
         cityButton?.moveButtonUp()
@@ -44,8 +55,9 @@ class TileLayerCityButton(tileGroup: TileGroup, size: Float) : TileLayer(tileGro
 
         // There used to be a city here but it was razed
         if (cityView == null && cityButtonWrapper != null) {
-            removeOwnedActor(cityButtonWrapper!!)
+            removeOwnedActor(anchor ?: cityButtonWrapper!!)
             cityButtonWrapper = null
+            anchor = null
             cityButton = null
         }
 
@@ -62,7 +74,9 @@ class TileLayerCityButton(tileGroup: TileGroup, size: Float) : TileLayer(tileGro
             }
             cityButton = CityButton(cityView, tileGroup)
             cityButtonWrapper!!.addActor(cityButton!!)
-            addOwnedActor(cityButtonWrapper!!)
+            if (tileGroup.isLandscape3D)
+                anchor = WorldMapProjection3D.Anchor(tileGroup).apply { addActor(cityButtonWrapper) }
+            addOwnedActor(anchor ?: cityButtonWrapper!!)
         }
 
         cityButton!!.update(DebugUtils.VISIBLE_MAP || isViewable(viewingCiv))

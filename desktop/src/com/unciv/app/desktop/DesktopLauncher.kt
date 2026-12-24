@@ -1,8 +1,10 @@
 package com.unciv.app.desktop
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
+import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration.GLEmulation
 import com.badlogic.gdx.files.FileHandle
 import com.badlogic.gdx.graphics.glutils.HdpiMode
+import com.badlogic.gdx.utils.GdxRuntimeException
 import com.badlogic.gdx.utils.Os
 import com.badlogic.gdx.utils.SharedLibraryLoader
 import com.unciv.UncivGame
@@ -145,8 +147,24 @@ internal object DesktopLauncher {
 
 
         // HardenGdxAudio extends Lwjgl3Application, and the Lwjgl3Application constructor runs as long as the game runs
-        HardenGdxAudio(DesktopGame(config, customDataDir), config)
+        val game = DesktopGame(config, customDataDir)
+        if (settings.worldMap3D && SharedLibraryLoader.os != Os.MacOsX) runWithOpenGL3(game, config)
+        else HardenGdxAudio(game, config)
         exitProcess(0)
+    }
+
+    /** The 3D world map needs an OpenGL 3 context, while the 2D shaders need one that still supports GLSL 1.
+     *  Asking for exactly 3.0 yields such a compatibility context, 3.2 and up wouldn't - and macOS never does. */
+    private fun runWithOpenGL3(game: DesktopGame, config: Lwjgl3ApplicationConfiguration) {
+        config.setOpenGLEmulation(GLEmulation.GL30, 3, 0)
+        try {
+            HardenGdxAudio(game, config)
+        } catch (ex: GdxRuntimeException) {
+            if (UncivGame.isCurrentInitialized()) throw ex // The window was fine, this is some later problem
+            Log.error("No OpenGL 3 available, the world map will be in 2D", ex)
+            config.setOpenGLEmulation(GLEmulation.GL20, 2, 0)
+            HardenGdxAudio(game, config)
+        }
     }
 
     private fun updateDockIconForMacOs(fileName: String) {

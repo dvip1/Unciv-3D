@@ -4,6 +4,7 @@ import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.sun.jna.platform.win32.Kernel32Util
 import com.unciv.UncivGame
+import com.unciv.renderer3d.game.GameMapRenderer3D
 import java.lang.management.GarbageCollectorMXBean
 import java.lang.management.ManagementFactory
 
@@ -48,6 +49,11 @@ class DesktopGame(config: Lwjgl3ApplicationConfiguration, override var customDat
     override fun notifyTurnStarted() {
         windowListener.turnStarted()
     }
+
+    // The kind of context can only be chosen before the window exists. Core profile contexts (macOS) can't run our 2D shaders.
+    override val canShowWorldMap3D get() = Gdx.gl30 != null
+
+    override fun createWorldMapRenderer3D() = GameMapRenderer3D()
 
     override fun dispose() {
         discordUpdater.stopUpdates()

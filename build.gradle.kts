@@ -118,6 +118,7 @@ project(":desktop") {
 
     dependencies {
         "implementation"(project(":core"))
+        "implementation"(project(":renderer-3d"))
         "implementation"(rootProject.libs.coroutines.core)
         "implementation"(rootProject.libs.gdx.backend.desktop)
         "implementation"(gdxNatives("desktop"))

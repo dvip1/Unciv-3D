@@ -3,6 +3,7 @@ package com.unciv.ui.components.tilegroups.layers
 import com.unciv.view.getBaseTerrain
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.ui.Image
+import com.unciv.Constants
 import com.unciv.UncivGame
 import com.unciv.view.CivView
 import com.unciv.view.TileView
@@ -39,6 +40,14 @@ class TileLayerTerrain(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
         else resourceAndImprovementSequence.map { strings.orFallback { getTile(it) } }.toList()
     }
 
+    /** Natural wonders, ice, marshes and so on have no 3D representation yet */
+    private fun getImageLocationsMissingIn3D(tileView: TileView): List<String> {
+        if (tileView.isCityCenter()) return emptyList()
+        val terrains = tileView.getRuleset().terrains
+        val features = tileView.terrainFeatures.filter { it != Constants.forest && it != Constants.jungle && terrains[it]?.isHill != true }
+        return (listOfNotNull(tileView.naturalWonder) + features).map { strings.orFallback { getTile(it) } }
+    }
+
     private fun usePillagedImprovementImage(tileView: TileView): Boolean {
         if (!tileView.improvementIsPillaged || !UncivGame.Current.settings.showPixelImprovements) return false
         val shownImprovement = tileView.getShownImprovement() ?: return false
@@ -53,6 +62,8 @@ class TileLayerTerrain(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
             return strings.hexagonList
 
         val tileView = tileGroup.tileView
+
+        if (tileGroup.isLandscape3D) return getImageLocationsMissingIn3D(tileView)
 
         val shownImprovement = if (!UncivGame.Current.settings.showPixelImprovements) null
             else tileView.getShownImprovement()
@@ -266,7 +277,7 @@ class TileLayerTerrain(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
         }
 
         for (index in 0 until tileBaseImages.size)
-            tileBaseImages[index].color = if (index == 0) baseTerrainColor else color
+            tileBaseImages[index].color = if (index == 0 && !tileGroup.isLandscape3D) baseTerrainColor else color
     }
 
     private fun updateRivers(displayBottomRight: Boolean, displayBottom: Boolean, displayBottomLeft: Boolean) {
@@ -330,7 +341,7 @@ class TileLayerTerrain(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
 
     override fun doUpdate(viewingCiv: CivView?) {
         updateTileImage(viewingCiv)
-        updateRivers(tileGroup.tileView.hasBottomRightRiver, tileGroup.tileView.hasBottomRiver, tileGroup.tileView.hasBottomLeftRiver)
+        if (!tileGroup.isLandscape3D) updateRivers(tileGroup.tileView.hasBottomRightRiver, tileGroup.tileView.hasBottomRiver, tileGroup.tileView.hasBottomLeftRiver)
         updateTileColor(viewingCiv)
     }
 

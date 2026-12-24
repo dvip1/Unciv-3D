@@ -13,7 +13,9 @@ import kotlin.math.sqrt
 open class TileGroup(
     tileView: TileView,
     val tileSetStrings: TileSetStrings,
-    groupSize: Float = TileGroupMap.groupSize + 4
+    groupSize: Float = TileGroupMap.groupSize + 4,
+    /** The landscape is drawn in 3D, so layers should only contain what is missing there. See [TileGroupMapProjection]. */
+    val isLandscape3D: Boolean = false
 ) : Group() {
 
     /** A var because if we're spectator, the viewing civ can change as we select different civs to view as */
@@ -77,7 +79,7 @@ open class TileGroup(
         this.isTransform = false // Cannot be a NonTransformGroup as this causes font-rendered terrain to be upside-down
         // Layers are registered into TileMapLayer containers in TileGroupMap; they are not
         // scene-graph children of this Group (only this Group itself lives in tileGroupLayer).
-        layerTerrain.update(null)
+        if (!isLandscape3D) layerTerrain.update(null)
     }
 
     fun isViewable(viewingCiv: CivView) = tileView.isForceVisible()

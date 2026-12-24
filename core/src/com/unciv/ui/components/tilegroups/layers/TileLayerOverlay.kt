@@ -91,7 +91,7 @@ class TileLayerOverlay(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
     }
 
     fun setUnexplored(viewingCiv: CivView) {
-        val unexploredShouldBeVisible = !viewingCiv.hasExplored(tileGroup.tileView)
+        val unexploredShouldBeVisible = !tileGroup.isLandscape3D && !viewingCiv.hasExplored(tileGroup.tileView)
         val unexploredIsVisible = unexplored != null
         if (unexploredIsVisible && !unexploredShouldBeVisible) {
             removeOwnedActor(unexplored!!)
@@ -106,7 +106,7 @@ class TileLayerOverlay(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
     }
 
     private fun setFog(isViewable: Boolean) {
-        val fogShouldBeVisible = !isViewable
+        val fogShouldBeVisible = !isViewable && !tileGroup.isLandscape3D
         val fogIsVisible = fog != null
         if (fogIsVisible && !fogShouldBeVisible) {
             removeOwnedActor(fog!!)
