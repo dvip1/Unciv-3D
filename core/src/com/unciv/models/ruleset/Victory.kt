@@ -95,7 +95,7 @@ class Milestone(val uniqueDescription: String, private val parentVictory: Victor
     val params = uniqueDescription.getPlaceholderParameters()
 
     @Readonly
-    private fun getIncompleteSpaceshipParts(civInfo: Civilization): Counter<String> {
+    internal fun getIncompleteSpaceshipParts(civInfo: Civilization): Counter<String> {
         @LocalState val incompleteSpaceshipParts = parentVictory.requiredSpaceshipPartsAsCounter.clone()
         incompleteSpaceshipParts.remove(civInfo.victoryManager.currentsSpaceshipParts)
         return incompleteSpaceshipParts

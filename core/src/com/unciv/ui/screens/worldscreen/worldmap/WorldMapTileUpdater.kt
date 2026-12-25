@@ -55,7 +55,13 @@ object WorldMapTileUpdater {
         }
 
         // Same as below - randomly, tileGroups doesn't seem to contain the selected tile, and this doesn't seem reproducible
-        tileGroups[selectedTile]?.layerOverlay?.showHighlight(Color.WHITE)
+        if (selectedTile !in plannedGroupDestinations.values) {
+            tileGroups[selectedTile]?.layerOverlay?.showHighlight(Color.WHITE)
+        }
+        // Render planned group formation destinations last so neither movement range nor selection highlight overwrites them
+        for (plannedDest in plannedGroupDestinations.values) {
+            tileGroups[plannedDest]?.layerOverlay?.showHighlight(Color.GOLD, 0.85f)
+        }
 
         zoom(scaleX) // zoom to current scale, to set the size of the city buttons after "next turn"
     }
@@ -119,13 +125,13 @@ object WorldMapTileUpdater {
 
         val isAirUnit = unitView.isAirUnit()
         val moveTileOverlayColor = if (unitView.isPreparingParadrop()) Color.BLUE else Color.WHITE
-        val tilesInMoveRange = unitView.getReachableTilesInCurrentTurn()
+        val tilesInMoveRange = unitView.getViewerSafeReachableTilesInCurrentTurn()
         // Prepare special Nuke blast radius display
         val nukeBlastRadius = if (unitView.isNuclearWeapon() && selectedTile != null && selectedTile != unitView.getTile())
             unitView.getNukeBlastRadius() else -1
 
         // Z-Layer: 1
-        // Highlight tiles within movement range
+        // Highlight tiles within movement range (strictly viewer-safe so hidden enemies never alter highlights)
         for (tileView in tilesInMoveRange) {
             val group = tileGroups[tileView]!!
 
@@ -139,12 +145,12 @@ object WorldMapTileUpdater {
                     group.layerMisc.overlayTerrain(Color.RED)
                 } else if (unitView.civ().hasExplored(tileView) && tileView.aerialDistanceTo(unitView.getTile()) <= unitView.getRange()*2) {
                     // The tile is within move range
-                    group.layerMisc.overlayTerrain(if (unitView.canMoveTo(tileView)) Color.WHITE else Color.BLUE)
+                    group.layerMisc.overlayTerrain(if (unitView.isViewerSafeDestinationCandidate(tileView)) Color.WHITE else Color.BLUE)
                 }
             }
 
             // Highlight tile unit can move to
-            if (unitView.canMoveTo(tileView) ||
+            if (unitView.isViewerSafeDestinationCandidate(tileView) ||
                 unitView.isUnknownTileWeShouldAssumeToBePassable(tileView) && !isAirUnit
             ) {
                 if (UncivGame.Current.settings.useCirclesToIndicateMovableTiles) {

@@ -28,6 +28,7 @@ import com.unciv.ui.components.input.onClick
 import com.unciv.ui.components.widgets.IconCircleButton
 import com.unciv.ui.images.IconTextButton
 import com.unciv.ui.images.ImageGetter
+import com.unciv.ui.popups.ToastPopup
 import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.ui.screens.basescreen.RecreateOnResize
 import com.unciv.ui.components.widgets.AutoScrollPane as ScrollPane
@@ -213,8 +214,20 @@ class CivilopediaScreen private constructor(
         return navigateTo(historyEntry.category, historyEntry.entry, historyEntry.scroll, updateHistory = false)
     }
 
+    private fun navigateToFallback(preferredCategory: CivilopediaCategories) {
+        val fallback = if (preferredCategory == CivilopediaCategories.Tutorial) chooseDefaultTutorial() else ""
+        if (navigateTo(preferredCategory, fallback, 0f, updateHistory = false)) return
+        val firstNonEmpty = categoryToEntries.entries.firstOrNull { it.value.isNotEmpty() }?.key ?: return
+        navigateTo(firstNonEmpty, "", 0f, updateHistory = false)
+    }
+
     private fun navigateToDefault(category: CivilopediaCategories, link: String) {
-        if ('/' in link) return navigateToLink(link)
+        if ('/' in link) {
+            if (!navigateToLink(link)) {
+                navigateToFallback(category)
+            }
+            return
+        }
         val entry = link.ifEmpty {
             // Generic open (e.g. keyboard shortcut, menu button) - resume where we left off
             val resume = CivilopediaHistory.current()
@@ -223,7 +236,10 @@ class CivilopediaScreen private constructor(
                 return
             if (category == CivilopediaCategories.Tutorial) chooseDefaultTutorial() else ""
         }
-        navigateTo(category, entry, 0f, updateHistory = true)
+        if (!navigateTo(category, entry, 0f, updateHistory = true)) {
+            if (link.isNotEmpty()) ToastPopup("Civilopedia entry not found: [$link]", this)
+            navigateToFallback(category)
+        }
     }
 
     private fun chooseDefaultTutorial(): String {
@@ -243,13 +259,21 @@ class CivilopediaScreen private constructor(
      *
      * @param link Link in the form Category/Entry
      */
-    private fun navigateToLink(link: String) {
+    private fun navigateToLink(link: String): Boolean {
         val parts = link.split('/', limit = 2)
-        if (parts.isEmpty()) return
+        if (parts.isEmpty()) {
+            if (link.isNotEmpty()) ToastPopup("Civilopedia entry not found: [$link]", this)
+            return false
+        }
         val category = CivilopediaCategories.fromLink(parts[0])
-            ?: return       // silently ignore unknown category names in links
+        if (category == null) {
+            ToastPopup("Civilopedia entry not found: [$link]", this)
+            return false
+        }
         val entry = if (parts.size >= 2) parts[1] else ""
-        navigateTo(category, entry, 0f, updateHistory = true)
+        val navigated = navigateTo(category, entry, 0f, updateHistory = true)
+        if (!navigated) ToastPopup("Civilopedia entry not found: [$link]", this)
+        return navigated
     }
 
     /** Main navigation API

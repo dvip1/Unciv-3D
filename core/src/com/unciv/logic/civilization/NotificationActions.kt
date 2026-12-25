@@ -33,12 +33,25 @@ import com.unciv.ui.screens.worldscreen.WorldScreen
  */
 interface NotificationAction : IsPartOfGameInfoSerialization {
     fun execute(worldScreen: WorldScreen)
+    /**
+     * Returns a map coordinate that is strictly safe to reveal to [civ] (currently visible, or one of [civ]'s
+     * own cities/units), or `null` if this action has no viewer-safe map coordinate.
+     */
+    fun viewerSafeLocation(civ: Civilization): HexCoord? = null
 }
 
 /** A notification action that shows map places. */
 class LocationAction(private val location: HexCoord = HexCoord.Zero) : NotificationAction {
     override fun execute(worldScreen: WorldScreen) {
+        val civ = worldScreen.selectedCiv
+        val tile = worldScreen.gameInfo.tileMap.getIfTileExistsOrNull(location.x, location.y) ?: return
+        if (!civ.isSpectator && !civ.hasExplored(tile)) return
         worldScreen.mapHolder.setCenterPosition(location, selectUnit = false)
+    }
+
+    override fun viewerSafeLocation(civ: Civilization): HexCoord? {
+        val tile = civ.gameInfo.tileMap.getIfTileExistsOrNull(location.x, location.y) ?: return null
+        return if (civ.isSpectator || tile in civ.viewableTiles) location else null
     }
 
     /**
@@ -74,6 +87,12 @@ class CityAction(private val city: HexCoord = HexCoord.Zero) : NotificationActio
         val cityView = worldScreen.selectedGameView.getCityView(cityObject)
         if (cityView.isOwnedByViewer())
             worldScreen.game.pushScreen { CityScreen(cityView) }
+    }
+
+    override fun viewerSafeLocation(civ: Civilization): HexCoord? {
+        val tile = civ.gameInfo.tileMap.getIfTileExistsOrNull(city.x, city.y) ?: return null
+        val cityObj = tile.getCity() ?: return null
+        return if (civ.isSpectator || cityObj.civ == civ || tile in civ.viewableTiles) city else null
     }
     companion object {
         fun withLocation(city: City) = listOf(LocationAction(city.location), CityAction(city.location))
@@ -150,6 +169,15 @@ class MapUnitAction(
         else {
             worldScreen.mapHolder.setCenterPosition(location.toHexCoord(), selectUnit = id == Constants.NO_ID)
         }
+    }
+
+    override fun viewerSafeLocation(civ: Civilization): HexCoord? {
+        if (id != Constants.NO_ID) {
+            val ownUnit = civ.units.getUnitById(id)
+            if (ownUnit != null) return ownUnit.currentTile.position.toHexCoord()
+        }
+        val tile = civ.gameInfo.tileMap.getIfTileExistsOrNull(location.x, location.y) ?: return null
+        return if (civ.isSpectator || tile in civ.viewableTiles) location else null
     }
     companion object {
         // Convenience shortcut as it makes replacing LocationAction calls easier (see above)

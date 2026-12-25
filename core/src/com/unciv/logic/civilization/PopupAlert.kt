@@ -262,6 +262,13 @@ enum class AlertType : IsPartOfGameInfoSerialization {
     /** `true` when all actions are pure dismissals (no state change), so clicking outside the popup can close it. */
     open val noActionRequired: Boolean get() = false
 
+    /**
+     * `true` for purely informational turn-start announcements (tech completed, wonder built, golden age)
+     * that should be folded into the dismissible Turn Recap instead of interrupting the player with modal popups.
+     */
+    val isTurnRecapInformational: Boolean
+        get() = this == TechResearched || this == WonderBuilt || this == GoldenAge
+
     companion object {
         private fun demandActions(alertType: AlertType, popupAlert: PopupAlert, civ: Civilization): Map<String, () -> Unit> {
             val demand = Demand.entries.first { it.demandAlert == alertType }

@@ -17,6 +17,7 @@ import com.unciv.logic.civilization.MapUnitAction
 import com.unciv.logic.civilization.NotificationCategory
 import com.unciv.logic.map.MapPathing
 import com.unciv.logic.map.mapunit.MapUnit
+import com.unciv.logic.map.mapunit.movement.GroupMovementPlanner
 import com.unciv.logic.map.mapunit.PossibleUpgrade
 import com.unciv.logic.map.mapunit.actions.UnitActionProblems
 import com.unciv.logic.map.mapunit.actions.UnitActions
@@ -158,6 +159,46 @@ class MapUnitView internal constructor(
     @Readonly fun getDefensiveBonusOn(tile: TileView, includeImprovementBonus: Boolean = true): Float =
         tile.unwrap().getDefensiveBonus(includeImprovementBonus, unit)
     @Readonly fun getVisibilityRange(): Int = unit.getVisibilityRange()
+
+    @Readonly fun isViewerSafeDestinationCandidate(tileView: TileView): Boolean =
+        GroupMovementPlanner.isViewerSafeDestinationCandidate(unit, tileView.unwrap())
+
+    fun getViewerSafeReachableTilesInCurrentTurn(): List<TileView> =
+        GroupMovementPlanner.getViewerSafeReachableTilesInCurrentTurn(unit)
+            .map { gameView.tileMapView.getTile(it) }
+
+    internal data class PlannedMoveView(
+        val destination: TileView,
+        val path: List<TileView>,
+        val turnsEstimate: Int
+    )
+
+    internal fun planGroupMovesWith(
+        units: List<MapUnitView>,
+        targetTileView: TileView,
+        requireMovement: Boolean = true
+    ): LinkedHashMap<MapUnitView, PlannedMoveView?> {
+        val result = LinkedHashMap<MapUnitView, PlannedMoveView?>(units.size)
+        if (units.isEmpty()) return result
+        val rawToView = units.associateBy { it.unit }
+        val rawPlan = GroupMovementPlanner.planMoves(
+            units.map { it.unit },
+            targetTileView.unwrap(),
+            requireMovement = requireMovement
+        )
+        val tileMapView = gameView.tileMapView
+        for ((rawUnit, rawMove) in rawPlan) {
+            val unitView = rawToView[rawUnit] ?: continue
+            result[unitView] = rawMove?.let { move ->
+                PlannedMoveView(
+                    destination = tileMapView.getTile(move.destination),
+                    path = move.path.map { tileMapView.getTile(it) },
+                    turnsEstimate = move.turnsEstimate
+                )
+            }
+        }
+        return result
+    }
     @Readonly fun getViewableTiles(): List<TileView> = unit.viewableTiles.map { gameView.tileMapView.getTile(it) }
     /** Health points this unit would receive if healing on [tile] */
     @Readonly fun healingAmountForTile(tile: TileView, noTerrainDamage: Boolean = false): Int = unit.healingAmountForTile(tile.unwrap(), noTerrainDamage)
@@ -378,3 +419,13 @@ class MapUnitView internal constructor(
 @Readonly fun MapUnitView.isNuclearWeapon(): Boolean = hasUnique(UniqueType.NuclearWeapon)
 @Readonly fun MapUnitView.getNukeBlastRadius(): Int =
     getMatchingUniques(UniqueType.BlastRadius).firstOrNull()?.params?.get(0)?.toInt() ?: 2
+
+/**
+ * Viewer-safe formation-aware destination & path plan for a group of units targeting [targetTileView].
+ */
+internal fun planGroupMoves(
+    units: List<MapUnitView>,
+    targetTileView: TileView,
+    requireMovement: Boolean = true
+): LinkedHashMap<MapUnitView, MapUnitView.PlannedMoveView?> =
+    units.firstOrNull()?.planGroupMovesWith(units, targetTileView, requireMovement) ?: LinkedHashMap()

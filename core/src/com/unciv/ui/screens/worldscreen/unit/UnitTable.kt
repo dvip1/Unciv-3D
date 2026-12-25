@@ -152,8 +152,9 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
 
     /** Sending no unit clears the selected units entirely */
     fun selectUnit(unitView: MapUnitView? = null, append: Boolean = false) {
-        presenter = if (unitView != null) unitPresenter else summaryPresenter
         unitPresenter.selectUnit(unitView, append)
+        presenter = if (unitPresenter.selectedUnits.isNotEmpty()) unitPresenter else summaryPresenter
+        worldScreen.mapHolder.invalidateMovementPreviews()
         resetUnitTable()
     }
 
@@ -234,9 +235,11 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
 
         val civView = worldScreen.selectedGameView.civView
 
+        val shiftHeld = Gdx.input.isShiftKeyPressed()
+
         @Readonly
         fun ForeignMapUnitView.isEligible(): Boolean = (this.isOwnedByViewer() || civView.isSpectator())
-                && this !in selectedUnits
+                && (shiftHeld || this !in selectedUnits)
 
         // This is the Civ 5 Order of selection:
         // 1. City
@@ -279,7 +282,7 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
         when {
             forceSelectUnitView != null -> selectUnit(forceSelectUnitView)
             isCitySelected -> citySelected(selectedTileCity)
-            nextUnitView != null -> selectUnit(nextUnitView.tryGetMapUnitView()!!, Gdx.input.isShiftKeyPressed())
+            nextUnitView != null -> selectUnit(nextUnitView.tryGetMapUnitView()!!, shiftHeld)
             // toggle selection if same unit is clicked again by player
             selectedTileView == previouslySelectedUnit?.getTile() -> {
                 selectUnit()

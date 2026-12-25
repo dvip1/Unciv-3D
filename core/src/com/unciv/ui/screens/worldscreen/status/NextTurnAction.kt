@@ -8,7 +8,11 @@ import com.unciv.view.dueUnitsCount
 import com.badlogic.gdx.graphics.Color
 import com.unciv.Constants
 import com.unciv.logic.civilization.NotificationIcon
+import com.unciv.logic.civilization.TurnDecisionId
+import com.unciv.logic.civilization.TurnDecisionKind
+import com.unciv.logic.civilization.TurnDecisionSummary
 import com.unciv.models.Counter
+import com.unciv.view.CityView
 import com.unciv.models.ruleset.BeliefType
 import com.unciv.ui.components.extensions.disable
 import com.unciv.ui.components.extensions.enable
@@ -28,26 +32,31 @@ import yairm210.purity.annotations.Readonly
 
 enum class NextTurnAction(protected val text: String, val color: Color) {
     Default("", ImageGetter.CHARCOAL) {
+        override val kind = TurnDecisionKind.System
         override val icon get() = null
         override fun isChoice(worldScreen: WorldScreen) = false
     },
     RetryUpload("Retry Upload", Color.RED) {
+        override val kind = TurnDecisionKind.System
         override fun isChoice(worldScreen: WorldScreen) =
             worldScreen.failedUpload
         override fun action(worldScreen: WorldScreen) =
             worldScreen.nextTurn()
     },
     AutoPlay("AutoPlay", Color.WHITE) {
+        override val kind = TurnDecisionKind.System
         override fun isChoice(worldScreen: WorldScreen) =
             worldScreen.autoPlay.isAutoPlaying()
         override fun action(worldScreen: WorldScreen) =
             worldScreen.autoPlay.stopAutoPlay()
     },
     Working(Constants.working, Color.GRAY) {
+        override val kind = TurnDecisionKind.System
         override fun isChoice(worldScreen: WorldScreen) =
             worldScreen.isNextTurnUpdateRunning()
     },
     Waiting("Waiting for other players...",Color.GRAY) {
+        override val kind = TurnDecisionKind.System
         override fun getText(worldScreen: WorldScreen) =
             if (worldScreen.gameInfo.gameParameters.isOnlineMultiplayer)
                 "Waiting for [${worldScreen.gameInfo.currentPlayerCiv}]..."
@@ -56,6 +65,7 @@ enum class NextTurnAction(protected val text: String, val color: Color) {
             !worldScreen.isPlayersTurn
     },
     ReviewTrade("Trade request", Color.GOLD) {
+        override val kind = TurnDecisionKind.Mandatory
         override val icon get() = NotificationIcon.Trade
         // The button caches its action, so it must be ready even before the popup is dismissed.
         override fun isChoice(worldScreen: WorldScreen) = worldScreen.hasPendingTradeRequests()
@@ -66,6 +76,7 @@ enum class NextTurnAction(protected val text: String, val color: Color) {
         }
     },
     PickGreatPerson("Choose a free great person", Color.GOLD) {
+        override val kind = TurnDecisionKind.Mandatory
         override val icon = "OtherIcons/Personality"
         override fun isChoice(worldScreen: WorldScreen) =
             worldScreen.hasPendingFreeGreatPerson()
@@ -155,15 +166,17 @@ enum class NextTurnAction(protected val text: String, val color: Color) {
             moveAutomatedUnits(worldScreen)
     },
     NextTurn("Next turn", Color.WHITE) {
+        override val kind = TurnDecisionKind.TurnEnd
         override fun isChoice(worldScreen: WorldScreen) =
             true  // When none of the others is active..
         override fun action(worldScreen: WorldScreen) =
-            worldScreen.confirmedNextTurn()
+            worldScreen.tryAdvanceTurn()
         override fun getSubText(worldScreen: WorldScreen): String? =
             getIdleUnitsText(worldScreen)
     },
 
     ;
+    open val kind: TurnDecisionKind get() = TurnDecisionKind.Deferrable
     open val icon: String? get() = if (text != "AutoPlay") "NotificationIcons/$name" else "NotificationIcons/Working"
     open fun getText(worldScreen: WorldScreen) = text
     open fun getSubText(worldScreen: WorldScreen): String? = null
@@ -171,13 +184,76 @@ enum class NextTurnAction(protected val text: String, val color: Color) {
     open fun action(worldScreen: WorldScreen) {}
 
     companion object {
+        private val decisionIdToAction: Map<TurnDecisionId, NextTurnAction> = mapOf(
+            TurnDecisionId.ReviewTrade to ReviewTrade,
+            TurnDecisionId.PickGreatPerson to PickGreatPerson,
+            TurnDecisionId.PickConstruction to PickConstruction,
+            TurnDecisionId.PickTech to PickTech,
+            TurnDecisionId.PickPolicy to PickPolicy,
+            TurnDecisionId.MoveSpies to MoveSpies,
+            TurnDecisionId.FoundPantheon to FoundPantheon,
+            TurnDecisionId.ExpandPantheon to ExpandPantheon,
+            TurnDecisionId.FoundReligion to FoundReligion,
+            TurnDecisionId.EnhanceReligion to EnhanceReligion,
+            TurnDecisionId.ReformReligion to ReformReligion,
+            TurnDecisionId.WorldCongressVote to WorldCongressVote,
+            TurnDecisionId.NextUnit to NextUnit,
+            TurnDecisionId.MoveAutomatedUnits to MoveAutomatedUnits
+        )
+
+        fun getDecisionSummary(worldScreen: WorldScreen): TurnDecisionSummary {
+            // Check worldScreen mandatory flags first (supports lightweight mocked WorldScreen tests where selectedGameView may be null)
+            val gameView = worldScreen.selectedGameView
+            if (gameView == null) {
+                val mandatory = ArrayList<TurnDecisionId>()
+                if (worldScreen.hasPendingTradeRequests()) mandatory.add(TurnDecisionId.ReviewTrade)
+                if (worldScreen.hasPendingFreeGreatPerson()) mandatory.add(TurnDecisionId.PickGreatPerson)
+                return TurnDecisionSummary(mandatory)
+            }
+            val civ = gameView.civView.getCiv()
+            val settings = worldScreen.game.settings
+            return TurnDecisionSummary.from(
+                civ,
+                checkForDueUnits = settings.checkForDueUnits,
+                automatedUnitsMoveOnTurnStart = settings.automatedUnitsMoveOnTurnStart
+            )
+        }
+
+        fun getPrimaryAction(worldScreen: WorldScreen): NextTurnAction {
+            for (action in entries) {
+                if (action.kind == TurnDecisionKind.System && action.isChoice(worldScreen))
+                    return action
+            }
+            val pending = getDecisionSummary(worldScreen).decisions
+            if (pending.isNotEmpty()) {
+                return decisionIdToAction[pending.first()] ?: NextTurn
+            }
+            return NextTurn
+        }
+
+        fun getMandatoryBlocker(worldScreen: WorldScreen): NextTurnAction? {
+            if (entries.any { it.kind == TurnDecisionKind.System && it.isChoice(worldScreen) })
+                return null
+            val firstMandatory = getDecisionSummary(worldScreen).firstMandatoryBlocker ?: return null
+            return decisionIdToAction[firstMandatory]
+        }
+
+        fun getPendingDecisions(worldScreen: WorldScreen): List<NextTurnAction> {
+            if (entries.any { it.kind == TurnDecisionKind.System && it.isChoice(worldScreen) })
+                return emptyList()
+            return getDecisionSummary(worldScreen).decisions.mapNotNull { decisionIdToAction[it] }
+        }
+
+        @Readonly
+        fun getCitiesWithNoProductionSet(worldScreen: WorldScreen): List<CityView> =
+            worldScreen.selectedGameView.civView.cities().filter {
+                !it.isPuppet() && it.currentConstructionName().isEmpty()
+            }
+
         // Readability helpers to allow concise enum instances
         @Readonly
         private fun getCityWithNoProductionSet(worldScreen: WorldScreen) =
-            worldScreen.selectedGameView.civView.cities()
-            .firstOrNull {
-                !it.isPuppet() && it.currentConstructionName().isEmpty()
-            }
+            getCitiesWithNoProductionSet(worldScreen).firstOrNull()
 
         private fun openReligionPicker(
                 worldScreen: WorldScreen,

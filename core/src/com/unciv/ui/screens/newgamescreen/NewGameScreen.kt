@@ -7,6 +7,9 @@ import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.ui.HorizontalGroup
+import com.badlogic.gdx.scenes.scene2d.ui.Label
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener
+import com.badlogic.gdx.utils.Align
 import com.unciv.Constants
 import com.unciv.UncivGame
 import com.unciv.logic.GameInfo
@@ -66,6 +69,31 @@ class NewGameScreen(
     private var mapOptionsTableInitialized = false
     /** Whether to look like the other menus, with everything in rows */
     private val hasFrame = MenuFrame.isForNewGame(this)
+
+    enum class ValidationSection { GameOptions, MapOptions, Players }
+    data class SetupValidationIssue(val section: ValidationSection, val message: String)
+
+    private val validationBannerLabel: Label = "".toLabel(Color.CORAL, fontSize = 15).apply {
+        wrap = true
+        setAlignment(Align.center)
+        isVisible = false
+    }
+    private val gameOptionsErrorLabel: Label = "".toLabel(Color.CORAL, fontSize = 14).apply {
+        wrap = true
+        isVisible = false
+    }
+    private val mapOptionsErrorLabel: Label = "".toLabel(Color.CORAL, fontSize = 14).apply {
+        wrap = true
+        isVisible = false
+    }
+    private val playersErrorLabel: Label = "".toLabel(Color.CORAL, fontSize = 14).apply {
+        wrap = true
+        isVisible = false
+    }
+    private var gameOptionsScrollPane: ScrollPane? = null
+    private var mapOptionsScrollPane: ScrollPane? = null
+    private var playersScrollPane: ScrollPane? = null
+    private var hasDisplayedValidationErrors = false
 
     init {
         val isPortrait = isNarrowerThan4to3()
@@ -133,27 +161,126 @@ class NewGameScreen(
         horizontalGroup.addActor(startGameButton)
         pickerPane.rightSideButton.remove()
 
-        if (hasFrame) initFrame(horizontalGroup.children.toList().dropLast(1), startGameButton)
+        if (hasFrame) {
+            initFrame(horizontalGroup.children.toList().dropLast(1), startGameButton)
+        } else {
+            bottomTable.row()
+            bottomTable.add(validationBannerLabel).colspan(3).growX().pad(4f, 12f, 2f, 12f)
+        }
+
+        // Clear stale inline validation feedback as soon as the user edits any option, map setting, or player
+        val clearOnEdit = object : ChangeListener() {
+            override fun changed(event: ChangeEvent?, actor: Actor?) {
+                if (hasDisplayedValidationErrors) showInlineValidationIssues(emptyList())
+            }
+        }
+        newGameOptionsTable.addListener(clearOnEdit)
+        mapOptionsTable.addListener(clearOnEdit)
+        playerPickerTable.addListener(clearOnEdit)
+    }
+
+    private fun showInlineValidationIssues(issues: List<SetupValidationIssue>) {
+        hasDisplayedValidationErrors = issues.isNotEmpty()
+        val bySection = issues.groupBy { it.section }
+        fun updateLabel(label: Label, section: ValidationSection, scroll: ScrollPane?) {
+            val msgs = bySection[section]?.map { it.message.tr() }.orEmpty()
+            label.setText(msgs.joinToString("\n"))
+            label.isVisible = msgs.isNotEmpty()
+            if (msgs.isNotEmpty()) {
+                // Scroll offending column to top so the inline error is always immediately visible
+                scroll?.scrollY = 0f
+                scroll?.updateVisualScroll()
+            }
+        }
+        updateLabel(gameOptionsErrorLabel, ValidationSection.GameOptions, gameOptionsScrollPane)
+        updateLabel(mapOptionsErrorLabel, ValidationSection.MapOptions, mapOptionsScrollPane)
+        updateLabel(playersErrorLabel, ValidationSection.Players, playersScrollPane)
+
+        // In 3-column desktop layout the per-column labels sit directly above each offending section;
+        // reserve the bottom summary banner for portrait mode (where sections may be collapsed) or multi-section issues.
+        val showBanner = issues.isNotEmpty() && (isNarrowerThan4to3() || bySection.size > 1)
+        val bannerText = if (!showBanner) ""
+        else if (isNarrowerThan4to3() && issues.size > 1) "${issues.first().message.tr()} (+${issues.size - 1})"
+        else issues.joinToString("  •  ") { it.message.tr() }
+        validationBannerLabel.setText(bannerText)
+        validationBannerLabel.isVisible = showBanner
+    }
+
+    /** Fast synchronous validation that gives instant inline feedback without locking input or popping modals. */
+    fun getLocalValidationIssues(): List<SetupValidationIssue> {
+        val issues = ArrayList<SetupValidationIssue>()
+        val params = gameSetupInfo.gameParameters
+
+        if (params.isOnlineMultiplayer && !UncivGame.Current.supportsOnlineMultiplayer) {
+            issues.add(SetupValidationIssue(ValidationSection.GameOptions, "Online multiplayer is unavailable in this browser preview."))
+        }
+
+        if (params.isOnlineMultiplayer) {
+            for (player in params.players.filter { it.playerType == PlayerType.Human }) {
+                if (!(IdChecker.checkAndReturnPlayerUuid(player.playerId)?.playerID?.isUUID() ?: false)) {
+                    issues.add(SetupValidationIssue(ValidationSection.Players, "Invalid Player ID!"))
+                    break
+                }
+            }
+            if (!params.anyoneCanSpectate) {
+                if (params.players.none { it.playerId == UncivGame.Current.settings.multiplayer.getUserId() })
+                    issues.add(SetupValidationIssue(ValidationSection.Players, "You are not allowed to spectate!"))
+            }
+        }
+
+        if (params.players.none {
+                it.playerType == PlayerType.Human &&
+                    !(it.chosenCiv == Constants.spectator && params.isOnlineMultiplayer)
+            }) {
+            issues.add(SetupValidationIssue(ValidationSection.Players, "No human players selected!"))
+        }
+
+        if (params.victoryTypes.isEmpty()) {
+            issues.add(SetupValidationIssue(ValidationSection.GameOptions, "No victory conditions were selected!"))
+        }
+
+        if (mapOptionsTableInitialized) {
+            if (mapOptionsTable.mapTypeSelectBox.selected.value == MapGeneratedMainType.custom) {
+                if (gameSetupInfo.mapFile == null) {
+                    issues.add(SetupValidationIssue(ValidationSection.MapOptions, "Could not load map!"))
+                }
+            } else {
+                val mapSize = gameSetupInfo.mapParameters.mapSize
+                val message = mapSize.fixUndesiredSizes(gameSetupInfo.mapParameters.worldWrap)
+                if (message != null) {
+                    with(mapOptionsTable.generatedMapOptionsTable) {
+                        customMapSizeRadius.intValue = mapSize.radius
+                        customMapWidth.intValue = mapSize.width
+                        customMapHeight.intValue = mapSize.height
+                    }
+                    issues.add(SetupValidationIssue(ValidationSection.MapOptions, message))
+                }
+            }
+        }
+
+        return issues
     }
 
     private fun startGameAvoidANRs(){
-        // Don't allow players to click the game while we're checking if it's ok
+        // Run fast local validation inline first — no input lock, no serial modal popups
+        val localIssues = getLocalValidationIssues()
+        showInlineValidationIssues(localIssues)
+        if (localIssues.isNotEmpty()) return
+
+        // Don't allow players to click the game while slow I/O validation (MP server / custom map disk load) runs
         Gdx.input.inputProcessor = null
         mapOptionsTable.cancelBackgroundJobs()
         Concurrency.run {  // even just *checking* can take time
-            val errorMessage = getErrorMessage()
-            if (errorMessage != null){
+            val asyncIssue = getAsyncValidationIssue()
+            if (asyncIssue != null) {
                 Concurrency.runOnGLThread {
-                    val errorPopup = Popup(this@NewGameScreen)
-                    errorPopup.addGoodSizedLabel(errorMessage).row()
-                    errorPopup.addCloseButton()
-                    errorPopup.open()
+                    showInlineValidationIssues(listOf(asyncIssue))
                     Gdx.input.inputProcessor = stage
                 }
                 return@run
             }
 
-            // Requires a custom popup so can't be folded into getErrorMessage
+            // Requires a custom popup so can't be folded into inline validation
             val modCheckResult = newGameOptionsTable.modCheckboxes.savedModcheckResult
             newGameOptionsTable.modCheckboxes.savedModcheckResult = null
             if (modCheckResult != null) {
@@ -172,61 +299,35 @@ class NewGameScreen(
             startGame()
         }
     }
-    
-    // Should be run NOT on main thread because it contacts MP server and loads maps etc
-    fun getErrorMessage(): String? {
-        if (gameSetupInfo.gameParameters.isOnlineMultiplayer && !UncivGame.Current.supportsOnlineMultiplayer)
-            return "Online multiplayer is unavailable in this browser preview."
 
+    private fun getAsyncValidationIssue(): SetupValidationIssue? {
         if (gameSetupInfo.gameParameters.isOnlineMultiplayer) {
-            if (!checkConnectionToMultiplayerServer())
-                return if (Multiplayer.usesCustomServer()) "Couldn't connect to Multiplayer Server!"
+            if (!checkConnectionToMultiplayerServer()) {
+                val msg = if (Multiplayer.usesCustomServer()) "Couldn't connect to Multiplayer Server!"
                     else "Couldn't connect to Dropbox!"
-
-            for (player in gameSetupInfo.gameParameters.players.filter { it.playerType == PlayerType.Human }) {
-                if (!(IdChecker.checkAndReturnPlayerUuid(player.playerId)?.playerID?.isUUID() ?: false)) {
-                    return "Invalid player ID!"
-                }
-            }
-
-            if (!gameSetupInfo.gameParameters.anyoneCanSpectate) {
-                if (gameSetupInfo.gameParameters.players.none { it.playerId == UncivGame.Current.settings.multiplayer.getUserId() })
-                    return "You are not allowed to spectate!"
+                return SetupValidationIssue(ValidationSection.GameOptions, msg)
             }
         }
-
-        if (gameSetupInfo.gameParameters.players.none {
-                it.playerType == PlayerType.Human &&
-                        // do not allow multiplayer with only spectator(s) and AI(s) - non-MP that works
-                        !(it.chosenCiv == Constants.spectator && gameSetupInfo.gameParameters.isOnlineMultiplayer)
-            }) return "No human players selected!"
-
-        if (gameSetupInfo.gameParameters.victoryTypes.isEmpty()) return "No victory conditions were selected!"
-        
         if (mapOptionsTable.mapTypeSelectBox.selected.value == MapGeneratedMainType.custom) {
             val map = try {
                 MapSaver.loadMap(gameSetupInfo.mapFile!!)
-            } catch (ex: Throwable) {
-                return "Could not load map"
+            } catch (_: Throwable) {
+                return SetupValidationIssue(ValidationSection.MapOptions, "Could not load map!")
             }
 
             val rulesetIncompatibilities = map.getRulesetIncompatibility(ruleset)
-            if (rulesetIncompatibilities.isNotEmpty())
-                return "Map is incompatible with the chosen ruleset!".tr() + "\n" + rulesetIncompatibilities.joinToString("\n"){it.tr()}
-        } else {
-            // Generated map - check for sensible dimensions and if exceeded correct them and notify user
-            val mapSize = gameSetupInfo.mapParameters.mapSize
-            val message = mapSize.fixUndesiredSizes(gameSetupInfo.mapParameters.worldWrap)
-            if (message != null) {
-                with (mapOptionsTable.generatedMapOptionsTable) {
-                    customMapSizeRadius.intValue = mapSize.radius
-                    customMapWidth.intValue = mapSize.width
-                    customMapHeight.intValue = mapSize.height
-                }
-                return message
+            if (rulesetIncompatibilities.isNotEmpty()) {
+                val msg = "Map is incompatible with the chosen ruleset!".tr() + "\n" +
+                    rulesetIncompatibilities.joinToString("\n") { it.tr() }
+                return SetupValidationIssue(ValidationSection.MapOptions, msg)
             }
         }
         return null
+    }
+
+    // Kept for backwards compatibility with callers inspecting setup errors
+    fun getErrorMessage(): String? {
+        return getLocalValidationIssues().firstOrNull()?.message ?: getAsyncValidationIssue()?.message
     }
     
     private fun startGame() {
@@ -262,16 +363,24 @@ class NewGameScreen(
         }
 
         val columns = Table()
-        fun addColumn(content: Table) {
+        fun addColumn(content: Table, errorLabel: Label): ScrollPane {
             content.background = null // The panel has one
             content.top()
+            val wrapped = Table().apply {
+                top()
+                add(errorLabel).growX().padBottom(4f).row()
+                add(content).growX().top()
+            }
             if (columns.hasChildren()) columns.add(ImageGetter.getDot(Hud3D.line)).width(1f).growY()
-            columns.add(ScrollPane(content).apply { setOverscroll(false, false) }).width(stage.width / 3 - 30f).growY().pad(4f, 10f, 4f, 10f)
+            val scroll = ScrollPane(wrapped).apply { setOverscroll(false, false) }
+            columns.add(scroll).width(stage.width / 3 - 30f).growY().pad(4f, 10f, 4f, 10f)
+            return scroll
         }
-        addColumn(newGameOptionsTable)
-        addColumn(mapOptionsTable)
-        addColumn(playerPickerTable)
+        gameOptionsScrollPane = addColumn(newGameOptionsTable, gameOptionsErrorLabel)
+        mapOptionsScrollPane = addColumn(mapOptionsTable, mapOptionsErrorLabel)
+        playersScrollPane = addColumn(playerPickerTable, playersErrorLabel)
         table.add(columns).grow().row()
+        table.add(validationBannerLabel).growX().pad(2f, 16f, 2f, 16f).row()
 
         MenuFrame.addButtons(table, listOf(closeButton) + otherButtons, listOf(startGameButton))
         stage.addActor(table)
@@ -287,22 +396,33 @@ class NewGameScreen(
         topTable.add("Civilizations".toLabel(fontSize = Constants.headingFontSize)).pad(20f,0f)
         topTable.addSeparator(Color.CLEAR, height = 1f)
 
-        topTable.add(ScrollPane(newGameOptionsTable)
-                .apply { setOverscroll(false, false) })
+        fun wrapWithError(content: Table, errorLabel: Label) = Table().apply {
+            top()
+            add(errorLabel).growX().padBottom(4f).row()
+            add(content).growX().top()
+        }
+        gameOptionsScrollPane = ScrollPane(wrapWithError(newGameOptionsTable, gameOptionsErrorLabel))
+            .apply { setOverscroll(false, false) }
+        topTable.add(gameOptionsScrollPane)
                 .width(stage.width / 3).top()
         topTable.addSeparatorVertical(Color.CLEAR, 1f)
-        topTable.add(ScrollPane(mapOptionsTable)
-                .apply { setOverscroll(false, false) })
+        mapOptionsScrollPane = ScrollPane(wrapWithError(mapOptionsTable, mapOptionsErrorLabel))
+            .apply { setOverscroll(false, false) }
+        topTable.add(mapOptionsScrollPane)
                 .width(stage.width / 3).top()
         topTable.addSeparatorVertical(Color.CLEAR, 1f)
-        topTable.add(playerPickerTable)  // No ScrollPane, PlayerPickerTable has its own
-                .width(stage.width / 3).top()
+        topTable.add(Table().apply {
+            top()
+            add(playersErrorLabel).growX().padBottom(4f).row()
+            add(playerPickerTable).grow()  // No outer ScrollPane, PlayerPickerTable has its own
+        }).width(stage.width / 3).top()
     }
 
     private fun initPortrait() {
         scrollPane.setScrollingDisabled(false,false)
 
         topTable.add(ExpanderTab("Game Options") {
+            it.add(gameOptionsErrorLabel).growX().padBottom(4f).row()
             it.add(newGameOptionsTable).row()
         }).expandX().fillX().row()
         topTable.addSeparator(Color.DARK_GRAY, height = 1f)
@@ -311,12 +431,14 @@ class NewGameScreen(
         topTable.addSeparator(Color.DARK_GRAY, height = 1f)
 
         topTable.add(ExpanderTab("Map Options") {
+            it.add(mapOptionsErrorLabel).growX().padBottom(4f).row()
             it.add(mapOptionsTable).row()
         }).expandX().fillX().row()
         topTable.addSeparator(Color.DARK_GRAY, height = 1f)
 
         (playerPickerTable.playerListTable.parent as ScrollPane).setScrollingDisabled(true,true)
         topTable.add(ExpanderTab("Civilizations") {
+            it.add(playersErrorLabel).growX().padBottom(4f).row()
             it.add(playerPickerTable).row()
         }).expandX().fillX().row()
     }

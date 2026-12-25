@@ -35,7 +35,8 @@ const val smallerCircleSizes = 25f
 class MoveHereOverlayButtonData(
     val unitToTurnsToDestination: HashMap<MapUnitView, Int>,
     val tileView: TileView,
-    val orderedSelection: List<MapUnitView> = unitToTurnsToDestination.keys.toList()
+    val orderedSelection: List<MapUnitView> = unitToTurnsToDestination.keys.toList(),
+    val plannedDestinations: Map<MapUnitView, TileView?>? = null
 ) : OverlayButtonData {
     override fun createButton(worldMapHolder: WorldMapHolder): Actor {
         return getMoveHereButton(worldMapHolder)
@@ -71,8 +72,13 @@ class MoveHereOverlayButtonData(
         if (unitsThatCanMove.isEmpty()) moveHereButton.color.a = 0.5f
         else {
             moveHereButton.onActivation(UncivSound.Silent) {
-                // Pass full ordered selection so exhausted/unreachable units are reported as stranded
-                worldMapHolder.moveUnitToTargetTile(orderedSelection, tileView)
+                // Pass full ordered selection and planned formation destinations so units spread cleanly
+                // and exhausted/unreachable units are reported as stranded
+                worldMapHolder.moveUnitToTargetTile(
+                    orderedSelection,
+                    tileView,
+                    plannedDestinations = plannedDestinations
+                )
             }
             moveHereButton.keyShortcuts.add(KeyCharAndCode.TAB)
         }

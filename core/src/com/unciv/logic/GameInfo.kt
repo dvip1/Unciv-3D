@@ -552,8 +552,8 @@ class GameInfo : IsPartOfGameInfoSerialization, HasGameInfoSerializationVersion 
             .filter {
                 it.militaryUnit != null && it.militaryUnit!!.civ != thisPlayer
                         && thisPlayer.isAtWarWith(it.militaryUnit!!.civ)
-                        && (it.getOwner() == thisPlayer || it.neighbors.any { neighbor -> neighbor.getOwner() == thisPlayer }
-                        && it.militaryUnit!!.isVisibleTo(thisPlayer))
+                        && (it.getOwner() == thisPlayer || it.neighbors.any { neighbor -> neighbor.getOwner() == thisPlayer })
+                        && it.militaryUnit!!.isVisibleTo(thisPlayer)
             }
 
         // enemy units IN our territory

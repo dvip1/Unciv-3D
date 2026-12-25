@@ -160,9 +160,9 @@ internal object MenusCheck {
         val before = world.gameInfo
         click("Start game!")
         Thread.sleep(500)
-        // Too small for a world wrap, which corrects the size and tells so
-        if (onGL { screen.hasOpenPopups() && screen.stage.root.find<Label>().any { it.text.toString().startsWith("World wrap requires") } }) {
-            onGL { screen.closeAllPopups() }
+        // Too small for a world wrap, which corrects the size and shows inline validation (or popup in legacy mode)
+        if (onGL { screen.stage.root.find<Label>().any { it.isVisible && it.text.toString().startsWith("World wrap requires") } }) {
+            if (onGL { screen.hasOpenPopups() }) onGL { screen.closeAllPopups() }
             Thread.sleep(200)
             click("Start game!")
         }

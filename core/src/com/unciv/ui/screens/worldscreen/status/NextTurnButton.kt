@@ -114,8 +114,7 @@ class NextTurnButton(
     override fun getPrefHeight() = if (Hud3D.isActive) super.getPrefHeight().coerceAtLeast(Hud3D.nextTurnButtonHeight) else super.getPrefHeight()
 
     private fun getNextTurnAction(worldScreen: WorldScreen) =
-        // Guaranteed to return a non-null NextTurnAction because the last isChoice always returns true
-        NextTurnAction.entries.first { it.isChoice(worldScreen) }
+        NextTurnAction.getPrimaryAction(worldScreen)
 
     @Readonly fun isNextUnitAction(): Boolean = nextTurnAction == NextTurnAction.NextUnit
 

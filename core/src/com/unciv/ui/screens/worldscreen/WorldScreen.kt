@@ -17,6 +17,8 @@ import com.unciv.view.getCapital
 import com.unciv.logic.UncivShowableException
 import com.unciv.logic.civilization.Civilization
 import com.unciv.logic.civilization.PlayerType
+import com.unciv.logic.civilization.TurnRecapEntry
+import com.unciv.logic.civilization.TurnRecapSessionCache
 import com.unciv.logic.civilization.diplomacy.DiplomaticStatus
 import com.unciv.logic.event.EventBus
 import com.unciv.logic.map.HexCoord
@@ -195,6 +197,17 @@ class WorldScreen(
     internal val statusButtons = StatusButtons(nextTurnButton)
     internal val smallUnitButton = SmallUnitButton(this, statusButtons)
     private val tutorialTaskTable = TutorialTaskTable(this)
+    /**
+     * Bounded, strictly viewer-safe summary of turn-start events captured once per (gameId, turn, civID).
+     * Consumes purely informational turn-start alerts (TechResearched, WonderBuilt, GoldenAge) into the recap
+     * when it is a human player's active turn so they do not interrupt turn start with modal popups.
+     */
+    internal val turnRecapEntries: List<TurnRecapEntry> =
+        if (isPlayersTurn && !viewingCiv.isSpectator && !autoPlay.isAutoPlaying()) {
+            val consumeInformational = gameInfo.turns > 0
+            TurnRecapSessionCache.getOrCapture(viewingCiv, consumeInformational).first
+        } else emptyList()
+    internal val turnRecapTable = TurnRecapTable(this)
 
     private var nextTurnUpdateJob: Job? = null
 
@@ -222,6 +235,7 @@ class WorldScreen(
         stage.scrollFocus = mapHolder
         stage.addActor(notificationsScroll)  // very low in z-order, so we're free to let it extend _below_ tile info and minimap if we want
         stage.addActor(tutorialTaskTable)    // behind topBar!
+        stage.addActor(turnRecapTable)
         stage.addActor(topBar)
         stage.addActor(statusButtons)
         stage.addActor(techPolicyAndDiplomacy)
@@ -377,6 +391,7 @@ class WorldScreen(
         statusButtons.isVisible = uiEnabled
         techPolicyAndDiplomacy.isVisible = uiEnabled
         tutorialTaskTable.isVisible = uiEnabled
+        if (!uiEnabled) turnRecapTable.isVisible = false
         bottomTileInfoTable.isVisible = uiEnabled
         unitActionsTable.isVisible = uiEnabled
         notificationsScroll.isVisible = uiEnabled
@@ -482,7 +497,10 @@ class WorldScreen(
             autoPlay.stopAutoPlay()
         }
 
-        showPendingDecision()
+        // Prune expired trade offers before updating the NextTurnButton so it never shows a stale Trade request
+        if (isPlayersTurn && !viewingCiv.isSpectator) pruneInvalidTradeRequests()
+
+        // Always finish updating & laying out HUD widgets before opening any modal popup or pending screen
         updateGameplayButtons()
 
         hudLayout3D?.arrange()
@@ -494,10 +512,33 @@ class WorldScreen(
         val coveredNotificationsBottom = hudLayout3D?.getCoveredNotificationsBottom() ?: bottomTileInfoTable.getCoveredNotificationsBottom()
         notificationsScroll.update(viewingCiv.notifications, coveredNotificationsTop, coveredNotificationsBottom)
 
-        if (hudLayout3D != null) return
-        val posZoomFromRight = if (game.settings.showMinimap) minimapWrapper.width
-        else bottomTileInfoTable.width
-        zoomController.setPosition(stage.width - posZoomFromRight - 10f, 10f, Align.bottomRight)
+        if (hudLayout3D == null) {
+            val posZoomFromRight = if (game.settings.showMinimap) minimapWrapper.width
+            else bottomTileInfoTable.width
+            zoomController.setPosition(stage.width - posZoomFromRight - 10f, 10f, Align.bottomRight)
+        }
+
+        showPendingDecision()
+        turnRecapTable.updateVisibilityAndPosition(
+            uiEnabled = uiEnabled,
+            tutorialVisible = tutorialTaskTable.isVisible && tutorialTaskTable.hasChildren(),
+            tutorialBottomY = if (tutorialTaskTable.isVisible) tutorialTaskTable.y else null
+        )
+    }
+
+    internal fun pruneInvalidTradeRequests() {
+        if (viewingCiv.tradeRequests.isEmpty()) return
+        for (tradeRequest in viewingCiv.tradeRequests.toList()) {
+            if (!TradeEvaluation().isTradeValid(
+                    tradeRequest.trade,
+                    viewingCiv,
+                    gameInfo.getCivilization(tradeRequest.requestingCiv)
+                )
+            ) {
+                viewingCiv.tradeRequests.remove(tradeRequest)
+            }
+        }
+        if (viewingCiv.tradeRequests.isEmpty()) deferTradeRequests = false
     }
 
     private fun showPendingDecision() {
@@ -513,12 +554,7 @@ class WorldScreen(
                 popupAlerts.any() -> AlertPopup(this, popupAlerts.first())
                 !hasPendingTradeRequests() -> deferTradeRequests = false
                 !deferTradeRequests -> {
-                    // The player may have spent resources or accepted another offer while reviewing the map.
-                    for (tradeRequest in viewingCiv.tradeRequests.toList())
-                        if (!TradeEvaluation().isTradeValid(tradeRequest.trade, viewingCiv,
-                                gameInfo.getCivilization(tradeRequest.requestingCiv)))
-                            viewingCiv.tradeRequests.remove(tradeRequest)
-
+                    pruneInvalidTradeRequests()
                     if (hasPendingTradeRequests())
                         TradePopup(this).open()
                 }
@@ -613,7 +649,32 @@ class WorldScreen(
         fogOfWar = restoreState.fogOfWar
     }
 
+    /**
+     * Centralized guarded manual turn advancement used by both [NextTurnAction.NextTurn] and [NextTurnMenu].
+     * Always revalidates turn ownership, active jobs, AutoPlay, and mandatory blockers at activation time.
+     */
+    internal fun tryAdvanceTurn() {
+        if (!isPlayersTurn || isNextTurnUpdateRunning() || waitingForAutosave || autoPlay.isAutoPlaying()) return
+        pruneInvalidTradeRequests()
+        val mandatoryBlocker = com.unciv.ui.screens.worldscreen.status.NextTurnAction.getMandatoryBlocker(this)
+        if (mandatoryBlocker != null) {
+            mandatoryBlocker.action(this)
+            return
+        }
+        fun advance() {
+            game.settings.addCompletedTutorialTask("Pass a turn")
+            nextTurn()
+        }
+        if (game.settings.confirmNextTurn) {
+            com.unciv.ui.popups.ConfirmPopup(this, "Confirm next turn", "Next turn", true, action = ::advance).open()
+        } else {
+            advance()
+        }
+    }
+
     fun nextTurn() {
+        if (isNextTurnUpdateRunning()) return
+        mapHolder.invalidateMovementPreviews()
         isPlayersTurn = false
         shouldUpdate = true
         val progressBar = NextTurnProgress(nextTurnButton)

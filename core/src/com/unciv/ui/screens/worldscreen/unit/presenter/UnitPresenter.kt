@@ -3,14 +3,18 @@ package com.unciv.ui.screens.worldscreen.unit.presenter
 import com.unciv.view.isCivilian
 import com.unciv.view.isPreparingAirSweep
 import com.unciv.view.isPreparingParadrop
+import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.utils.Align
 import com.unciv.logic.map.HexCoord
 import com.unciv.models.ruleset.unique.UniqueType
 import com.unciv.models.translations.tr
+import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
+import com.unciv.ui.components.extensions.isShiftKeyPressed
 import com.unciv.ui.components.extensions.surroundWithCircle
 import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.fonts.Fonts
 import com.unciv.ui.components.input.onClick
+import com.unciv.ui.components.input.onClickSuppressive
 import com.unciv.ui.components.widgets.UnitIconGroup
 import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.screens.pickerscreens.PromotionPickerScreen
@@ -18,6 +22,7 @@ import com.unciv.ui.screens.pickerscreens.UnitRenamePopup
 import com.unciv.ui.screens.worldscreen.WorldScreen
 import com.unciv.ui.screens.worldscreen.unit.UnitTable
 import com.unciv.view.MapUnitView
+import com.unciv.view.hasMovement
 import yairm210.purity.annotations.Readonly
 
 class UnitPresenter(private val unitTable: UnitTable, private val worldScreen: WorldScreen) : UnitTable.Presenter {
@@ -40,26 +45,42 @@ class UnitPresenter(private val unitTable: UnitTable, private val worldScreen: W
     fun selectUnit(unitView: MapUnitView? = null, append: Boolean = false) {
         if (!append) selectedUnits.clear()
         if (unitView != null) {
-            selectedUnits.add(unitView)
-            if (unitView.isPreparingParadrop() || unitView.isPreparingAirSweep())
-                unitView.tryResetAction()
+            if (append && unitView in selectedUnits) {
+                selectedUnits.remove(unitView)
+            } else {
+                selectedUnits.add(unitView)
+                if (unitView.isPreparingParadrop() || unitView.isPreparingAirSweep())
+                    unitView.tryResetAction()
+            }
         }
         selectedUnitIsSwapping = false
         selectedUnitIsConnectingRoad = false
     }
 
-    override fun update() {
-        val unit = selectedUnit ?: return
-        // The unit that was selected, was captured. It exists but is no longer ours.
-        val civView = worldScreen.selectedGameView.civView
-        val captured = unit.civ() != civView && !civView.isSpectator()
-        // The unit that was there no longer exists
-        val disappeared = unit.hasDisappeared()
-        if (captured || disappeared) {
-            unitTable.selectUnit()
+    fun deselectUnit(unitView: MapUnitView) {
+        selectedUnits.remove(unitView)
+        worldScreen.mapHolder.invalidateMovementPreviews()
+        if (selectedUnits.isEmpty()) unitTable.selectUnit()
+        else {
+            unitTable.shouldUpdate = true
             worldScreen.shouldUpdate = true
+        }
+    }
+
+    override fun update() {
+        val civView = worldScreen.selectedGameView.civView
+        val removed = selectedUnits.removeAll { candidate ->
+            (candidate.civ() != civView && !civView.isSpectator()) || candidate.hasDisappeared()
+        }
+        if (selectedUnits.isEmpty()) {
+            if (removed) {
+                unitTable.selectUnit()
+                worldScreen.shouldUpdate = true
+            }
             return
         }
+        if (removed) unitTable.shouldUpdate = true
+        val unit = selectedUnit ?: return
 
         // set texts - this is valid even when it's the same unit, because movement points and health change
         // single selected unit
@@ -120,8 +141,17 @@ class UnitPresenter(private val unitTable: UnitTable, private val worldScreen: W
             if (unit.getPromotionNames().size != promotionsTable.children.size) // The unit has been promoted! Reload promotions!
                 shouldUpdate = true
         } else with(unitTable) { // multiple selected units
-            nameLabelText = ""
+            separator.isVisible = true
+            nameLabelText = "[${selectedUnits.size}] units selected".tr()
+            unitNameLabel.clearListeners()
             descriptionTable.clear()
+            descriptionTable.defaults().pad(2f)
+            val readyCount = selectedUnits.count { it.hasMovement() }
+            val minMovement = selectedUnits.minOf { it.currentMovement }
+            descriptionTable.add(Fonts.movement + "%.1f".format(minMovement).removeSuffix(".0")).padRight(10f)
+            descriptionTable.add("$readyCount/${selectedUnits.size}".toLabel(fontSize = 14)).padRight(8f)
+            descriptionTable.row()
+            descriptionTable.add("Click a unit icon to focus; Shift+Click to remove".toLabel(fontSize = 12)).colspan(2)
         }
     }
 
@@ -158,8 +188,28 @@ class UnitPresenter(private val unitTable: UnitTable, private val worldScreen: W
                 worldScreen.openCivilopedia(unit.getBaseUnit().makeLink())
             }
         } else { // multiple selected units
-            for (selectedUnitView in selectedUnits)
-                unitTable.unitIconHolder.add(UnitIconGroup(selectedUnitView, 30f)).pad(5f)
+            unitTable.unitIconHolder.clearListeners()
+            for ((idx, selectedUnitView) in selectedUnits.toList().withIndex()) {
+                val pill = UnitIconGroup(selectedUnitView, 30f)
+                pill.addTooltip("${selectedUnitView.displayName().tr(true)} (${Fonts.movement}${selectedUnitView.getMovementString()})")
+                // Use suppressive click so roster clicks do not bubble up to UnitTable's centering handler
+                pill.onClickSuppressive {
+                    if (Gdx.input.isShiftKeyPressed()) {
+                        deselectUnit(selectedUnitView)
+                    } else {
+                        worldScreen.mapHolder.setCenterPosition(
+                            selectedUnitView.getTile().position(),
+                            immediately = false,
+                            selectUnit = false
+                        )
+                    }
+                }
+                unitTable.unitIconHolder.add(pill).pad(3f)
+                // Wrap roster pills so large selections stay bounded horizontally
+                if ((idx + 1) % 5 == 0 && idx + 1 < selectedUnits.size) {
+                    unitTable.unitIconHolder.row()
+                }
+            }
         }
     }
 

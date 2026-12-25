@@ -28,6 +28,7 @@ import com.unciv.view.MapUnitCombatantView
 import com.unciv.view.MapUnitView
 import com.unciv.view.SpyView
 import com.unciv.view.TileView
+import com.unciv.view.planGroupMoves
 import com.unciv.ui.audio.SoundPlayer
 import com.unciv.ui.components.MapArrowType
 import com.unciv.ui.components.MiscArrowTypes
@@ -67,7 +68,20 @@ class WorldMapHolder(
 
     internal val unitMovementPaths: HashMap<MapUnitView, ArrayList<TileView>> = HashMap()
 
+    /** Planned final destination hex per unit during a multi-unit move preview. */
+    internal val plannedGroupDestinations: HashMap<MapUnitView, TileView> = HashMap()
+
     internal val unitConnectRoadPaths: HashMap<MapUnitView, List<TileView>> = HashMap()
+
+    private var movementOverlayRequestId = 0
+
+    internal fun invalidateMovementPreviews() {
+        movementOverlayRequestId++
+        unitMovementPaths.clear()
+        plannedGroupDestinations.clear()
+        unitConnectRoadPaths.clear()
+        removeUnitActionOverlay()
+    }
 
     private lateinit var tileGroupMap: TileGroupMap<WorldTileGroup>
 
@@ -171,8 +185,9 @@ class WorldMapHolder(
                 val child = tileGroupMap.hit(x, y, true) ?: return false
                 if (child !is WorldTileGroup) return false
 
-                Concurrency.run("WorldScreenClick") {
-                    onTileRightClicked(unit, child.tileView)
+                Concurrency.runOnGLThread("WorldScreenLongPress") {
+                    val freshUnit = worldScreen.bottomUnitTable.selectedUnit ?: return@runOnGLThread
+                    onTileRightClicked(freshUnit, child.tileView)
                 }
                 return true
             }
@@ -182,12 +197,11 @@ class WorldMapHolder(
     }
 
     fun onTileClicked(tileView: TileView) {
-        removeUnitActionOverlay()
+        invalidateMovementPreviews()
         selectedTile = tileView
-        unitMovementPaths.clear()
-        unitConnectRoadPaths.clear()
 
         val unitTable = worldScreen.bottomUnitTable
+        val shiftHeld = Gdx.input.isShiftKeyPressed()
         val previousSelectedUnitViews = unitTable.selectedUnits.toList() // create copy
         val previousSelectedCity = unitTable.selectedCity
         val previousSelectedUnitIsSwapping = unitTable.selectedUnitIsSwapping
@@ -196,23 +210,31 @@ class WorldMapHolder(
         if (!movingSpyOnMap)
             unitTable.tileSelected(tileView)
         val newSelectedUnit = unitTable.selectedUnit
+        val selectionChangedByShift = shiftHeld && unitTable.selectedUnits != previousSelectedUnitViews
 
         if (previousSelectedCity != null && tileView != previousSelectedCity.getCenterTile() && !movingSpyOnMap)
             tileGroups[previousSelectedCity.getCenterTile()]!!.layerCityButton.moveUp()
+
+        // Shift-click that adds/removes a unit is strictly a selection action — never trigger movement
+        if (selectionChangedByShift) {
+            addTileOverlays(tileView)
+            worldScreen.shouldUpdate = true
+            return
+        }
 
         if (previousSelectedUnitViews.isNotEmpty()) {
             val isTileDifferent = previousSelectedUnitViews.any { it.getTile() != tileView }
             val isPlayerTurn = worldScreen.isPlayersTurn
             val existsUnitNotPreparingAirSweep = previousSelectedUnitViews.any { !it.isPreparingAirSweep() }
 
-            // Todo: valid tiles for actions should be handled internally, not here.
+            // Use viewer-safe destination check so fogged/invisible enemies never suppress movement overlays
             val canPerformActionsOnTile = if (previousSelectedUnitIsSwapping) {
                 previousSelectedUnitViews.first().canSwapTo(tileView)
             } else if(previousSelectedUnitIsConnectingRoad) {
                 true
             } else {
                 previousSelectedUnitViews.any {
-                    it.canMoveTo(tileView) ||
+                    it.isViewerSafeDestinationCandidate(tileView) ||
                         (it.isUnknownTileWeShouldAssumeToBePassable(tileView) && !it.isAirUnit())
                 }
             }
@@ -247,10 +269,8 @@ class WorldMapHolder(
 
     private fun onTileRightClicked(unitView: MapUnitView, tileView: TileView) {
         if (unitView.getTile() == tileView) return
-        removeUnitActionOverlay()
+        invalidateMovementPreviews()
         selectedTile = tileView
-        unitMovementPaths.clear()
-        unitConnectRoadPaths.clear()
         if (!worldScreen.canChangeState) return
 
         // Concurrency might open up a race condition window - if worldScreen.shouldUpdate is on too
@@ -295,9 +315,16 @@ class WorldMapHolder(
                 localShouldUpdate = true
             } else {
                 val unitsSnapshot = worldScreen.bottomUnitTable.selectedUnits.toList().ifEmpty { listOf(unitView) }
-                if (unitsSnapshot.any { it.canReach(tileView) }) {
+                val formationMoves = if (unitsSnapshot.size > 1)
+                    planGroupMoves(unitsSnapshot, tileView, requireMovement = true)
+                else null
+                val formationPlan = formationMoves?.mapValues { it.value?.destination }
+                val anyCanMove = if (formationPlan != null)
+                    formationPlan.values.any { it != null }
+                else unitsSnapshot.any { it.hasMovement() && it.canReach(tileView) }
+                if (anyCanMove) {
                     /** ****** Right-click Move ****** */
-                    moveUnitToTargetTile(unitsSnapshot, tileView)
+                    moveUnitToTargetTile(unitsSnapshot, tileView, plannedDestinations = formationPlan)
                     localShouldUpdate = true
                 } else if (unitsSnapshot.size > 1) {
                     ToastPopup("[${unitsSnapshot.size}] units could not reach the destination", worldScreen)
@@ -317,13 +344,22 @@ class WorldMapHolder(
         targetTileView: TileView,
         recordUndo: Boolean = true,
         strandedCount: Int = 0,
-        isGroupOrder: Boolean = selectedUnits.size > 1
+        isGroupOrder: Boolean = selectedUnits.size > 1,
+        plannedDestinations: Map<MapUnitView, TileView?>? = null,
+        alreadyMovedEscorts: Set<MapUnitView> = emptySet()
     ) {
         val snapshot = selectedUnits.toList()
         if (snapshot.isEmpty()) {
             removeUnitActionOverlay()
+            plannedGroupDestinations.clear()
             if (isGroupOrder && strandedCount > 0)
                 ToastPopup("[$strandedCount] units could not reach the destination", worldScreen)
+            return
+        }
+
+        if (!worldScreen.canChangeState) {
+            removeUnitActionOverlay()
+            plannedGroupDestinations.clear()
             return
         }
 
@@ -331,19 +367,56 @@ class WorldMapHolder(
         val remainingUnits = snapshot.drop(1)
         markUnitMoveTutorialComplete(selectedUnitView) // not too expensive to have it repeat too often
 
-        fun continueOrFinish(nextRecordUndo: Boolean, nextStranded: Int) {
+        fun continueOrFinish(
+            nextRecordUndo: Boolean,
+            nextStranded: Int,
+            nextMovedEscorts: Set<MapUnitView> = alreadyMovedEscorts
+        ) {
             if (remainingUnits.isNotEmpty()) {
-                moveUnitToTargetTile(remainingUnits, targetTileView, nextRecordUndo, nextStranded, isGroupOrder)
+                moveUnitToTargetTile(
+                    remainingUnits,
+                    targetTileView,
+                    nextRecordUndo,
+                    nextStranded,
+                    isGroupOrder,
+                    plannedDestinations,
+                    nextMovedEscorts
+                )
             } else {
                 removeUnitActionOverlay()
+                plannedGroupDestinations.clear()
                 if (isGroupOrder && nextStranded > 0)
                     ToastPopup("[$nextStranded] units could not reach the destination", worldScreen)
             }
         }
 
-        // Enforce per-unit movement & reachability (prevents air/paradrop or exhausted units from bypassing checks)
-        if (!selectedUnitView.hasMovement() || !selectedUnitView.canReach(targetTileView)) {
+        // Skip escort partner that was already moved together with its paired unit
+        if (selectedUnitView in alreadyMovedEscorts) {
+            continueOrFinish(recordUndo, strandedCount)
+            return
+        }
+
+        // Revalidate unit ownership and existence before dispatching movement
+        if (selectedUnitView.hasDisappeared() || selectedUnitView.civ() != worldScreen.selectedGameView.civView) {
             continueOrFinish(recordUndo, strandedCount + 1)
+            return
+        }
+
+        val unitTargetTileView = if (plannedDestinations != null && selectedUnitView in plannedDestinations) {
+            plannedDestinations[selectedUnitView]
+        } else {
+            targetTileView
+        }
+
+        // Enforce per-unit movement & authoritative reachability
+        if (unitTargetTileView == null || !selectedUnitView.hasMovement() || !selectedUnitView.canReach(unitTargetTileView)) {
+            continueOrFinish(recordUndo, strandedCount + 1)
+            return
+        }
+
+        // Already standing on its assigned formation slot
+        if (selectedUnitView.getTile() == unitTargetTileView) {
+            continueOrFinish(recordUndo, strandedCount)
             return
         }
 
@@ -354,7 +427,7 @@ class WorldMapHolder(
             val tileToMoveToView: TileView
             var pathToTileViews: List<TileView>? = null
             try {
-                tileToMoveToView = selectedUnitView.getTileToMoveToThisTurn(targetTileView)
+                tileToMoveToView = selectedUnitView.getTileToMoveToThisTurn(unitTargetTileView)
                 if (!selectedUnitView.isAirUnit() && !selectedUnitView.isPreparingParadrop())
                     pathToTileViews = selectedUnitView.getPathToTile(tileToMoveToView)
             } catch (ex: Exception) {
@@ -374,7 +447,12 @@ class WorldMapHolder(
 
             launchOnGLThread {
                 try {
+                    if (!worldScreen.canChangeState || selectedUnitView.hasDisappeared() || !selectedUnitView.hasMovement()) {
+                        continueOrFinish(recordUndo, strandedCount + 1)
+                        return@launchOnGLThread
+                    }
                     val previousTileView = selectedUnitView.getTile()
+                    val escortPartner = if (selectedUnitView.isEscorting()) selectedUnitView.getOtherEscortUnit() else null
                     selectedUnitView.tryMoveToTile(tileToMoveToView)
 
                     // If you try to send a unit to a tile that it can't even get nearer to, report it and keep moving the rest
@@ -386,20 +464,21 @@ class WorldMapHolder(
                     if (selectedUnitView.isExploring() || selectedUnitView.isMoving())
                         selectedUnitView.tryResetAction() // remove explore on manual move
                     SoundPlayer.play(projection3D?.getMovementSound(selectedUnitView) ?: UncivSound.Whoosh)
-                    if (selectedUnitView.getTile() != targetTileView)
-                        selectedUnitView.trySetMoveToAction(targetTileView)
+                    if (selectedUnitView.getTile() != unitTargetTileView)
+                        selectedUnitView.trySetMoveToAction(unitTargetTileView)
                     if (selectedUnitView.hasMovement()) worldScreen.bottomUnitTable.selectUnit(selectedUnitView)
 
                     worldScreen.shouldUpdate = true
 
                     if (pathToTileViews != null) {
                         animateMovement(previousTileView, selectedUnitView, tileToMoveToView, pathToTileViews)
-                        if (selectedUnitView.isEscorting()) {
-                            animateMovement(previousTileView, selectedUnitView.getOtherEscortUnit()!!, tileToMoveToView, pathToTileViews)
+                        if (escortPartner != null && selectedUnitView.isEscorting()) {
+                            animateMovement(previousTileView, escortPartner, tileToMoveToView, pathToTileViews)
                         }
                     }
 
-                    continueOrFinish(false, strandedCount)
+                    val nextMovedEscorts = if (escortPartner != null) alreadyMovedEscorts + escortPartner else alreadyMovedEscorts
+                    continueOrFinish(false, strandedCount, nextMovedEscorts)
 
                     if (remainingUnits.isEmpty() && UncivGame.Current.settings.autoUnitCycle && !selectedUnitView.hasMovement())
                         worldScreen.switchToNextUnit()
@@ -474,34 +553,49 @@ class WorldMapHolder(
     }
 
     private fun addTileOverlaysWithUnitMovement(selectedUnits: List<MapUnitView>, tileView: TileView) {
+        val unitsSnapshot = selectedUnits.toList()
+        val requestId = ++movementOverlayRequestId
         Concurrency.run("TurnsToGetThere") {
             /** LibGdx sometimes has these weird errors when you try to edit the UI layout from 2 separate threads.
              * And so, all UI editing will be done on the main thread.
-             * The only "heavy lifting" that needs to be done is getting the turns to get there,
+             * The only "heavy lifting" that needs to be done is computing the viewer-safe formation plan & paths,
              * so that and that alone will be relegated to the concurrent thread.
              */
 
+            // Use the exact executable plan (requireMovement = true) whenever any unit has movement so
+            // preview and confirmation agree 100%; fall back to requireMovement = false only if all units are exhausted.
+            val anyHasMovement = unitsSnapshot.any { it.hasMovement() }
+            val plannedMoves = planGroupMoves(unitsSnapshot, tileView, requireMovement = anyHasMovement)
+            val plannedDestinationsMap = plannedMoves.mapValues { it.value?.destination }
+
             val unitToTurnsToTile = HashMap<MapUnitView, Int>()
-            for (unitView in selectedUnits) {
-                val shortestPath = ArrayList<TileView>()
-                val turnsToGetThere = if (unitView.isAirUnit()) {
-                    if (unitView.canReach(tileView)) 1
-                    else 0
-                } else if (unitView.isPreparingParadrop()) {
-                    if (unitView.canReach(tileView)) 1
-                    else 0
+            val computedPaths = HashMap<MapUnitView, ArrayList<TileView>>()
+            val computedDestinations = HashMap<MapUnitView, TileView>()
+
+            for (unitView in unitsSnapshot) {
+                val move = plannedMoves[unitView]
+                if (move == null) {
+                    computedPaths[unitView] = ArrayList()
+                    unitToTurnsToTile[unitView] = 0
                 } else {
-                    // this is the most time-consuming call
-                    shortestPath.addAll(unitView.getShortestPath(tileView))
-                    shortestPath.size
+                    computedPaths[unitView] = ArrayList(move.path)
+                    if (unitsSnapshot.size > 1) {
+                        computedDestinations[unitView] = move.destination
+                    }
+                    unitToTurnsToTile[unitView] = move.turnsEstimate
                 }
-                unitMovementPaths[unitView] = shortestPath
-                unitToTurnsToTile[unitView] = turnsToGetThere
             }
 
             launchOnGLThread {
+                if (requestId != movementOverlayRequestId || !worldScreen.canChangeState) return@launchOnGLThread
+                unitMovementPaths.clear()
+                unitMovementPaths.putAll(computedPaths)
+                plannedGroupDestinations.clear()
+                plannedGroupDestinations.putAll(computedDestinations)
+
                 val unitsWhoCanMoveThere = HashMap(unitToTurnsToTile.filter { it.value != 0 })
                 if (unitsWhoCanMoveThere.isEmpty()) { // give the regular tile overlays with no unit movement
+                    plannedGroupDestinations.clear()
                     addTileOverlays(tileView)
                     worldScreen.shouldUpdate = true
                     return@launchOnGLThread
@@ -509,16 +603,19 @@ class WorldMapHolder(
 
                 val turnsToGetThere = unitsWhoCanMoveThere.values.maxOrNull()!!
 
-                if (UncivGame.Current.settings.singleTapMove && turnsToGetThere == 1) {
-                    // Preserve full ordered selection so unreachable/exhausted units are reported as stranded
-                    val orderedSelection = worldScreen.bottomUnitTable.selectedUnits.toList()
-                        .ifEmpty { unitsWhoCanMoveThere.keys.toList() }
-                    moveUnitToTargetTile(orderedSelection, tileView)
+                if (UncivGame.Current.settings.singleTapMove && turnsToGetThere == 1 && anyHasMovement) {
+                    moveUnitToTargetTile(
+                        unitsSnapshot,
+                        tileView,
+                        plannedDestinations = if (unitsSnapshot.size > 1) plannedDestinationsMap else null
+                    )
                 } else {
-                    // add "move to" button if there is a path to tileInfo
-                    val orderedSelection = worldScreen.bottomUnitTable.selectedUnits.toList()
-                        .ifEmpty { unitsWhoCanMoveThere.keys.toList() }
-                    val moveHereButtonDto = MoveHereOverlayButtonData(unitsWhoCanMoveThere, tileView, orderedSelection = orderedSelection)
+                    val moveHereButtonDto = MoveHereOverlayButtonData(
+                        unitsWhoCanMoveThere,
+                        tileView,
+                        orderedSelection = unitsSnapshot,
+                        plannedDestinations = if (unitsSnapshot.size > 1) plannedDestinationsMap else null
+                    )
                     addTileOverlays(tileView, moveHereButtonDto)
                 }
                 worldScreen.shouldUpdate = true
