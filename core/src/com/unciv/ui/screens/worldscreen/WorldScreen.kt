@@ -18,8 +18,6 @@ import com.unciv.view.getCapital
 import com.unciv.logic.UncivShowableException
 import com.unciv.logic.civilization.Civilization
 import com.unciv.logic.civilization.PlayerType
-import com.unciv.logic.civilization.TurnRecapEntry
-import com.unciv.logic.civilization.TurnRecapSessionCache
 import com.unciv.logic.civilization.diplomacy.DiplomaticStatus
 import com.unciv.logic.event.EventBus
 import com.unciv.logic.map.HexCoord
@@ -198,17 +196,6 @@ class WorldScreen(
     internal val statusButtons = StatusButtons(nextTurnButton)
     internal val smallUnitButton = SmallUnitButton(this, statusButtons)
     private val tutorialTaskTable = TutorialTaskTable(this)
-    /**
-     * Bounded, strictly viewer-safe summary of turn-start events captured once per (gameId, turn, civID).
-     * Consumes purely informational turn-start alerts (TechResearched, WonderBuilt, GoldenAge) into the recap
-     * when it is a human player's active turn so they do not interrupt turn start with modal popups.
-     */
-    internal val turnRecapEntries: List<TurnRecapEntry> =
-        if (isPlayersTurn && !viewingCiv.isSpectator && !autoPlay.isAutoPlaying()) {
-            val consumeInformational = gameInfo.turns > 0
-            TurnRecapSessionCache.getOrCapture(viewingCiv, consumeInformational).first
-        } else emptyList()
-    internal val turnRecapTable = TurnRecapTable(this)
     internal var activeContextualDrawer: ContextualDrawer? = null
         private set
 
@@ -253,7 +240,6 @@ class WorldScreen(
         stage.scrollFocus = mapHolder
         stage.addActor(notificationsScroll)  // very low in z-order, so we're free to let it extend _below_ tile info and minimap if we want
         stage.addActor(tutorialTaskTable)    // behind topBar!
-        stage.addActor(turnRecapTable)
         stage.addActor(topBar)
         stage.addActor(statusButtons)
         stage.addActor(techPolicyAndDiplomacy)
@@ -409,12 +395,7 @@ class WorldScreen(
         statusButtons.isVisible = uiEnabled
         techPolicyAndDiplomacy.isVisible = uiEnabled
         tutorialTaskTable.isVisible = uiEnabled
-        if (!uiEnabled) {
-            turnRecapTable.isVisible = false
-            activeContextualDrawer?.isVisible = false
-        } else {
-            activeContextualDrawer?.isVisible = true
-        }
+        activeContextualDrawer?.isVisible = uiEnabled
         bottomTileInfoTable.isVisible = uiEnabled
         unitActionsTable.isVisible = uiEnabled
         notificationsScroll.isVisible = uiEnabled
@@ -542,11 +523,6 @@ class WorldScreen(
         }
 
         showPendingDecision()
-        turnRecapTable.updateVisibilityAndPosition(
-            uiEnabled = uiEnabled,
-            tutorialVisible = tutorialTaskTable.isVisible && tutorialTaskTable.hasChildren(),
-            tutorialBottomY = if (tutorialTaskTable.isVisible) tutorialTaskTable.y else null
-        )
         activeContextualDrawer?.let { drawer ->
             if (!drawer.isStillValid()) {
                 closeContextualDrawer()

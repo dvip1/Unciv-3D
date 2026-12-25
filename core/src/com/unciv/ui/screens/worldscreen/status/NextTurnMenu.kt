@@ -15,9 +15,8 @@ import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import kotlin.math.min
 
 /**
- * Unified Turn Checklist & Next-Turn menu driven directly by [NextTurnAction] and [TurnDecisionSummary].
- * Lists all pending decisions in a scrollable checklist so the player can jump straight to any of them,
- * offers quick access to the viewer-safe Turn Recap, and revalidates mandatory blockers at activation time.
+ * What a right click on [NextTurnButton] opens: everything there is to decide in this turn,
+ * so the player can go straight to any of it, or end the turn without.
  */
 class NextTurnMenu(
     stage: Stage,
@@ -82,7 +81,7 @@ class NextTurnMenu(
             }
 
             listTable.pack()
-            val maxChecklistHeight = min(320f, stage.height * 0.55f)
+            val maxChecklistHeight = min(320f, stageToShowOn.height * 0.55f)
             if (listTable.prefHeight > maxChecklistHeight) {
                 val scroll = AutoScrollPane(listTable).apply {
                     setScrollingDisabled(true, false)
@@ -93,12 +92,6 @@ class NextTurnMenu(
                 table.add(listTable).growX().row()
             }
             table.addSeparator(if (Hud3D.isActive) Hud3D.line else Color.GRAY)
-        }
-
-        if (worldScreen.turnRecapEntries.isNotEmpty()) {
-            table.add(getButton("Turn recap", KeyboardBinding.None) {
-                worldScreen.turnRecapTable.reopen()
-            }).growX().row()
         }
 
         val endText = mandatoryBlocker?.getText(worldScreen) ?: "Next turn"

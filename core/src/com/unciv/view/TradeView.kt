@@ -54,9 +54,6 @@ class TradeView(private val civ: Civilization, private val otherCiv: Civilizatio
     @Readonly fun canSuggestFairDeal(): Boolean =
         TradeFairDealAssistant.isAvailable(civ, otherCiv)
 
-    @Readonly fun getFairDealUnavailableReason(): String? =
-        TradeFairDealAssistant.getUnavailableReason(civ, otherCiv)
-
     /**
      * Computes and stages a balanced trade suggestion for single-player vs AI negotiations.
      * Does not submit the trade automatically; normal submission and revalidation remain required.

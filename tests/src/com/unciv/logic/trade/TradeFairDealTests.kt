@@ -8,7 +8,6 @@ import com.unciv.testing.TestGame
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,14 +52,12 @@ class TradeFairDealTests {
         val ai = game.addCiv(isPlayer = false)
         player.diplomacyFunctions.makeCivilizationsMeet(ai)
 
-        // Single-player vs AI is enabled and unavailableReason is null
+        // Single-player vs AI is available
         assertTrue(TradeFairDealAssistant.isAvailable(player, ai))
-        assertNull(TradeFairDealAssistant.getUnavailableReason(player, ai))
 
         // Online multiplayer disables fair-deal assistant even against AI
         game.gameInfo.gameParameters.isOnlineMultiplayer = true
         assertFalse(TradeFairDealAssistant.isAvailable(player, ai))
-        assertNotNull(TradeFairDealAssistant.getUnavailableReason(player, ai))
         assertEquals(
             TradeFairDealAssistant.FairDealStatus.Unavailable,
             TradeFairDealAssistant.suggestFairDeal(player, ai, Trade()).status
@@ -69,13 +66,11 @@ class TradeFairDealTests {
 
         // Spectator viewing an AI civ cannot use fair-deal assistant
         assertFalse(TradeFairDealAssistant.isAvailable(ai, player))
-        assertNotNull(TradeFairDealAssistant.getUnavailableReason(ai, player))
 
         // Local hotseat multiplayer (2 human civs) also disables fair-deal assistant against AI
         val secondHuman = game.addCiv(isPlayer = true)
         player.diplomacyFunctions.makeCivilizationsMeet(secondHuman)
         assertFalse(TradeFairDealAssistant.isAvailable(player, ai))
-        assertNotNull(TradeFairDealAssistant.getUnavailableReason(player, ai))
         assertFalse(TradeFairDealAssistant.isAvailable(player, secondHuman))
     }
 

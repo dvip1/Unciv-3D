@@ -79,7 +79,7 @@ In order of how often they are used:
 - [x] Orders for a group of units: move together, keep formation (Shift and click).
 - [ ] Show why other leaders like or hate you, and what led to a war.
 - [ ] Replay what the others did during their turn, on the 3D map ([proposed for Unciv](https://github.com/yairm210/Unciv/discussions/15951)).
-- [x] Clearer end of turn: what still needs a decision, and jump to it. Also a recap at the start of a turn.
+- [x] Clearer end of turn: what still needs a decision, and jump to it (right click on "Next turn").
 
 ## 4. Feel
 

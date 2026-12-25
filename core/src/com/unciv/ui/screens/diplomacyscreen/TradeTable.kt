@@ -79,7 +79,6 @@ class TradeTable(
         }
 
         fairDealButton.onClick {
-            if (!tradeView.canSuggestFairDeal()) return@onClick
             val result = tradeView.suggestFairDeal()
             when (result.status) {
                 FairDealStatus.Suggested -> {
@@ -93,7 +92,8 @@ class TradeTable(
         }
         updateFairDealButtonState()
 
-        lowerTable.add(fairDealButton)
+        // Between players there is nobody to judge what is fair, so it isn't there at all
+        if (tradeView.canSuggestFairDeal()) lowerTable.add(fairDealButton)
         lowerTable.add(offerButton)
 
         lowerTable.pack()
@@ -112,8 +112,8 @@ class TradeTable(
         val isEmpty = tradeView.theirStagedOffers().size == 0 && tradeView.ourStagedOffers().size == 0
         val reason = when {
             diplomacyScreen.isNotPlayersTurn() -> diplomacyScreen.getChangeStateProblem()
-            else -> tradeView.getFairDealUnavailableReason()
-                ?: if (isEmpty) nothingToOffer else null
+            isEmpty -> nothingToOffer
+            else -> null
         }
         fairDealButton.enableUnless(reason)
     }

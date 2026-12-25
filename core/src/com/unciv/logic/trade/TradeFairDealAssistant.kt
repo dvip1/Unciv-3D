@@ -9,7 +9,7 @@ import yairm210.purity.annotations.Readonly
  * Single-player vs AI negotiation helper that proposes a balanced trade adjustment using
  * [TradeEvaluation] and [TradeAutomation] without exposing any raw internal valuation numbers.
  *
- * Always disabled in online multiplayer, local hotseat multiplayer, spectator mode, or human-vs-human deals.
+ * Not available in online multiplayer, local hotseat multiplayer, spectator mode, or human-vs-human deals.
  */
 object TradeFairDealAssistant {
 
@@ -38,15 +38,6 @@ object TradeFairDealAssistant {
             && theirCiv.isAI()
             && theirCiv.isMajorCiv
             && ourCiv != theirCiv
-
-    @Readonly
-    fun getUnavailableReason(ourCiv: Civilization, theirCiv: Civilization): String? = when {
-        isMultiplayerGame(ourCiv) -> "Not available in multiplayer"
-        ourCiv.isSpectator || !ourCiv.isHuman() -> "Not available as spectator"
-        !theirCiv.isAI() -> "Only available when trading with AI"
-        ourCiv == theirCiv -> "Only available when trading with AI"
-        else -> null
-    }
 
     /**
      * Proposes a balanced adjustment to [stagedTrade] (from [ourCiv]'s perspective) without mutating game state.
