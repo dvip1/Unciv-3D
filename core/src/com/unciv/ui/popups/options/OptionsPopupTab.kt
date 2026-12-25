@@ -9,36 +9,42 @@ import com.unciv.ui.screens.basescreen.BaseScreen.Companion.skin
  *
  *  Provides the [OptionsPopupHelpers] functions and adds some shortcut accessors.
  *
- *  Shortcuts: [settings], [game], [activePage], [selectPage], [replacePage]
- *
- *  Sets table padding to 10 and cell default padding to 5.
+ *  Shortcuts: [settings], [defaults], [game], [activePage]
  */
 internal abstract class OptionsPopupTab(
     internal val optionsPopup: OptionsPopup,
 ) : Table(skin), TabbedPager.IPageExtensions, OptionsPopupHelpers {
     override val rightWidgetMinWidth by optionsPopup::rightWidgetMinWidth
-    override val activePage get() = OptionsPopupPages[optionsPopup.tabs.activePage]
+    override val explanationsInRows by optionsPopup::explanationsInRows
+    override val activePage by optionsPopup::activePage
 
     val settings by optionsPopup::settings
+    /** For the `default` parameter of all functions adding options */
+    val defaultSettings by optionsPopup::defaultSettings
     val game by optionsPopup::game
-
-    fun selectPage(name: String) = optionsPopup.tabs.selectPage(name)
-    fun replacePage(factory: (OptionsPopup) -> OptionsPopupTab) =
-        optionsPopup.tabs.replacePage(activePage.ordinal, factory(optionsPopup))
 
     private var isInitialized = false
 
     init {
-        pad(10f)
+        top().pad(2f, 0f, 10f, 10f)
         defaults().pad(5f)
     }
 
+    /** Adds all content. Called when the page is shown for the first time, or while it is not on any stage to search in it. */
     open fun lateInitialize() {
         isInitialized = true
     }
 
     override fun activated(index: Int, caption: String, pager: TabbedPager) {
         if (!isInitialized) lateInitialize()
+    }
+
+    /** The options that belong to this page and thus are reset together */
+    open fun getOptionRows(): List<OptionRow> = collectOptionRows()
+
+    fun getRowsForSearch(): List<OptionRow> {
+        if (!isInitialized) lateInitialize()
+        return getOptionRows()
     }
 
     open fun subSelect(select: String?) {}

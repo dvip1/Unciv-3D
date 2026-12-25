@@ -21,17 +21,27 @@ import kotlin.math.floor
  *  @see [addMusicControls]
  */
 interface MusicControls {
-    fun Table.addVolumeSlider(text: String, initial: Float, silent: Boolean = false, onChange: (Float) -> Unit) {
-        add(text.tr()).left().fillX()
+    /** How to show the value of the sliders */
+    val sliderTipType get() = UncivSlider.TipType.Permanent
 
+    /** Override to change how a slider and its name are arranged
+     *  @param default The value in new settings
+     *  @param onChange Already called by the [slider] itself when the user moves it */
+    fun Table.addSliderRow(text: String, slider: UncivSlider, default: Float, onChange: (Float) -> Unit) {
+        add(text.tr()).left().fillX()
+        add(slider).pad(5f).row()
+    }
+
+    fun Table.addVolumeSlider(text: String, initial: Float, silent: Boolean = false, onChange: (Float) -> Unit) {
         val volumeSlider = UncivSlider(
             0f, 1.0f, 0.05f,
             initial = initial,
             sound = if (silent) UncivSound.Silent else UncivSound.Slider,
+            tipType = sliderTipType,
             getTipText = UncivSlider::formatPercent,
             onChange = onChange
         )
-        add(volumeSlider).pad(5f).row()
+        addSliderRow(text, volumeSlider, 0.5f, onChange)
     }
 
     fun Table.addSoundEffectsVolumeSlider(settings: GameSettings) =
@@ -51,7 +61,7 @@ interface MusicControls {
         }
 
     fun Table.addMusicVolumeSlider(settings: GameSettings, music: MusicController) =
-        addVolumeSlider("Music volume".tr(), settings.musicVolume, true) {
+        addVolumeSlider("Music volume", settings.musicVolume, true) {
             settings.musicVolume = it
 
             music.setVolume(it)
@@ -81,18 +91,19 @@ interface MusicControls {
             "%.0f".format(posToLength(it))
         }
 
-        add("Pause between tracks".tr()).left().fillX()
-
+        val onChange: (Float) -> Unit = {
+            music.silenceLength = posToLength(it)
+            settings.pauseBetweenTracks = music.silenceLength.toInt()
+        }
         val pauseLengthSlider = UncivSlider(
             0f, 30f, 1f,
             initial = lengthToPos(music.silenceLength),
             sound = UncivSound.Silent,
-            getTipText = getTipText
-        ) {
-            music.silenceLength = posToLength(it)
-            settings.pauseBetweenTracks = music.silenceLength.toInt()
-        }
-        add(pauseLengthSlider).pad(5f).row()
+            tipType = sliderTipType,
+            getTipText = getTipText,
+            onChange = onChange
+        )
+        addSliderRow("Pause between tracks", pauseLengthSlider, lengthToPos(10f), onChange)
     }
 
     fun Table.addMusicCurrentlyPlaying(music: MusicController) {

@@ -8,6 +8,7 @@ import com.unciv.ui.components.extensions.disable
 import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.extensions.toTextButton
 import com.unciv.ui.components.input.onClick
+import com.unciv.ui.components.widgets.UncivSlider
 import com.unciv.utils.Concurrency
 import com.unciv.utils.launchOnGLThread
 
@@ -17,19 +18,46 @@ internal class SoundTab(
     override fun lateInitialize() {
         val music = game.musicController
 
+        addHeader("Volume")
         addSoundEffectsVolumeSlider(settings)
         addCitySoundsVolumeSlider(settings)
 
         if (music.isVoicesAvailable())
             addVoicesVolumeSlider(settings, music)
 
-        if (music.isMusicAvailable())
+        if (music.isMusicAvailable()) {
+            addHeader("Music")
             addMusicControls(settings, music)
+        }
 
         if (!music.isDefaultFileAvailable())
             addDownloadMusic()
 
         super.lateInitialize()
+    }
+
+    override val sliderTipType get() = UncivSlider.TipType.None
+
+    override fun Table.addSliderRow(text: String, slider: UncivSlider, default: Float, onChange: (Float) -> Unit) {
+        val row = addControl(text, slider, explanations[text].orEmpty())
+        val defaultText = slider.value.let { current ->
+            slider.value = default
+            slider.getValueText().also { slider.value = current }
+        }
+        row.default = OptionRow.Default({ slider.value != default }, defaultText) {
+            slider.value = default
+            onChange(default)
+        }
+    }
+
+    private companion object {
+        val explanations = mapOf(
+            "Sound effects volume" to "Clicks, movement and fights.",
+            "City ambient sound volume" to "What can be heard while looking at a city.",
+            "Leader voices volume" to "What leaders say when you meet them. Needs a mod with voices.",
+            "Music volume" to "At 0, no music is played.",
+            "Pause between tracks" to "Seconds of silence after each piece of music.",
+        )
     }
 
     private fun addDownloadMusic() {
@@ -48,7 +76,7 @@ internal class SoundTab(
                 try {
                     game.musicController.downloadDefaultFile()
                     launchOnGLThread {
-                        replacePage { optionsPopup -> SoundTab(optionsPopup) }
+                        optionsPopup.refreshPage(OptionsPopupPages.Sound)
                         game.musicController.chooseTrack(flags = MusicTrackChooserFlags.setPlayDefault)
                     }
                 } catch (_: Exception) {

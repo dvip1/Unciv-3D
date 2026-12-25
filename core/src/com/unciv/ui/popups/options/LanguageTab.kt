@@ -9,7 +9,7 @@ import com.unciv.ui.components.widgets.TabbedPager
 internal class LanguageTab(
     optionsPopup: OptionsPopup
 ): OptionsPopupTab(optionsPopup) {
-    private val languageTables by lazy { this.addLanguageTables(optionsPopup.tabs.prefWidth * 0.9f - 10f) }
+    private val languageTables by lazy { this.addLanguageTables(optionsPopup.tabMinWidth * 0.9f - 10f) }
     private var chosenLanguage = settings.language
 
     init {

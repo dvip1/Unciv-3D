@@ -7,10 +7,7 @@ import com.badlogic.gdx.files.FileHandle
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.PixmapIO
-import com.badlogic.gdx.scenes.scene2d.actions.Actions
-import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.unciv.Constants
-import com.unciv.GUI
 import com.unciv.UncivGame
 import com.unciv.logic.map.HexCoord
 import com.unciv.models.metadata.BaseRuleset
@@ -20,200 +17,39 @@ import com.unciv.models.ruleset.RulesetCache
 import com.unciv.models.translations.TranslationFileWriter
 import com.unciv.models.translations.tr
 import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
-import com.unciv.ui.components.extensions.addSeparator
 import com.unciv.ui.components.extensions.disable
 import com.unciv.ui.components.extensions.enable
-import com.unciv.ui.components.extensions.isEnabled
-import com.unciv.ui.components.extensions.setFontColor
 import com.unciv.ui.components.extensions.toCheckBox
-import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.extensions.toTextButton
-import com.unciv.ui.components.fonts.FontFamilyData
-import com.unciv.ui.components.fonts.Fonts
-import com.unciv.ui.components.input.ActivationTypes
-import com.unciv.ui.components.input.ActorAttachments
 import com.unciv.ui.components.input.keyShortcuts
 import com.unciv.ui.components.input.onActivation
 import com.unciv.ui.components.input.onChange
-import com.unciv.ui.components.input.onClick
 import com.unciv.ui.components.widgets.TranslatedSelectBox
-import com.unciv.ui.components.widgets.UncivTextField
 import com.unciv.ui.components.widgets.WrappableLabel
-import com.unciv.ui.popups.ConfirmPopup
-import com.unciv.ui.popups.Popup
 import com.unciv.utils.Concurrency
-import com.unciv.utils.Display
 import com.unciv.utils.isRunFromJar
-import com.unciv.utils.isUUID
 import com.unciv.utils.launchOnGLThread
 import com.unciv.utils.withoutItem
+import java.util.zip.Deflater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.zip.Deflater
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 
-internal class AdvancedTab(
+internal class OtherTab(
     optionsPopup: OptionsPopup
 ): OptionsPopupTab(optionsPopup) {
     override fun lateInitialize() {
-        addAutosaveField()
-        addSelectBox("Turns between autosaves", settings::turnsBetweenAutosaves, listOf(1,2,5,10,20,50,100,1000))
+        add(AboutTab.asTable()).colspan(2).row()
 
-        addSeparator()
-
-        if (Display.hasCutout())
-            addCutoutCheckbox()
-
-        if (Display.hasSystemUiVisibility())
-            addHideSystemUiCheckbox()
-
-        addFontFamilySelect()
-        addFontSizeMultiplier()
-
-        addSeparator()
-
-        addGestureControls()
-
-        addSeparator()
-
-        addMaxZoomSlider()
-        addCheckbox("Enable Easter Eggs", settings::enableEasterEggs)
-        addCheckbox("Enlarge selected notifications", settings::enlargeSelectedNotification)
-        addCheckbox("Enable experimental A* pathing", settings::useAStarPathfinding)
-
-        addSeparator()
-
-        addSetUserId()
-
+        addHeader("Tools")
+        addCheckbox("Enable Easter Eggs", settings::enableEasterEggs,
+            "Small surprises on some days of the year.", defaultSettings.enableEasterEggs)
+        addCheckbox("Enable experimental A* pathing", settings::useAStarPathfinding,
+            "A new way to find paths for units, which is still being tested.", defaultSettings.useAStarPathfinding)
         addTranslationGeneration()
         addScreenhotGeneration()
 
         super.lateInitialize()
-    }
-
-    private fun addCutoutCheckbox() {
-        addCheckbox("Enable using display cutout areas", settings::androidCutout) {
-            Display.setCutout(it)
-            reopenOptions()
-            GUI.setUpdateWorldOnNextRender()
-        }
-    }
-
-    private fun addHideSystemUiCheckbox() {
-        addCheckbox("Hide system status and navigation bars", settings::androidHideSystemUi) {
-            Display.setSystemUiVisibility(hide = it)
-            reopenOptions()
-        }
-    }
-
-    private fun addAutosaveField() {
-        add("Number of autosave files stored".toLabel()).left().fillX()
-
-        val autoSaveTurnsTextField = UncivTextField("", settings.maxAutosavesStored.toString())
-        autoSaveTurnsTextField.maxLength = 8
-        autoSaveTurnsTextField.setTextFieldFilter { _, c -> c in "1234567890" }
-
-        val autoSaveTurnsTextFieldButton = "Enter".toTextButton()
-        autoSaveTurnsTextFieldButton.isEnabled = false
-        autoSaveTurnsTextFieldButton.onClick {
-            autosaveFieldEnterClicked(autoSaveTurnsTextField.text)
-            setAutosaveButtonState(autoSaveTurnsTextFieldButton, autoSaveTurnsTextField.text)
-        }
-        autoSaveTurnsTextField.onChange { setAutosaveButtonState(autoSaveTurnsTextFieldButton, autoSaveTurnsTextField.text) }
-
-        val cell = addWrapped(newRow = false) {
-            add(autoSaveTurnsTextField)
-            add(autoSaveTurnsTextFieldButton).padLeft(5f)
-        }
-        cell.minWidth(rightWidgetMinWidth).right().row()
-    }
-
-    private fun setAutosaveButtonState(button: TextButton, text: String) {
-        button.isEnabled = text.toIntOrNull() != settings.maxAutosavesStored
-    }
-
-    private fun autosaveFieldEnterClicked(text: String) {
-        if (text.isEmpty()) return
-        val numberAutosaveTurns = text.toInt()
-
-        if (numberAutosaveTurns <= 0) {
-            val popup = Popup(stage)
-            popup.addGoodSizedLabel("Autosave turns must be larger than 0!", color = Color.RED)
-            popup.addCloseButton()
-            popup.open(true)
-            return
-        }
-
-        settings.maxAutosavesStored = numberAutosaveTurns
-        if (numberAutosaveTurns < 200) return
-
-        val popup = Popup(stage)
-        popup.addGoodSizedLabel(
-            "Autosave turns over 200 may take a lot of space on your device.",
-            color = Color.ORANGE)
-        popup.addCloseButton()
-        popup.open(true)
-    }
-
-    private fun addFontFamilySelect() {
-        /** Build provider for [addAsyncSelectBox]: default, mods, system */
-        @Suppress("NewApi")
-        fun loadFonts() = flow {
-            // Add default font
-            emit(FontFamilyData.default)
-            // List mod fonts
-            if (Gdx.app.type != Application.ApplicationType.Android || Gdx.app.version >= 26)
-                emitAll(Fonts.fontImplementation.getModFonts(UncivGame.Current.files.getModsFolder()))
-            // Add system fonts
-            for (font in Fonts.getSystemFonts())
-                emit(font)
-        }.flowOn(Dispatchers.IO)
-
-        addAsyncSelectBox("Font family", settings::fontFamilyData, ::loadFonts) { reloadWorldAndOptions() }
-    }
-
-    private fun addFontSizeMultiplier() {
-        addSlider("Font size multiplier", settings::fontSizeMultiplier, 0.7f, 1.5f, 0.05f) {
-            reloadWorldAndOptions()
-        }
-    }
-
-    private fun addGestureControls() {
-        val testButton = "Test area".toTextButton()
-        fun reloadSettings() = ActorAttachments.get(testButton).reloadSettings()
-
-        addSlider("Long press delay", settings::longPressDelay, 0.2f, 4f, 0.1f).padTop(20f).actor.apply {
-            onChange { reloadSettings() }
-        }
-        addSlider("Double tap interval", settings::multiTapInterval, 0.15f, 1f, 0.05f).actor.apply {
-            onChange { reloadSettings() }
-        }
-
-        fun onActivation(type: ActivationTypes, text: String) = testButton.run {
-            onActivation(type, noEquivalence = true) {
-                clearActions()
-                setText(text.tr())
-                addAction(Actions.sequence(
-                    Actions.delay(3f),
-                    Actions.run { setText("Test area".tr()) }
-                ))
-            }
-        }
-        onActivation(ActivationTypes.Tap, "Single tap")
-        onActivation(ActivationTypes.RightClick, "Right-click")
-        onActivation(ActivationTypes.Doubletap, "Double-click")
-        onActivation(ActivationTypes.Longpress, "Long press")
-        add(testButton).minWidth(240f).colspan(2).center().row()
-    }
-
-    private fun addMaxZoomSlider() {
-        addSlider("Max zoom out", settings::maxWorldZoomOut, 2f, 6f, 1f) {
-            if (GUI.isWorldLoaded())
-                GUI.getMap().reloadMaxZoom()
-        }.padTop(20f)
     }
 
     private fun addTranslationGeneration() {
@@ -223,6 +59,7 @@ internal class AdvancedTab(
         generateTranslationsButton.keyShortcuts.add(Input.Keys.F12)
         generateTranslationsButton.addTooltip("F12", 18f)
 
+        val tableWidth = optionsPopup.tabMinWidth
         // Can't use UncivGame.Current.translations.modsWithTranslations here, it's selective to the chosen language
         val entries = listOf("All mods") +
             (if (isRunFromJar(this)) emptyList() else listOf(BaseRuleset.Civ_V_GnK.fullName)) +
@@ -237,7 +74,7 @@ internal class AdvancedTab(
         addWrapped {
             defaults().space(10f)
             add(generateTranslationsButton)
-            add(modSelect).maxWidth(this@AdvancedTab.stage.width / 2)
+            add(modSelect).maxWidth(tableWidth / 3)
             add(backupCheckBox)
         }
         val resultCell = add().colspan(2)
@@ -260,7 +97,7 @@ internal class AdvancedTab(
                 launchOnGLThread {
                     if (stage == null) return@launchOnGLThread // Guard the width below in case the user closed the Options in the mean time
                     // notify about completion
-                    val resultLabel = WrappableLabel(result, stage.width / 2, Color.GOLD).apply { wrap = true }
+                    val resultLabel = WrappableLabel(result, tableWidth - 40f, Color.GOLD).apply { wrap = true }
                     resultCell.minHeight(resultLabel.height + 10f).setActor(resultLabel)
                     generateTranslationsButton.setText("Generate translation files".tr())
                     generateTranslationsButton.enable()
@@ -345,28 +182,5 @@ internal class AdvancedTab(
                 }
             }
         }
-    }
-
-    private fun addSetUserId() {
-        val idSetLabel = "".toLabel()
-        val takeUserIdFromClipboardButton = "Take user ID from clipboard".toTextButton().onClick {
-            val clipboardContents = Gdx.app.clipboard.contents?.trim()
-            if (clipboardContents != null && clipboardContents.isUUID()) {
-                ConfirmPopup(
-                    stage,
-                    "Doing this will reset your current user ID to the clipboard contents - are you sure?",
-                    "Take user ID from clipboard"
-                ) {
-                    settings.multiplayer.setUserId(clipboardContents)
-                    idSetLabel.setFontColor(Color.WHITE).setText("ID successfully set!".tr())
-                }.open(true)
-                idSetLabel.isVisible = true
-            } else {
-                idSetLabel.isVisible = true
-                idSetLabel.setFontColor(Color.RED).setText("Invalid ID!".tr())
-            }
-        }
-        add(takeUserIdFromClipboardButton).pad(5f).colspan(2).row()
-        add(idSetLabel).colspan(2).row()
     }
 }

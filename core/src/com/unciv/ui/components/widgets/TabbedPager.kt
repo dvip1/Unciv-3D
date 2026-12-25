@@ -78,7 +78,8 @@ open class TabbedPager(
     private val headerPadding: Float = 10f,
     separatorColor: Color = Color.CLEAR,
     private val shortcutScreen: BaseScreen? = null,
-    capacity: Int = 4
+    capacity: Int = 4,
+    private val showHeader: Boolean = true
 ) : Table() {
 
     private val dimW: DimensionMeasurement
@@ -314,6 +315,10 @@ open class TabbedPager(
         // Measure header height, most likely its final value
         removePage(addPage("Dummy"))
         add(headerScroll).growX().minHeight(headerHeight)
+        if (!showHeader) {
+            headerScroll.isVisible = false
+            getCell(headerScroll).height(0f)
+        }
         headerDecorationRightCell = add().pad(0f)
         row()
         if (separatorColor != Color.CLEAR)
@@ -480,6 +485,15 @@ open class TabbedPager(
         if (!animation) contentScroll.updateVisualScroll()
     }
 
+    /** Vertical scroll position of the active page. Setting it does not animate. */
+    var pageScrollY: Float
+        get() = contentScroll.scrollY
+        set(value) {
+            contentScroll.validate()
+            contentScroll.scrollY = value
+            contentScroll.updateVisualScroll()
+        }
+
     /** Disable/Enable built-in ScrollPane for content pages, including focus stealing prevention */
     fun setScrollDisabled(disabled: Boolean) {
         if (disabled == contentScroll.isScrollingDisabledY) return
@@ -570,7 +584,7 @@ open class TabbedPager(
             keyShortcuts.add(shortcutKey)
             addTooltip(shortcutKey, if (iconSize > 0f) iconSize else 18f)
             pack()
-            if (height + 2 * headerPadding > headerHeight) {
+            if (showHeader && height + 2 * headerPadding > headerHeight) {
                 headerHeight = height + 2 * headerPadding
                 if (activePage >= 0) this@TabbedPager.invalidateHierarchy()
             }

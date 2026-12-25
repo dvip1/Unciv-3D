@@ -13,17 +13,19 @@ import com.unciv.logic.multiplayer.storage.FileStorageRateLimitReached
 import com.unciv.logic.multiplayer.storage.MultiplayerAuthException
 import com.unciv.models.translations.tr
 import com.unciv.ui.audio.SoundPlayer
-import com.unciv.ui.components.extensions.addSeparator
 import com.unciv.ui.components.extensions.isEnabled
+import com.unciv.ui.components.extensions.setFontColor
 import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.extensions.toTextButton
 import com.unciv.ui.components.input.onChange
 import com.unciv.ui.components.input.onClick
 import com.unciv.ui.components.widgets.UncivTextField
-import com.unciv.ui.popups.options.MultiplayerSelectBoxHelpers.RefreshSelectOptions
 import com.unciv.ui.popups.AuthPopup
+import com.unciv.ui.popups.ConfirmPopup
 import com.unciv.ui.popups.Popup
+import com.unciv.ui.popups.options.MultiplayerSelectBoxHelpers.RefreshSelectOptions
 import com.unciv.utils.Concurrency
+import com.unciv.utils.isUUID
 import com.unciv.utils.launchOnGLThread
 import java.net.URI
 import java.time.temporal.ChronoUnit
@@ -34,31 +36,32 @@ internal class MultiplayerTab(
     optionsPopup: OptionsPopup
 ) : OptionsPopupTab(optionsPopup), MultiplayerSelectBoxHelpers {
     private val mpSettings by settings::multiplayer
+    private val mpDefaults get() = defaultSettings.multiplayer
     private val mpServer by game.onlineMultiplayer::multiplayerServer
 
     override fun lateInitialize() {
+        addHeader("Updates")
         addCheckbox(
             "Enable multiplayer status button in singleplayer games",
-            mpSettings::statusButtonInSinglePlayer, updateWorld = true
+            mpSettings::statusButtonInSinglePlayer,
+            "Shows from any game whether it is your turn in another one.", mpDefaults.statusButtonInSinglePlayer, updateWorld = true
         )
-
-        addSeparator()
 
         val curRefreshSelect = RefreshSelectOptions(
             mpSettings::currentGameRefreshDelay,
             createRefreshOptions(ChronoUnit.SECONDS, 3, 5),
             createRefreshOptions(ChronoUnit.SECONDS, 10, 20, 30, 60)
         )
-        curRefreshSelect.selectBox = addSelectBox("Update status of currently played game every:", curRefreshSelect::value, curRefreshSelect.getItems())
+        curRefreshSelect.selectBox = addSelectBox("Check the current game", curRefreshSelect::value, curRefreshSelect.getItems(),
+            "How often to look for changes in the game you are playing. With your own server it can be more often.")
 
         val allRefreshSelect = RefreshSelectOptions(
             mpSettings::allGameRefreshDelay,
             createRefreshOptions(ChronoUnit.SECONDS, 15, 30),
             createRefreshOptions(ChronoUnit.MINUTES, 1, 2, 5, 15)
         )
-        allRefreshSelect.selectBox = addSelectBox("In-game, update status of all games every:", allRefreshSelect::value, allRefreshSelect.getItems())
-
-        addSeparator()
+        allRefreshSelect.selectBox = addSelectBox("Check all other games", allRefreshSelect::value, allRefreshSelect.getItems(),
+            "How often to look for changes in all your games.")
 
         val turnCheckerSelect = addTurnCheckerOptions()
 
@@ -68,16 +71,21 @@ internal class MultiplayerTab(
         }
         val currentSoundProxy = MultiplayerSelectBoxHelpers.UncivSoundProxy(mpSettings::currentGameTurnNotificationSound)
         val otherSoundProxy = MultiplayerSelectBoxHelpers.UncivSoundProxy(mpSettings::otherGameTurnNotificationSound)
-        addAsyncSelectBox("Sound notification for when it's your turn in your currently open game:", currentSoundProxy::value, ::soundsProvider) {
+        addHeader("Sounds")
+        addAsyncSelectBox("Your turn in the current game", currentSoundProxy::value, ::soundsProvider,
+            "Sound notification for when it's your turn in your currently open game:") {
             SoundPlayer.play(it.value)
         }
-        addAsyncSelectBox("Sound notification for when it's your turn in any other game:", otherSoundProxy::value, ::soundsProvider) {
+        addAsyncSelectBox("Your turn in another game", otherSoundProxy::value, ::soundsProvider,
+            "Sound notification for when it's your turn in any other game:") {
             SoundPlayer.play(it.value)
         }
 
-        addSeparator()
-
+        addHeader("Server")
         addMultiplayerServerOptions(listOfNotNull(curRefreshSelect, allRefreshSelect, turnCheckerSelect))
+
+        addHeader("Account")
+        addSetUserId()
 
         super.lateInitialize()
     }
@@ -97,7 +105,7 @@ internal class MultiplayerTab(
 
         serverIpTable.add("Server address".toLabel().onClick {
             multiplayerServerTextField.text = Gdx.app.clipboard.contents
-        }).colspan(2).padBottom(Constants.defaultFontSize / 2.0f).row()
+        }).colspan(2).left().padBottom(4f).row()
 
         val errorTextField = "".toLabel(Color.RED)
         errorTextField.isVisible = false
@@ -131,7 +139,7 @@ internal class MultiplayerTab(
         }
 
         serverIpTable.add(multiplayerServerTextField)
-            .minWidth(optionsPopup.stageToShowOn.width / 3).padRight(Constants.defaultFontSize.toFloat()).growX()
+            .padRight(Constants.defaultFontSize.toFloat()).growX()
 
         serverIpTable.add(connectionToServerButton.onClick {
             val popup = Popup(optionsPopup.stageToShowOn).apply {
@@ -169,7 +177,7 @@ internal class MultiplayerTab(
             passwordTextField.isPasswordMode = true
             val setPasswordButton = "Set password".toTextButton()
 
-            serverIpTable.add("Set password".toLabel()).padTop(16f).colspan(2).row()
+            serverIpTable.add("Set password".toLabel()).left().padTop(16f).colspan(2).row()
             serverIpTable.add(passwordTextField).colspan(2).growX().padBottom(8f).row()
 
             // initially assume no password
@@ -206,14 +214,39 @@ internal class MultiplayerTab(
             serverIpTable.add(passwordStatusTable).colspan(2).row()
         }
 
-        add(serverIpTable).colspan(2).fillX().row()
+        add(serverIpTable).colspan(2).growX().pad(4f, 20f, 4f, 8f).row()
+    }
+
+    private fun addSetUserId() {
+        val idSetLabel = "".toLabel()
+        val takeUserIdFromClipboardButton = "Paste".toTextButton().onClick {
+            val clipboardContents = Gdx.app.clipboard.contents?.trim()
+            if (clipboardContents != null && clipboardContents.isUUID()) {
+                ConfirmPopup(
+                    optionsPopup.stageToShowOn,
+                    "Doing this will reset your current user ID to the clipboard contents - are you sure?",
+                    "Take user ID from clipboard"
+                ) {
+                    settings.multiplayer.setUserId(clipboardContents)
+                    idSetLabel.setFontColor(Color.WHITE).setText("ID successfully set!".tr())
+                }.open(true)
+                idSetLabel.isVisible = true
+            } else {
+                idSetLabel.isVisible = true
+                idSetLabel.setFontColor(Color.RED).setText("Invalid ID!".tr())
+            }
+        }
+        addControl("User ID", takeUserIdFromClipboardButton,
+            "It tells the server who you are. To play the same games on another device, copy it there from the multiplayer screen and take it over here.")
+        add(idSetLabel).colspan(2).row()
     }
 
     private fun addTurnCheckerOptions(): RefreshSelectOptions? {
         // at the moment the notification service only exists on Android
         if (Gdx.app.type != Application.ApplicationType.Android) return null
 
-        addCheckbox("Enable out-of-game turn notifications", mpSettings::turnCheckerEnabled) {
+        addCheckbox("Enable out-of-game turn notifications", mpSettings::turnCheckerEnabled,
+            "Tells you when it is your turn while the game is closed.", mpDefaults.turnCheckerEnabled) {
             reopenOptions(force = true)
         }
 
@@ -228,7 +261,6 @@ internal class MultiplayerTab(
 
         addCheckbox("Show persistent notification for turn notifier service", mpSettings::turnCheckerPersistentNotificationEnabled)
 
-        addSeparator()
         return turnCheckerSelect
     }
 

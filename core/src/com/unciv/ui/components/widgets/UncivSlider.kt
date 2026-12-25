@@ -283,9 +283,12 @@ class UncivSlider (
 
     private fun formatDefaultTip(value: Float) = tipFormat.format(value)
 
+    /** For showing the value elsewhere, with [TipType.None] */
+    fun getValueText(): String = (getTipText ?: ::formatDefaultTip)(slider.value)
+
     private fun setTipText() {
         if (tipType == TipType.None) return
-        val formatted = (getTipText ?: ::formatDefaultTip)(slider.value) +
+        val formatted = getValueText() +
             if (isEditable()) " ${Fonts.pencil}" else ""
         tipLabel.setText(formatted)
     }

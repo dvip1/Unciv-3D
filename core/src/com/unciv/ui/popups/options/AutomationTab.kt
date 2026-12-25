@@ -1,82 +1,55 @@
 package com.unciv.ui.popups.options
 
-import com.badlogic.gdx.scenes.scene2d.ui.Cell
-import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.unciv.GUI
 import com.unciv.models.metadata.GameSettings
 
 internal class AutomationTab(
     optionsPopup: OptionsPopup
 ): OptionsPopupTab(optionsPopup) {
-    lateinit var autoPlayMaxTurnsSliderTable: Table
-    lateinit var autoPlayMaxTurnsSliderCell: Cell<Table>
-//     val fullAutoPlayTable: Table
-//     val fullAutoPlayCell: Cell<Table>
-
     override fun lateInitialize() {
-        top() // So the dynamically displayed parts won't make the page jump up and down
-        add().row() // Empty Cell for the "ensure layout won't jump" line below
-
-        addHeader("Automation")
-
-        addCheckbox("Auto-assign city production", settings::autoAssignCityProduction, updateWorld = true) {
+        val defaults = defaultSettings
+        addHeader("Cities")
+        addCheckbox("Auto-assign city production", settings::autoAssignCityProduction,
+            "Cities choose what to build next when they have nothing left to do.", defaults.autoAssignCityProduction, updateWorld = true) {
             allCitiesChooseNextConstruction(it)
         }
-        addCheckbox("Auto-build roads", settings::autoBuildingRoads)
-        addCheckbox("Automated workers replace improvements", settings::automatedWorkersReplaceImprovements)
-        addCheckbox("Stop automated workers from removing vegetation terrain", settings::stopAutomatedWorkersRemoveVegetation)
-        addCheckbox("Automated units move on turn start", settings::automatedUnitsMoveOnTurnStart, updateWorld = true)
-        addCheckbox("Automated units can upgrade", settings::automatedUnitsCanUpgrade)
-        addSelectBox("Automatically choose promotions", settings::automaticPromotions, GameSettings.AutomaticPromotions.entries)
-        addCheckbox("Cities auto-bombard at end of turn", settings::citiesAutoBombardAtEndOfTurn)
-        addCheckbox("Auto-assign specialists in new cities", settings::autoAssignSpecialistsInNewCities)
+        addCheckbox("Auto-assign specialists in new cities", settings::autoAssignSpecialistsInNewCities,
+            "New cities decide by themselves which citizens work as specialists.", defaults.autoAssignSpecialistsInNewCities)
+        addCheckbox("Cities auto-bombard at end of turn", settings::citiesAutoBombardAtEndOfTurn,
+            "Cities that have not attacked shoot at an enemy in range.", defaults.citiesAutoBombardAtEndOfTurn)
+
+        addHeader("Workers")
+        addCheckbox("Auto-build roads", settings::autoBuildingRoads,
+            "Automated workers connect your cities. When off, they only build roads you order.", defaults.autoBuildingRoads)
+        addCheckbox("Automated workers replace improvements", settings::automatedWorkersReplaceImprovements,
+            "Automated workers may tear down an improvement to build a better one.", defaults.automatedWorkersReplaceImprovements)
+        addCheckbox("Stop automated workers from removing vegetation terrain", settings::stopAutomatedWorkersRemoveVegetation,
+            "Keeps forests, jungles and marshes.", defaults.stopAutomatedWorkersRemoveVegetation)
+
+        addHeader("Units")
+        addCheckbox("Automated units move on turn start", settings::automatedUnitsMoveOnTurnStart,
+            "They move before you do. When off, they move when you end your turn.", defaults.automatedUnitsMoveOnTurnStart, updateWorld = true)
+        addCheckbox("Automated units can upgrade", settings::automatedUnitsCanUpgrade,
+            "They spend your gold on upgrades.", defaults.automatedUnitsCanUpgrade)
+        addSelectBox("Automatically choose promotions", settings::automaticPromotions, GameSettings.AutomaticPromotions.entries,
+            "Which units pick their promotions without asking you.", defaults.automaticPromotions)
 
         addHeader("AutoPlay")
-
-        addCheckbox("Show AutoPlay button", settings.autoPlay::showAutoPlayButton, updateWorld = true) {
+        addCheckbox("Show AutoPlay button", settings.autoPlay::showAutoPlayButton,
+            "Adds a button beside 'Next turn' that lets the computer play for you.", defaults.autoPlay.showAutoPlayButton, updateWorld = true) {
             GUI.getWorldScreenIfActive()?.autoPlay?.stopAutoPlay()
         }
-
-        addCheckbox("AutoPlay until victory", settings.autoPlay::autoPlayUntilEnd) {
-            autoPlayMaxTurnsSliderCell.setActor(if (it) null else autoPlayMaxTurnsSliderTable)
-            pack()
+        addCheckbox("AutoPlay until victory", settings.autoPlay::autoPlayUntilEnd,
+            "The computer plays on until someone has won or you stop it.", defaults.autoPlay.autoPlayUntilEnd)
+        addSlider("Multi-turn AutoPlay amount", settings.autoPlay.autoPlayMaxTurns, 1, 200, 1,
+            "How many turns the computer plays before it is your turn again.", defaults.autoPlay.autoPlayMaxTurns,
+            blocked = { if (settings.autoPlay.autoPlayUntilEnd) "Not used while AutoPlay goes on until victory." else null }
+        ) { value, _ ->
+            settings.autoPlay.autoPlayMaxTurns = value.toInt()
         }
-
-        autoPlayMaxTurnsSliderCell = addWrapped {
-            addSlider("Multi-turn AutoPlay amount", settings.autoPlay.autoPlayMaxTurns, 1, 200, 1) { value, _ ->
-                settings.autoPlay.autoPlayMaxTurns = value.toInt()
-            }
-        }
-        autoPlayMaxTurnsSliderTable = autoPlayMaxTurnsSliderCell.actor
-        this.cells[0].minWidth(autoPlayMaxTurnsSliderTable.minWidth) // ensure layout won't jump when slider is hidden/shown
-
-        if (settings.autoPlay.autoPlayUntilEnd)
-            autoPlayMaxTurnsSliderCell.setActor(null)
-
-//         addCheckbox("Full AutoPlay AI", settings.autoPlay::fullAutoPlayAI) {
-//             fullAutoPlayCell.setActor(if (it) fullAutoPlayTable else null)
-//             pack()
-//         }
-//         fullAutoPlayCell = addWrapped {
-//             addAutoPlaySections()
-//         }
-//         fullAutoPlayTable = fullAutoPlayCell.actor
-//         if (!settings.autoPlay.fullAutoPlayAI)
-//            fullAutoPlayCell.setActor(null)
 
         super.lateInitialize()
     }
-
-//     private fun Table.addAutoPlaySections() {
-//         defaults().space(5f)
-//         addCheckbox("AutoPlay Military", settings.autoPlay::autoPlayMilitary)
-//         addCheckbox("AutoPlay Civilian", settings.autoPlay::autoPlayCivilian)
-//         addCheckbox("AutoPlay Economy", settings.autoPlay::autoPlayEconomy)
-//         addCheckbox("AutoPlay Diplomacy", settings.autoPlay::autoPlayDiplomacy)
-//         addCheckbox("AutoPlay Technology", settings.autoPlay::autoPlayTechnology)
-//         addCheckbox("AutoPlay Policies", settings.autoPlay::autoPlayPolicies)
-//         addCheckbox("AutoPlay Religion", settings.autoPlay::autoPlayReligion)
-//     }
 
     private fun allCitiesChooseNextConstruction(shouldAutoAssignCityProduction: Boolean) {
         if (!shouldAutoAssignCityProduction) return

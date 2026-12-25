@@ -79,7 +79,7 @@ object GameHarness {
         dataDir.mkdirs()
         out.mkdirs()
         System.setProperty("user.home", dataDir.path) // Saves may be looked up there, too
-        writeSettings(dataDir, "2d" !in options, "sound" in options)
+        writeSettings(dataDir, options)
         thread(isDaemon = true, name = "Harness") {
             try {
                 play(options)
@@ -96,13 +96,14 @@ object GameHarness {
         exitProcess(0)
     }
 
-    private fun writeSettings(dataDir: File, use3D: Boolean, isAudible: Boolean) {
+    private fun writeSettings(dataDir: File, options: Map<String, String>) {
         val settings = GameSettings().apply {
-            worldMap3D = use3D
+            worldMap3D = "2d" !in options
             showTutorials = false
-            screenSize = GameSettings.ScreenSize.Large
-            windowState = GameSettings.WindowState(1600, 900)
-            if (!isAudible) {
+            screenSize = GameSettings.ScreenSize.valueOf(options["ui"] ?: "Large")
+            val (width, height) = (options["window"] ?: "1600x900").split('x').map { it.toInt() }
+            windowState = GameSettings.WindowState(width, height)
+            if ("sound" !in options) {
                 soundEffectsVolume = 0f
                 citySoundsVolume = 0f
                 musicVolume = 0f
@@ -261,6 +262,7 @@ object GameHarness {
         if ("hud" in options) return captureHud(options.getValue("hud"))
         if ("city" in options) return CityCheck.play()
         if ("screens" in options) return ScreensCheck.play()
+        if ("menus" in options) return MenusCheck.play()
         if ("reasons" in options) return ReasonsCheck.run()
         if ("soak" in options) return soak(options.getValue("soak").toIntOrNull() ?: 50)
         checkMoveAndCity()

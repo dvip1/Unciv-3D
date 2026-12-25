@@ -11,9 +11,9 @@ import com.unciv.logic.files.MapSaver
 import com.unciv.logic.files.UncivFiles
 import com.unciv.models.metadata.GameSettings
 import com.unciv.models.metadata.ModCategories
-import com.unciv.models.translations.tr
 import com.unciv.models.ruleset.RulesetCache
 import com.unciv.models.ruleset.tile.ResourceType
+import com.unciv.models.translations.tr
 import com.unciv.ui.components.extensions.addSeparator
 import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.extensions.toTextButton
@@ -53,7 +53,6 @@ internal class DebugTab(
         }
         addSelectBox("Show long-press indicators", settings::showLongPressIndicators, GameSettings.LongPressIndicatorSetting.entries)
 
-        //TODO This was wrapped then colspan(2) before - look
         addSlider("Unique misspelling threshold", RulesetCache.uniqueMisspellingThreshold, 0.0, 0.5, 0.05) { value, _ ->
             RulesetCache.uniqueMisspellingThreshold = value.toDouble()
         }
