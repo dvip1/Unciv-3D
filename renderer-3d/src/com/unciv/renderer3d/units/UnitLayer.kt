@@ -60,10 +60,20 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
         var way = 0f
         /** Where shots leave from, while fighting */
         val muzzles = ArrayList<Vector3>()
+        /** When each of the [muzzles] fires, in seconds after the first */
+        val delays = ArrayList<Float>()
+        /** Of the last step, for figures that lag behind */
+        var directionX = 0f
+        var directionY = 0f
+        /** Where figures stand, and how high the ground is there. Finding that out takes much longer than looking whether it is still the same place. */
+        val ground = FloatArray(MAX_FIGURES * 3) { Float.NaN }
     }
 
     /** Someone who has fallen, or something that sinks */
-    private class Fallen(val model: String, val values: FloatArray, val random: Float) { var time = 0f }
+    private class Fallen(val model: String, val values: FloatArray, val random: Float) {
+        /** Not everybody falls at once */
+        var time = -0.32f * random
+    }
 
     private val fallen = ArrayList<Fallen>()
     private var clock = 0f
@@ -103,6 +113,9 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
     /** Pairs of map plane coordinates where units stand */
     val positions = ArrayList<Float>()
 
+    /** After the ground has changed */
+    fun forgetGround() { for (state in states.values) state.ground.fill(Float.NaN) }
+
     fun reset() {
         states.clear()
         fallen.clear()
@@ -124,11 +137,11 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
         bombardments += Bombardment(fight, x, y, List(4) { Vector3(x + (it % 2 - 0.5f) * 0.3f, height, -y + (it / 2 - 0.5f) * 0.2f) })
     }
 
-    private class Bombardment(val fight: Fight, val x: Float, val y: Float, val muzzles: List<Vector3>)
+    private class Bombardment(val fight: Fight, val x: Float, val y: Float, val muzzles: List<Vector3>) { val delays = muzzles.indices.map { it * 0.07f } }
     private val bombardments = ArrayList<Bombardment>()
 
     /** Fires and hits when it is time */
-    private fun advance(fight: Fight, muzzles: List<Vector3>, x: Float, y: Float, delta: Float, height: (Float, Float) -> Float) {
+    private fun advance(fight: Fight, muzzles: List<Vector3>, delays: List<Float>, x: Float, y: Float, delta: Float, height: (Float, Float) -> Float) {
         val before = fight.time
         fight.time += delta
         isAnimating = true
@@ -141,25 +154,26 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
         val targetY = y + fight.targetY
         val ground = height(targetX, targetY)
         val target = Vector3(targetX, max(ground, TerrainField.WATER_LEVEL) + if (fight.weapon == Weapon.Torpedo) 0f else 0.05f, -targetY)
-        if (fires) effects.fire(fight.weapon, muzzles, target, fight.hitAt - fight.strikeAt)
+        if (fires) effects.fire(fight.weapon, muzzles, delays, target, fight.hitAt - fight.strikeAt)
         if (hits) effects.hit(fight.weapon, target, ground < TerrainField.WATER_LEVEL)
     }
 
-    /** @param height of the ground at a point of the map plane */
-    fun update(units: List<PlacedUnit>, delta: Float, height: (Float, Float) -> Float) {
+    /** @param height of the ground at a point of the map plane
+     *  @param isInSight Whether a unit at some point could be seen, or its shadow. Others are not drawn, but still move. */
+    fun update(units: List<PlacedUnit>, delta: Float, isInSight: (Float, Float) -> Boolean = { _, _ -> true }, height: (Float, Float) -> Float) {
         frame++
         clock += delta
         isAnimating = false
         positions.clear()
         for (list in instances.values) list.size = 0
-        for (unit in units) place(unit, delta, height)
+        for (unit in units) place(unit, delta, isInSight, height)
         states.values.removeAll { it.lastSeen < frame }
-        for (one in bombardments) advance(one.fight, one.muzzles, one.x, one.y, delta, height)
+        for (one in bombardments) advance(one.fight, one.muzzles, one.delays, one.x, one.y, delta, height)
         bombardments.removeAll { it.fight.isOver }
         for (one in fallen) {
             one.time += delta
             // Falls within half a second, lies for a moment, sinks into the ground
-            one.values[FALL] = if (one.time < 1.3f) min(1f, one.time / 0.5f) else 1 + (one.time - 1.3f)
+            one.values[FALL] = if (one.time < 0) 0f else if (one.time < 1.3f) min(1f, one.time / 0.5f) else 1 + (one.time - 1.3f)
             val list = instances.getOrPut(one.model) { Instances() }
             for (value in one.values) list.add(value)
         }
@@ -176,7 +190,7 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
         if (hasChanged) isUploaded = false
     }
 
-    private fun place(unit: PlacedUnit, delta: Float, height: (Float, Float) -> Float) {
+    private fun place(unit: PlacedUnit, delta: Float, isInSight: (Float, Float) -> Boolean, height: (Float, Float) -> Float) {
         val model = unit.model
         val spot = unit.spot
         val isNew = unit.id !in states
@@ -184,7 +198,7 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
         state.lastSeen = frame
 
         state.fight?.let {
-            advance(it, state.muzzles, unit.x, unit.y, delta, height)
+            advance(it, state.muzzles, state.delays, unit.x, unit.y, delta, height)
             if (it.isOver) state.fight = null
         }
         val fight = state.fight
@@ -211,6 +225,7 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
             while (turn < -PI) turn += 2 * PI.toFloat()
             state.angle += turn * (1 - exp(-delta * 16))
         }
+        if (isWalking && moved > 0) { state.directionX = movedX / moved; state.directionY = movedY / moved }
         state.stride += ((if (isWalking || lunge > 0.005f) 1f else 0f) - state.stride) * (1 - exp(-delta * 14))
         if (state.stride < 0.02f && !isWalking) state.stride = 0f
         else {
@@ -230,6 +245,10 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
         val x = unitX + state.dx + lungeX
         val y = unitY + state.dy + lungeY
         if (isWalking) raiseDust(unit, state, x, y, moved, height) else state.way = 0f
+        if (fight == null && clock >= state.hitAt + 0.5f && !isInSight(x, y)) {
+            state.shown = if (unit.health <= 0) 0 else if (model.figures == 1) 1 else ceil(model.figures * unit.health.coerceIn(1, 100) / 100f).toInt()
+            return
+        }
         if (!model.isShip) { positions += x; positions += y }
         val total = model.figures
         var alive = if (unit.health <= 0) 0 else if (total == 1) 1 else ceil(total * unit.health.coerceIn(1, 100) / 100f).toInt()
@@ -238,7 +257,7 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
         if (isFighting) isAnimating = true
         val fallsNow = isFighting && clock >= state.hitAt && alive < state.shown
         if (clock < state.hitAt) alive = max(alive, state.shown)
-        if (fight != null) state.muzzles.clear()
+        if (fight != null) { state.muzzles.clear(); state.delays.clear() }
         for (i in 0 until alive) add(unit, state, model.model, i, total, x, y, spacing(model) * scale, scale, height)
         if (fallsNow) for (i in alive until state.shown) add(unit, state, model.model, i, total, x, y, spacing(model) * scale, scale, height, falls = true)
         if (fallsNow && alive == 0 && (model.isVehicle || model.isShip)) effects?.wreck(Vector3(x, max(height(x, y), TerrainField.WATER_LEVEL) + 0.1f, -y))
@@ -266,25 +285,33 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
             fy = (row - (((total + columns - 1) / columns) - 1) / 2f) * spacing * 1.05f + (random * 7 % 1 - 0.5f) * spacing * 0.2f
         }
         // The same turn as in unit.vert, where Z is the negated y
-        val px = x + fx * c + fy * s
-        val py = y - fx * s + fy * c
-        val ground = if (unit.model.isShip) TerrainField.WATER_LEVEL - 0.01f else max(height(px, py), TerrainField.WATER_LEVEL - 0.02f)
+        var px = x + fx * c + fy * s
+        var py = y - fx * s + fy * c
+        val fight = state.fight
+        if (total > 1) {
+            // Some are faster than others
+            if (fight != null) { px += fight.lagX(random); py += fight.lagY(random) }
+            else { val lag = 0.16f * scale * random * state.stride; px -= state.directionX * lag; py -= state.directionY * lag }
+        }
+        val ground = if (unit.model.isShip) TerrainField.WATER_LEVEL - 0.01f else max(getGround(state, i, px, py, height), TerrainField.WATER_LEVEL - 0.02f)
         val hover = if (unit.model == UnitModel.Helicopter) 0.12f else 0f
         val angle = state.angle + if (total > 1 || besideX != 0f) (random - 0.5f) * 0.25f else 0f
-        val fight = state.fight
-        // Not all at the same moment
         val blow = when {
-            fight != null -> (fight.progress * 1.12f - random * 0.12f).coerceIn(0f, 1f)
-            unit.isWorking && idleTime > 0 -> (idleTime * 0.55f + random) % 1f
+            fight != null -> fight.progress(if (total > 1) random else 0f)
+            // Goes on by itself, see unit.vert. So nothing changes here, which would need new shadows each frame.
+            unit.isWorking && idleTime > 0 -> -1 - random
             else -> 0f
         }
         // The crew of a cannon has other things to do
         if (fight != null && !falls && (besideX == 0f || fight.weapon == Weapon.Gun)) {
+            val delay = fight.delay(if (total > 1) random else 0f)
             val muzzleY = ground + hover + muzzleHeight(unit.model) * scale
             if (unit.model.hasBroadside) for (gun in -1..2) {
+                state.delays += delay + (gun + 1) * 0.08f
                 val along = (gun - 0.5f) * 0.11f * scale
                 state.muzzles += Vector3(px + (fight.aimX * 0.05f + fight.aimY * along) * scale, muzzleY, -(py + (fight.aimY * 0.05f - fight.aimX * along) * scale))
             } else {
+                state.delays += delay
                 val ahead = (if (unit.model.isShip || unit.model.isVehicle && unit.model.crew == null) 0.20f else 0.12f) * scale
                 state.muzzles += Vector3(px + fight.aimX * ahead, muzzleY, -(py + fight.aimY * ahead))
             }
@@ -297,12 +324,20 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
             // Falling figures don't all turn the same way
             val turn = if (falls) angle + (random - 0.5f) * 1.6f else angle
             add(px); add(ground + hover); add(-py); add(scale)
-            add(cos(turn)); add(sin(turn)); add(state.phase + random * 6.28f); add(if (falls) 0f else state.stride)
+            add(cos(turn)); add(sin(turn)); add(state.phase * (0.9f + 0.2f * random) + random * 6.28f); add(if (falls) 0f else state.stride)
             add(linear(unit.first.r)); add(linear(unit.first.g)); add(linear(unit.first.b)); add(unit.flash)
             add(linear(unit.second.r)); add(linear(unit.second.g)); add(linear(unit.second.b)); add(0.88f + 0.24f * (random * 13 % 1))
             add(blow); add(0f); add(random); add(0f)
         }
         if (target == null) fallen += Fallen(model, values.copyOf(), random) else for (value in values) target.add(value)
+    }
+
+    private fun getGround(state: State, i: Int, x: Float, y: Float, height: (Float, Float) -> Float): Float {
+        val known = state.ground
+        if (known[i * 3] == x && known[i * 3 + 1] == y) return known[i * 3 + 2]
+        known[i * 3] = x
+        known[i * 3 + 1] = y
+        return height(x, y).also { known[i * 3 + 2] = it }
     }
 
     /** Of the instance being collected */
@@ -403,6 +438,8 @@ class UnitLayer(private val effects: BattleEffects? = null) : Disposable {
 
     private companion object {
         const val FLOATS = 20
+        /** Crew included */
+        const val MAX_FIGURES = 9
         /** Index of the second value of i_action */
         const val FALL = 17
         /** Anything faster is not a movement, but a new position */

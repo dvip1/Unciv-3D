@@ -127,6 +127,7 @@ internal class DisplayTab(
         if (canShowWorldMap3D == true && settings.worldMap3D) {
             addSelectBox("Quality of the 3D map", settings::worldMap3DQuality, GameSettings.MapQuality3D.entries)
             addCheckbox("Animate the 3D map", settings::animateWorldMap3D)
+            addCheckbox("Fast combat animations on the 3D map", settings::fastCombat3D)
             addCheckbox("Show icons of improvements on the 3D map", settings::showImprovementIcons3D, updateWorld = true)
         }
 

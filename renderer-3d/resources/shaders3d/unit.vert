@@ -7,7 +7,7 @@ in vec4 i_position; // xyz, scale
 in vec4 i_look;     // cos, sin, phase of steps, their size
 in vec4 i_first;    // linear rgb of the nation, how red to flash
 in vec4 i_second;   // linear rgb of the nation, brightness
-in vec4 i_action;   // attack from 0 to 1 with the blow at 0.5, fall from 0 to 1 and on into the ground, something random
+in vec4 i_action;   // attack from 0 to 1 with the blow at 0.5 or below -1 for one after the other, fall from 0 to 1 and on into the ground, something random
 uniform mat4 u_viewProjection;
 uniform vec3 u_offset;
 uniform vec3 u_pivot;  // of the arm, see UnitMotion
@@ -35,7 +35,7 @@ void main() {
     int limb = code >> 2;
     vec3 position = a_position;
     vec3 normal = a_normal;
-    float t = i_action.x;
+    float t = i_action.x < 0.0 ? fract(u_idle * 0.55 - i_action.x) : i_action.x;
     float seed = i_action.z * 6.283;
     float calm = 1.0 - i_look.w;
 

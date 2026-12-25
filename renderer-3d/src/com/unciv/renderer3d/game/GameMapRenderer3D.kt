@@ -186,17 +186,18 @@ class GameMapRenderer3D : WorldMapRenderer3D {
             val width = snapshot.wrapColumns * HexGeometry.COLUMN_WIDTH
             targetX -= Math.round(targetX / width) * width
         }
+        val pace = if (UncivGame.Current.settings.fastCombat3D) Fight.FAST else 1f
         val fight: Fight
         if (attacker is MapUnitCombatantView) {
             val weapon = attackingUnit?.model?.weapon ?: Weapon.None
-            fight = Fight(weapon, (attackingUnit?.x ?: x) - x, (attackingUnit?.y ?: y) - y, targetX, targetY)
+            fight = Fight(weapon, (attackingUnit?.x ?: x) - x, (attackingUnit?.y ?: y) - y, targetX, targetY, pace)
             // Without a model it may be an aircraft, or not to be seen
             if (attackingUnit == null) return 0f
             renderer.units.attack(attackingUnit.id, fight)
         } else {
             // Shots must not tell where an unknown city is
             val style = snapshot.get(from.x, from.y)?.city?.style ?: return 0f
-            fight = Fight(if (style >= CityStyle.Renaissance) Weapon.Cannon else Weapon.Bow, 0f, 0f, targetX, targetY)
+            fight = Fight(if (style >= CityStyle.Renaissance) Weapon.Cannon else Weapon.Bow, 0f, 0f, targetX, targetY, pace)
             renderer.units.bombard(fight, x, y, getHeight(from) + 0.35f)
         }
         for ((combatant, unit) in listOf(attacker to attackingUnit, defender to defendingUnit)) if (unit != null) {
@@ -206,7 +207,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
             doomed += if (unit === attackingUnit) PlacedUnit(unit.id, unit.model, x, y, 0f, 0f, unit.health, unit.first, unit.second, 0f, unit.spot) else unit
             doomedFor += fight.hitAt
         }
-        return fight.hitAt - Fight.MIN_WINDUP
+        return max(0f, fight.hitAt - Fight.MIN_WINDUP)
     }
 
     override fun setUnits(units: List<UnitOnMap3D>) {
@@ -231,6 +232,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         nextField.poll(snapshot)?.let {
             field = it
             heights.clear()
+            renderer.units.forgetGround()
             renderer.overlays.setArrows(arrows, ::getSurface)
         }
         scheduler.update(UPLOAD_BUDGET_NANOS, ::getDistance)
@@ -249,7 +251,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         }
         renderer.units.idleTime = if (isAnimated) renderer.units.idleTime + idleDelta else 0f
         val currentField = field
-        renderer.units.update(if (doomed.isEmpty()) placedUnits else placedUnits.filter { unit -> doomed.none { it.id == unit.id } } + doomed, delta) { x, y -> currentField?.height(x, y) ?: DEFAULT_HEIGHT }
+        renderer.units.update(if (doomed.isEmpty()) placedUnits else placedUnits.filter { unit -> doomed.none { it.id == unit.id } } + doomed, delta, renderer::isInSight) { x, y -> currentField?.height(x, y) ?: DEFAULT_HEIGHT }
         if (isAnimated) renderer.atmosphere.update(idleDelta, snapshot, camera.targetX, camera.targetY, camera.targetZoom, ::getSurface)
         else renderer.atmosphere.clear()
         updateSounds()

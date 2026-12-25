@@ -64,8 +64,8 @@ class UnitLayerTest {
             var x = fight.offsetX
             while (!fight.isOver) {
                 fight.time += 0.01f
-                assertTrue(fight.progress >= progress)
-                progress = fight.progress
+                assertTrue(fight.progress() >= progress)
+                progress = fight.progress()
                 assertTrue("$weapon jumps at ${fight.time}", abs(fight.offsetX - x) < 0.12f)
                 x = fight.offsetX
             }
@@ -89,6 +89,52 @@ class UnitLayerTest {
             layer.update(listOf(unit(model)), 1 / 30f) { _, _ -> 0.1f }
             assertFalse(layer.hasChanged)
         }
+    }
+
+    @Test
+    fun `a faster pace only takes less time`() {
+        for (weapon in Weapon.values()) {
+            val fight = Fight(weapon, -1.5f, 0.8f, 0f, HexGeometry.SQRT3)
+            val fast = Fight(weapon, -1.5f, 0.8f, 0f, HexGeometry.SQRT3, Fight.FAST)
+            assertEquals(fight.endAt / Fight.FAST, fast.endAt, 1e-3f)
+            for (share in 0..20) {
+                fight.time = fight.endAt * share / 20
+                fast.time = fast.endAt * share / 20
+                assertEquals(fight.offsetX, fast.offsetX, 0.01f)
+                assertEquals(fight.progress(0.5f), fast.progress(0.5f), 0.01f)
+            }
+        }
+    }
+
+    @Test
+    fun `figures of a unit do not move as one, but arrive together`() {
+        for (weapon in Weapon.values()) {
+            val fight = Fight(weapon, -1.5f, 0.8f, 0f, HexGeometry.SQRT3)
+            var most = 0f
+            while (!fight.isOver) {
+                fight.time += 0.02f
+                most = maxOf(most, abs(fight.lagX(1f)))
+                assertEquals(0f, fight.lagX(0f), 1e-4f)
+            }
+            assertTrue("$weapon: $most", most in 0.05f..0.6f)
+            assertEquals(0f, fight.lagX(1f), 0.01f)
+            // The last ones finish what they do
+            assertTrue(fight.progress(1f) > 0.9f)
+        }
+    }
+
+    @Test
+    fun `working goes on without changing anything, and nobody out of sight is drawn`() {
+        layer.idleTime = 1f
+        val units = List(20) { unit(UnitModel.Worker, id = it, x = it * 2f, isWorking = true) }
+        run(*units.toTypedArray())
+        layer.idleTime += 0.5f
+        layer.update(units, 1 / 30f) { _, _ -> 0.1f }
+        assertFalse(layer.hasChanged)
+        assertEquals(40, layer.positions.size)
+        layer.update(units, 1 / 30f, { x, _ -> x < 9f }) { _, _ -> 0.1f }
+        assertTrue(layer.hasChanged)
+        assertEquals(10, layer.positions.size)
     }
 
     @Test

@@ -64,6 +64,8 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
     var look = LookPreset()
     val camera = StrategyCamera()
     private val effects = EffectLayer()
+    /** For profiling */
+    val effectCount get() = effects.count
     val units = UnitLayer(BattleEffects(effects))
     val atmosphere = Atmosphere(effects)
     /** Whether something is moving that will come to rest */
@@ -187,6 +189,9 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
         camera.update(delta)
     }
 
+    /** Whether something of the size of a unit at a point of the map plane may be in the picture, or cast its shadow into it */
+    fun isInSight(x: Float, y: Float) = camera.frustum.sphereInFrustum(x, 0.4f, -y, 2.5f)
+
     fun render(target: FrameBuffer?, width: Int, height: Int) {
         if (width <= 0 || height <= 0) return // Minimized
         drawnTriangles = 0
@@ -196,7 +201,9 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
         // One shadow map per frame: the other keeps the matrix it was drawn with, so it stays correct where it reaches
         val moved = lastShadowCenter.dst(camera.position) > camera.position.y * 0.04f
         lastShadowCenter.set(camera.position)
-        val parts = if (moved || units.hasChanged || frame < 2) listOf(cascades.near, cascades.far) else listOf(if (frame % 2 == 0) cascades.near else cascades.far)
+        // While only the wind blows, less than that will do
+        val parts = if (moved || units.hasChanged || frame < 2) listOf(cascades.near, cascades.far)
+            else if (frame % 4 == 0) listOf(cascades.near) else if (frame % 4 == 2) listOf(cascades.far) else emptyList()
         frame++
         cascades.update(camera, Vector3(toSun).scl(-1f), parts)
         renderShadows(parts)
@@ -506,7 +513,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
         const val TALLEST_PROP = 0.6f
         const val TALLEST_WONDER = 1.2f
         /** Camera distances from which props use simpler models */
-        const val PROP_DETAIL = 20f
+        const val PROP_DETAIL = 17f
         const val SHADOW_DETAIL = 0f
         const val COARSE_TERRAIN = 20f
         const val SMALL_PROPS = 30f

@@ -18,7 +18,9 @@ class EffectLayer : Disposable {
     /** In the order of the numbers in effect.vert and effect.frag */
     enum class Kind { Cloud, Ball, Streak, Foam, Fire,
         /** Half a bird, its size being that of the wing. The velocity holds the direction in the map plane, how far up the wing is, and with a sign of its own ±10 for the side. */
-        Wing }
+        Wing,
+        /** A glowing [Streak] */
+        Spark }
 
     /**
      * @param color Linear, matte
@@ -28,10 +30,11 @@ class EffectLayer : Disposable {
      * @param drag Share of its speed that is left after a second
      * @param delay Seconds until it appears
      * @param length Of streaks, along the direction they move
+     * @param heat From 0 to 1, for clouds that burn at first
      */
     class Particle(
         val kind: Kind, val position: Vector3, val velocity: Vector3, val color: Vector3, val opacity: Float, val life: Float, val size: Float, val endSize: Float,
-        val fall: Float = 0f, val drag: Float = 1f, delay: Float = 0f, val length: Float = 0f, val fadeIn: Float = 0.08f
+        val fall: Float = 0f, val drag: Float = 1f, delay: Float = 0f, val length: Float = 0f, val fadeIn: Float = 0.08f, val heat: Float = 0f
     ) {
         var age = -delay
         val turn = (position.x * 37 + position.z * 91 + delay * 53 + size * 710) % 6.28f
@@ -93,11 +96,11 @@ class EffectLayer : Disposable {
             val p = particle.position
             val c = particle.color
             for (value in floatArrayOf(p.x, p.y, p.z, size, c.x, c.y, c.z, alpha)) items[i++] = value
-            if (particle.kind == Kind.Streak) {
+            if (particle.kind == Kind.Streak || particle.kind == Kind.Spark) {
                 val scale = particle.length / max(particle.velocity.len(), 1e-3f)
                 items[i++] = particle.velocity.x * scale; items[i++] = particle.velocity.y * scale; items[i++] = particle.velocity.z * scale
             } else if (particle.kind == Kind.Wing) { items[i++] = particle.velocity.x; items[i++] = particle.velocity.y; items[i++] = particle.velocity.z
-            } else { items[i++] = particle.turn; items[i++] = 0f; items[i++] = 0f }
+            } else { items[i++] = particle.turn; items[i++] = t; items[i++] = particle.heat }
             items[i++] = particle.kind.ordinal.toFloat()
         }
         if (capacity < sorted.size) {

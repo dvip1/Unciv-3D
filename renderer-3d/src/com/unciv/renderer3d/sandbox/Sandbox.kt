@@ -88,7 +88,7 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
         field = TerrainField(map)
         val start = System.nanoTime()
         renderer.setMap(map)
-        (map as? ShowcaseMap)?.let { renderer.units.update(it.units(), 0f, field::height) }
+        (map as? ShowcaseMap)?.let { renderer.units.update(it.units(), 0f, height = field::height) }
         println("Meshed ${map.explored.size} explored tiles in ${(System.nanoTime() - start) / 1_000_000} ms")
 
         if (options.overlays) showOverlays()
@@ -318,7 +318,8 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
             var time = 0f
             var shot = 0
             val moments = listOf(0.35f, 0.75f, 0.98f, 1.08f, 1.3f, 1.55f, 1.9f, 2.4f)
-            val before = showcase.units().filter { it.id < 200 }
+            // All of them at once would be too much smoke
+            val before = showcase.units().filter { it.id < 200 }.sortedBy { abs(it.x - renderer.camera.targetX) + abs(it.y - renderer.camera.targetY) }.take(16)
             while (shot < moments.size) {
                 val delta = 1 / 40f
                 time += delta
@@ -332,10 +333,11 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
                     // Arriving from the side
                     val x = it.x - 1.2f * max(0f, 1 - time / 0.5f)
                     PlacedUnit(it.id, it.model, x, it.y, 0f, 0f, if (time < start) 100 else if (it.id % 3 == 0) 0 else 45, it.first, it.second, isWorking = it.model == UnitModel.Worker)
-                }, delta, field::height)
+                }, delta, height = field::height)
                 renderer.update(delta)
                 if (time < moments[shot]) continue
                 repeat(2) { frame(0f, target, target.width, target.height) }
+                println("$name at $time: ${renderer.effectCount} particles, ${before.size} units")
                 save(target, File(directory, "battle-$name-${shot++}.png"))
                 check(Gdx.gl.glGetError() == GL20.GL_NO_ERROR) { "GL error while drawing $name" }
             }
@@ -368,11 +370,9 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
         var worst = 0f
         for (view in views.take(3)) {
             jumpTo(view)
-            renderer.camera.update(0f)
             val first = renderer.shadowTexelPosition(0f, 0f)
             for (step in 1..200) {
                 renderer.camera.jump(renderer.camera.targetX + 0.0137f, renderer.camera.targetY + 0.0071f, view.zoom)
-                renderer.camera.update(0f)
                 val now = renderer.shadowTexelPosition(0f, 0f)
                 for (moved in listOf(now.x - first.x, now.y - first.y)) worst = max(worst, abs(moved - round(moved)))
             }
