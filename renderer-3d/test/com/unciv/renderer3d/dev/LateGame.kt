@@ -59,7 +59,7 @@ internal object LateGame {
         val cities = world.gameInfo.civilizations.sumOf { it.cities.size }
         val count = world.gameInfo.civilizations.sumOf { it.units.getCivUnits().count() }
         check("$cities cities and $count units on ${world.gameInfo.tileMap.values.size} tiles", cities >= 38 && count >= 190)
-        val range = map.projection3D?.getScaleRange()
+        val range = map.projection3D?.getScaleRange(world.stage.height)
         // Where it is most crowded
         val center = onGL { world.gameInfo.tileMap.values.maxByOrNull { tile -> tile.getTilesInDistance(5).sumOf { (if (it.isCityCenter()) 4 else 0) + it.getUnits().count().toInt() } }!! }
         for ((name, zoom) in listOf("near" to 0.75f, "middle" to 0.35f, "far" to 0f)) {

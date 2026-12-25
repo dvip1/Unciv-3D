@@ -1,5 +1,6 @@
 package com.unciv.ui.components.widgets
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.math.Interpolation
 import com.badlogic.gdx.scenes.scene2d.Actor
@@ -79,7 +80,8 @@ class ExpanderTab(
     /** Additional elements can be added to the `ExpanderTab`'s header using this container, empty by default. */
     val headerContent = Table(skin)
 
-    private val headerLabel = title.toLabel(fontSize = fontSize, hideIcons = true)
+    private val headerLabel = if (Hud3D.isActive) title.toLabel(Hud3D.gold, minOf(fontSize, Constants.defaultFontSize), hideIcons = true)
+        else title.toLabel(fontSize = fontSize, hideIcons = true)
     val headerIcon = ImageGetter.getImage(arrowImage)
     private val contentWrapper = Table()  // Wrapper for innerTable, this is what will be shown/hidden
 
@@ -100,7 +102,7 @@ class ExpanderTab(
         set(value) { headerIcon.isVisible = value }
 
     init {
-        header.defaults().pad(headerPad)
+        header.defaults().pad(if (Hud3D.isActive) minOf(headerPad, 5f) else headerPad)
         if (expanderHeight > 0f)
             header.defaults().height(expanderHeight)
         headerIcon.setSize(arrowSize, arrowSize)

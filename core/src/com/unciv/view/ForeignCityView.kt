@@ -91,6 +91,7 @@ open class ForeignCityView(protected open val city: City,
     @Readonly fun getPressuresFromSurroundingCities(): Map<String, Int> = city.religion.getPressuresFromSurroundingCities()
     @Readonly fun getReligionThisIsTheHolyCityOf(): String? = city.religion.religionThisIsTheHolyCityOf
     @Readonly fun isBlockedHolyCity(): Boolean = city.religion.isBlockedHolyCity
+    @Readonly fun isOriginalCapital(): Boolean = city.isOriginalCapital
     @Readonly fun isHolyCity(): Boolean = city.isHolyCity()
     /** `true` if a unit with [UniqueType.PreventSpreadingReligion] of a religion other than [fromReligion] (any, if `null`) stands next to this city, see [com.unciv.logic.city.managers.CityReligionManager.isProtectedByInquisitor] */
     @Readonly fun isProtectedByInquisitor(fromReligion: String? = null): Boolean = city.religion.isProtectedByInquisitor(fromReligion)

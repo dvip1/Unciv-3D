@@ -1,5 +1,7 @@
 package com.unciv.ui.screens.cityscreen
 
+import com.unciv.ui.components.extensions.setFontSize
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.unciv.view.currentConstructionName
 import com.unciv.view.isGrowing
 import com.unciv.view.isStarving
@@ -33,6 +35,10 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 class CityStatsTable(private val cityScreen: CityScreen) : Table() {
+    private companion object {
+        const val WIDTH_3D = 330f
+    }
+
     private val cityView: CityView = cityScreen.cityView
     private val expander: ExpanderTab
     // table within this Table. Slightly smaller creates border
@@ -41,8 +47,8 @@ class CityStatsTable(private val cityScreen: CityScreen) : Table() {
     private val lowerPane = AutoScrollPane(lowerTable)
     private var lowerCell: Cell<AutoScrollPane>? = null
 
-    private val detailedStatsButton = "Stats".toTextButton().apply {
-        labelCell.pad(10f)
+    private val detailedStatsButton = "Stats".toTextButton(if (Hud3D.isActive) Hud3D.getCompactButtonStyle() else null).apply {
+        if (Hud3D.isActive) label.setFontSize(CityProductionPanel.NAME_SIZE) else labelCell.pad(10f)
         onActivation(binding = KeyboardBinding.ShowStats) {
             DetailedStatsPopup(cityScreen).open()
         }
@@ -93,7 +99,8 @@ class CityStatsTable(private val cityScreen: CityScreen) : Table() {
 
         lowerTable.clear()
 
-        lowerTable.add(detailedStatsButton).row()
+        if (Hud3D.isActive) addProgress3D()
+        else lowerTable.add(detailedStatsButton).row()
         addText()
 
         // begin lowerTable
@@ -157,9 +164,11 @@ class CityStatsTable(private val cityScreen: CityScreen) : Table() {
                 }.tr()
         turnsToPopString += " (${cityView.getFoodStored()}${Fonts.food}/${cityView.getFoodToNextPopulation()}${Fonts.food})"
 
-        lowerTable.add(unassignedPopLabel).row()
-        lowerTable.add(turnsToExpansionString.toLabel()).row()
-        lowerTable.add(turnsToPopString.toLabel()).row()
+        if (!Hud3D.isActive) {
+            lowerTable.add(unassignedPopLabel).row()
+            lowerTable.add(turnsToExpansionString.toLabel()).row()
+            lowerTable.add(turnsToPopString.toLabel()).row()
+        }
 
         val tableWithIcons = Table() // Each row has a SINGLE actor
         tableWithIcons.defaults().pad(2f)
@@ -221,7 +230,42 @@ class CityStatsTable(private val cityScreen: CityScreen) : Table() {
             }
         }
 
-        lowerTable.add(tableWithIcons).row()
+        if (!Hud3D.isActive || tableWithIcons.hasChildren()) lowerTable.add(tableWithIcons).row()
+    }
+
+    /** Growth and borders at a glance, instead of three sentences */
+    private fun addProgress3D() {
+        val table = Table()
+        fun addBar(text: String, stored: Int, needed: Int, icon: Char, color: Color) {
+            table.add(text.toLabel(Hud3D.ivory, CityProductionPanel.NAME_SIZE)).left().growX()
+            table.add("$stored/$needed$icon".toLabel(CityProductionPanel.MUTED, CityProductionPanel.SMALL_SIZE)).right().row()
+            table.add(CityProductionPanel.getBar(WIDTH_3D, 6f, stored / needed.coerceAtLeast(1).toFloat(), color)).colspan(2).left().padBottom(6f).row()
+        }
+        val growth = when {
+            cityView.isStarving() -> "[${cityView.getNumTurnsToStarvation()}] turns to lose population"
+            cityView.getRuleset().units[cityView.currentConstructionName()]?.hasUnique(UniqueType.ConvertFoodToProductionWhenConstructed) == true ->
+                "Food converts to production"
+            cityView.isGrowing() -> "[${cityView.getNumTurnsToNewPopulation()}] turns to new population"
+            else -> "Stopped population growth"
+        }
+        addBar(growth, cityView.getFoodStored(), cityView.getFoodToNextPopulation(), Fonts.food,
+            if (cityView.isStarving()) CityProductionPanel.WARNING else Color.valueOf("#6fbf5a"))
+        if (cityView.hasChoosableTiles()) {
+            val culture = cityView.getCurrentCityStats().culture
+            val turns = ceil((cityView.getCultureToNextTile() - cityView.getCultureStored()) / culture).toInt().coerceAtLeast(1)
+            addBar(if (culture > 0) "[$turns] turns to expansion" else "Stopped expansion",
+                cityView.getCultureStored(), cityView.getCultureToNextTile(), Fonts.culture, Color.valueOf("#a86fd0"))
+        }
+        val free = cityView.getFreePopulation()
+        val citizens = "{Unassigned population}: ".tr() + free.tr() + "/" + cityView.getPopulationCount().tr()
+        table.add(citizens.toLabel(if (free > 0) Hud3D.brightGold else Hud3D.ivory, CityProductionPanel.NAME_SIZE).apply {
+            if (cityScreen.canCityBeChanged()) onClick {
+                cityView.tryReassignPopulation()
+                cityScreen.updateAsync()
+            }
+        }).left().growX()
+        table.add(detailedStatsButton).right()
+        lowerTable.add(table).growX().padBottom(4f).row()
     }
 
     private fun addCitizenManagement() {

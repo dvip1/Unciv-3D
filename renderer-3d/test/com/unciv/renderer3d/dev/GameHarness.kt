@@ -59,6 +59,7 @@ import kotlin.system.exitProcess
  * Options: `--data-dir=` (required, gets its own settings and saves), `--out=` (required), `--2d`, `--radius=12`, `--hotseat`, `--turns=5`,
  * `--sound` with sounds at their usual volumes, `--hud[=language]` for just the user interface in several window sizes,
  * `--late` for a huge map late in the game, with counts of draw calls and the time spent outside of drawing,
+ * `--city` for everything the city screen can do,
  * `--soak[=50]` for whether memory grows over that many turns
  */
 object GameHarness {
@@ -123,7 +124,7 @@ object GameHarness {
         return result.get(60, TimeUnit.SECONDS).also { slowestCall = maxOf(slowestCall, (System.nanoTime() - start) / 1_000_000) }
     }
 
-    private fun waitFor(what: String, timeoutSeconds: Int = 60, condition: () -> Boolean) {
+    internal fun waitFor(what: String, timeoutSeconds: Int = 60, condition: () -> Boolean) {
         val end = System.nanoTime() + timeoutSeconds * 1_000_000_000L
         while (System.nanoTime() < end) {
             if (UncivGame.isCurrentInitialized() && Gdx.app != null && onGL { Gdx.graphics.requestRendering(); condition() }) return
@@ -184,14 +185,14 @@ object GameHarness {
         return world.stage.stageToScreenCoordinates(map.tileToStageCoordinates(group, Vector2(27f, 26f)))
     }
 
-    private fun click(x: Float, y: Float, button: Int = 0) {
+    internal fun click(x: Float, y: Float, button: Int = 0) {
         onGL { Gdx.input.inputProcessor.touchDown(x.toInt(), y.toInt(), 0, button) }
         Thread.sleep(40)
         onGL { Gdx.input.inputProcessor.touchUp(x.toInt(), y.toInt(), 0, button) }
         Thread.sleep(400) // Distinguishes taps from double taps, and lets background tasks finish
     }
 
-    private fun click(tile: Tile, button: Int = 0) = onGL { screenPosition(tile) }.let { click(it.x, it.y, button) }
+    internal fun click(tile: Tile, button: Int = 0) = onGL { screenPosition(tile) }.let { click(it.x, it.y, button) }
 
     private fun click(actor: Actor) = onGL {
         // In 3D, overlays have a wrapper without a size of its own
@@ -256,6 +257,7 @@ object GameHarness {
         check("3D is ${if ("2d" in options) "off" else "on"}", hasRenderer != "2d" in options)
         checkClicks()
         if ("hud" in options) return captureHud(options.getValue("hud"))
+        if ("city" in options) return CityCheck.play()
         if ("soak" in options) return soak(options.getValue("soak").toIntOrNull() ?: 50)
         checkMoveAndCity()
         repeat(options["turns"]?.toInt() ?: 5) { nextTurn() }
@@ -536,7 +538,7 @@ object GameHarness {
         check("undone", world.viewingCiv.units.getCivUnits().first { it.id == unit.id }.getTile().position == from.position)
     }
 
-    private fun nextTurn() {
+    internal fun nextTurn() {
         val before = world
         val turn = before.gameInfo.turns
         onGL { before.nextTurn() }
@@ -763,7 +765,7 @@ object GameHarness {
         val unfocused = countFrames(4)
         check("$unfocused frames in 4 s without the focus", unfocused <= 3)
         focus(true)
-        onGL { UncivGame.Current.pushScreen { CityScreen(world.selectedGameView.getCityView(world.viewingCiv.getCapital()!!)) } }
+        onGL { world.openCivilopedia() }
         Thread.sleep(3000)
         val covered = countFrames(4)
         check("$covered frames in 4 s behind another screen", covered <= 3)

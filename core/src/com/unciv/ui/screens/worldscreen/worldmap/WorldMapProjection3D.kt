@@ -12,11 +12,14 @@ import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.unciv.UncivGame
 import com.unciv.logic.map.HexCoord
 import com.unciv.logic.map.HexMath
+import com.unciv.logic.map.MapShape
+import com.unciv.logic.map.TileMap
+import com.unciv.ui.components.tilegroups.CityTileGroup
 import com.unciv.ui.components.tilegroups.TileGroup
 import com.unciv.ui.components.tilegroups.TileGroupMap
 import com.unciv.ui.components.tilegroups.TileGroupMapProjection
-import com.unciv.ui.components.tilegroups.WorldTileGroup
 import com.unciv.ui.components.widgets.UnitIconGroup
+import com.unciv.ui.components.widgets.ZoomableScrollPane
 import com.unciv.view.CivView
 import com.unciv.view.CombatantView
 import com.unciv.view.ForeignMapUnitView
@@ -34,7 +37,10 @@ import kotlin.math.sqrt
 /**
  *  Shows the actors of a [TileGroupMap] on top of a 3D landscape.
  *
- *  The [WorldMapHolder] keeps working in the flat coordinates of the 2D map: its scroll position and scale define the camera, so
+ *  Used by the [WorldMapHolder] and by the [CityScreen][com.unciv.ui.screens.cityscreen.CityScreen], which only has actors for
+ *  the surroundings of the city. The renderer shows the entire landscape in both cases.
+ *
+ *  The [mapHolder] keeps working in the flat coordinates of the 2D map: its scroll position and scale define the camera, so
  *  everything built on them (minimap, zoom buttons, keyboard panning, restoring the view after next turn) needs no changes.
  *  Only drawing and hit detection differ:
  *  - Borders, highlights and arrows are left to the renderer, see [WorldMapOverlays3D].
@@ -45,10 +51,14 @@ import kotlin.math.sqrt
  *    so that regular Scene2D hit detection finds them where they are drawn.
  */
 internal class WorldMapProjection3D(
-    private val mapHolder: WorldMapHolder,
+    private val mapHolder: ZoomableScrollPane,
+    private val tileMap: TileMap,
     private val renderer: WorldMapRenderer3D,
-    private val tileGroupMap: TileGroupMap<WorldTileGroup>,
-    tileGroups: Collection<WorldTileGroup>
+    private val tileGroupMap: TileGroupMap<out TileGroup>,
+    /** The first one must be where [HexMath.hex2WorldCoords] says, others may be in another copy of a wrapping map */
+    tileGroups: Collection<TileGroup>,
+    /** Where the selected units are */
+    getUnitPositions: () -> Collection<HexCoord>
 ) : TileGroupMapProjection {
 
     /** Has its position and scale managed by [WorldMapProjection3D]. Children use the same coordinates as in 2D. */
@@ -56,11 +66,18 @@ internal class WorldMapProjection3D(
         init { touchable = Touchable.childrenOnly }
     }
 
-    private class ProjectedTile(val group: WorldTileGroup) {
+    /** Center of the hex image within a [TileGroup] */
+    private val centerX = tileGroups.first().run { hexagonImagePosition.first + hexagonImageOriginX }
+    private val centerY = tileGroups.first().run { hexagonImagePosition.second + hexagonImageOriginY }
+    /** Center of hex (0,0) in the coordinates of [tileGroupMap] */
+    private val originX = tileGroups.first().run { x + centerX - HexMath.hex2WorldCoords(tileView.position()).x * HEX_RADIUS }
+    private val originY = tileGroups.first().run { y + centerY - HexMath.hex2WorldCoords(tileView.position()).y * HEX_RADIUS }
+
+    private inner class ProjectedTile(val group: TileGroup) {
         val position = group.tileView.position()
         /** Ground plane coordinates of the center */
-        val worldX = HexMath.hex2WorldCoords(position).x
-        val worldY = HexMath.hex2WorldCoords(position).y
+        val worldX = (group.x + centerX - originX) / HEX_RADIUS
+        val worldY = (group.y + centerY - originY) / HEX_RADIUS
         private val isWonder = group.tileView.naturalWonder != null
         /** Without borders, highlights and arrows, see [WorldMapOverlays3D] */
         val lyingLayers = listOf(group.layerTerrain.takeIf { !isWonder }, group.layerFeatures, group.layerMisc, group.layerOverlay)
@@ -70,6 +87,8 @@ internal class WorldMapProjection3D(
         /** Offset to the copy nearest to the camera on wrapping maps */
         var shiftX = 0f
         var height = 0f
+        /** In a [CityTileGroup] this is a button and not just information */
+        val citizenIcon get() = if (group is CityTileGroup) group.layerMisc.workedIcon else null
         /** Projection of the center in stage coordinates */
         val onStage = Vector2()
     }
@@ -82,13 +101,9 @@ internal class WorldMapProjection3D(
     private val tilesByGroup = tiles.associateBy { it.group }
     private val tilesByPosition = tiles.associateBy { it.position }
 
-    /** Center of the hex image within a [TileGroup] */
-    private val centerX = tiles.first().group.run { hexagonImagePosition.first + hexagonImageOriginX }
-    private val centerY = tiles.first().group.run { hexagonImagePosition.second + hexagonImageOriginY }
-    /** Center of hex (0,0) in the coordinates of [tileGroupMap] */
-    private val originX = tiles.first().run { group.x + centerX - worldX * HEX_RADIUS }
-    private val originY = tiles.first().run { group.y + centerY - worldY * HEX_RADIUS }
-    private val wrapWidth = if (mapHolder.continuousScrollingX) tileGroupMap.width / HEX_RADIUS else 0f
+    private val wrapWidth = if (!tileMap.mapParameters.worldWrap) 0f
+        else if (mapHolder.continuousScrollingX) tileGroupMap.width / HEX_RADIUS
+        else getWrapWidth(tileMap)
 
     /** A unit flag floats so far above its tile that it may cover another one, but clicking it should still mean the unit */
     private class PlacedFlag(val actor: Actor, val tile: ProjectedTile, x: Float, y: Float, radius: Float) : MapLabels.Flag(x, y, radius)
@@ -96,9 +111,7 @@ internal class WorldMapProjection3D(
     private class DrawnFlag(val tile: ProjectedTile, val x: Float, val y: Float, val radius: Float)
     private val drawnFlags = ArrayList<DrawnFlag>()
 
-    private val overlays = WorldMapOverlays3D(renderer, tileGroups) {
-        mapHolder.worldScreen.bottomUnitTable.selectedUnits.map { it.getTile().position() }
-    }
+    private val overlays = WorldMapOverlays3D(renderer, tileGroups, getUnitPositions)
     private val overlayAnchors = ArrayList<Anchor>()
     /** Before the first update there is nothing we may show */
     private var hasMap = false
@@ -112,7 +125,7 @@ internal class WorldMapProjection3D(
     private val matrix = Matrix4()
 
     fun updateMap(civView: CivView) = guarded {
-        renderer.updateMap(mapHolder.tileMap, civView)
+        renderer.updateMap(tileMap, civView)
         overlays.invalidate()
         hasMap = true
     }
@@ -146,8 +159,8 @@ internal class WorldMapProjection3D(
     //endregion
     //region Camera
 
-    fun getScaleRange(): ClosedFloatingPointRange<Float> {
-        val range = renderer.getScaleRange(mapHolder.stage?.height ?: mapHolder.worldScreen.stage.height)
+    fun getScaleRange(stageHeight: Float): ClosedFloatingPointRange<Float> {
+        val range = renderer.getScaleRange(stageHeight)
         return range.start / HEX_RADIUS..range.endInclusive / HEX_RADIUS
     }
 
@@ -217,6 +230,16 @@ internal class WorldMapProjection3D(
     private fun cameraX() = (mapHolder.visualScrollX - originX) / HEX_RADIUS
     private fun cameraY() = (mapHolder.maxY - mapHolder.visualScrollY - originY) / HEX_RADIUS
 
+    /** What the camera looks at, on the ground plane */
+    fun getCameraPosition() = Vector2(cameraX(), cameraY())
+
+    /** The scroll position for the camera to be there, or at the same place in another copy of a wrapping map */
+    fun getScrollPosition(camera: Vector2): Vector2 {
+        val centerWorldX = (tileGroupMap.width / 2 - originX) / HEX_RADIUS
+        val x = if (wrapWidth == 0f) camera.x else camera.x + round((centerWorldX - camera.x) / wrapWidth) * wrapWidth
+        return Vector2(x * HEX_RADIUS + originX, mapHolder.maxY - camera.y * HEX_RADIUS - originY)
+    }
+
     /** Draws the landscape. Must happen before the scroll pane enables clipping. */
     fun drawLandscape(batch: Batch) {
         if (!hasMap) return
@@ -226,6 +249,7 @@ internal class WorldMapProjection3D(
         guarded {
             renderer.setCamera(cameraX(), cameraY(), mapHolder.scaleX * HEX_RADIUS, yaw, stage.width, stage.height)
             renderer.setUnits(collectUnits())
+            if (WorldMapRenderer3D.setShownBy(this)) overlays.invalidate()
             overlays.update()
             renderer.render()
         }
@@ -260,7 +284,7 @@ internal class WorldMapProjection3D(
         val stage = mapHolder.stage
         // Icons should grow less than the landscape when zooming in, there's more than enough space
         uprightScale = max(MIN_UPRIGHT_SCALE, sqrt(mapHolder.scaleX))
-        val scales = getScaleRange()
+        val scales = getScaleRange(stage.height)
         val closeness = ln(mapHolder.scaleX / scales.start) / ln(scales.endInclusive / scales.start)
         iconReduction = if (UncivGame.Current.settings.showResourceOverlay3D) 0f else ((closeness - 0.22f) / 0.2f).coerceIn(0f, 1f)
         val margin = HEX_RADIUS * mapHolder.scaleX * 2
@@ -322,7 +346,8 @@ internal class WorldMapProjection3D(
                 for (tile in shiftedTiles) tile.lyingLayers[layerIndex]?.forEachOwnedActor {
                     // There are too many of the others to give each its own height
                     val height = if (tile.lyingLayers[layerIndex] === tile.group.layerOverlay) tile.height + OVERLAY_LIFT else LYING_HEIGHT
-                    if (!it.isVisible || tile.group.layerOverlay.isHighlight(it) || tile.group.layerMisc.isTerrainOverlay(it)) return@forEachOwnedActor
+                    if (!it.isVisible || tile.group.layerOverlay.isHighlight(it) || tile.group.layerMisc.isShownBy3D(it)) return@forEachOwnedActor
+                    if (it === tile.citizenIcon) return@forEachOwnedActor
                     if (height != matrixHeight) batch.transformMatrix = getGroundMatrix(shiftX, height)
                     matrixHeight = height
                     it.draw(batch, parentAlpha)
@@ -373,6 +398,7 @@ internal class WorldMapProjection3D(
                 if (layer === tile.group.layerResource && isReduced(tile)) continue
                 layer.forEachOwnedActor { drawUpright(it, tile, batch, parentAlpha) }
             }
+            tile.citizenIcon?.let { drawUpright(it, tile, batch, parentAlpha) }
         }
         placedFlags.clear()
         for (tile in tiles) if (tile.isVisible) tile.group.layerUnitFlag.forEachOwnedActor { placeFlag(it, tile, batch, parentAlpha) }
@@ -483,8 +509,15 @@ internal class WorldMapProjection3D(
         for (tile in tiles.asReversed()) tile.group.layerCityButton.anchor?.let { hitAnchor(it) }?.let { return it }
 
         val onStage = tileGroupMap.localToStageCoordinates(local.set(x, y))
+        for (tile in tiles.asReversed()) {
+            val icon = tile.citizenIcon ?: continue
+            if (!tile.isVisible || !icon.isTouchable) continue
+            val dx = onStage.x - tile.onStage.x - (icon.x + icon.width / 2 - tile.group.x - centerX) * uprightScale
+            val dy = onStage.y - tile.onStage.y - (icon.y + icon.height / 2 - tile.group.y - centerY) * uprightScale
+            if (Vector2.len(dx, dy) < icon.width / 2 * uprightScale) return icon
+        }
         val hex = renderer.pick(onStage.x / stage.width * 2 - 1, onStage.y / stage.height * 2 - 1)
-        val tile = hex?.let { mapHolder.tileMap.getIfTileExistsOrNull(it.x, it.y) }?.let { tilesByPosition[it.position] }
+        val tile = hex?.let { tileMap.getIfTileExistsOrNull(it.x, it.y) }?.let { tilesByPosition[it.position] }
         // Whichever has its center closer, or a flag could make it impossible to click the tile behind it
         val tileDistance = tile?.onStage?.dst(onStage) ?: Float.MAX_VALUE
         val flag = drawnFlags.lastOrNull { Vector2.dst(it.x, it.y, onStage.x, onStage.y) < min(it.radius, tileDistance) }
@@ -507,5 +540,11 @@ internal class WorldMapProjection3D(
         const val CITY_BUTTON_DISTANCE = 0.75f
         /** Out of reach for any pointer */
         const val FAR_AWAY = 1e6f
+
+        fun getWrapWidth(tileMap: TileMap): Float {
+            val size = tileMap.mapParameters.mapSize
+            val radius = if (tileMap.mapParameters.shape == MapShape.rectangular) size.width / 2 else size.radius
+            return abs(HexMath.hex2WorldCoords(HexCoord.of(radius, -radius)).x)
+        }
     }
 }

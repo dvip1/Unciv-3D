@@ -45,6 +45,15 @@ object Hud3D {
         over = PanelShape.ButtonHover.create()
     }
 
+    /** For buttons within lists and rows, only as large as their text needs */
+    internal fun getCompactButtonStyle() = TextButtonStyle(BaseScreen.skin.get(TextButtonStyle::class.java)).apply {
+        up = PanelShape.Button.create(COMPACT_PAD_X, COMPACT_PAD_Y)
+        over = PanelShape.ButtonHover.create(COMPACT_PAD_X, COMPACT_PAD_Y)
+        down = PanelShape.ButtonPressed.create(COMPACT_PAD_X, COMPACT_PAD_Y)
+    }
+    private const val COMPACT_PAD_X = 8f
+    private const val COMPACT_PAD_Y = 3f
+
     /** The one showing current research. In the technology tree its colors have a meaning, so there it stays as it is. */
     internal fun restyle(button: TechButton) {
         button.setButtonColor(Color.CLEAR)
@@ -107,7 +116,17 @@ private class SkinStrings3D : SkinStrings() {
         // These get tinted when drawn
         "WorldScreen/CityButton/IconTable" -> PanelShape.Banner.create(5f, 0f)
         "WorldScreen/CityButton/IconTableBorder" -> PanelShape.BannerEdge.create()
+        "General/ExpanderTab" -> PanelShape.Header.create()
         "General/Tooltip" -> PanelShape.Paper.create()
+        else -> if (path.startsWith("CityScreen/")) getCityBackground(path, default, tintColor) else super.getUiBackground(path, default, tintColor)
+    }
+
+    private fun getCityBackground(path: String, default: String?, tintColor: Color?): NinePatchDrawable = when (path.removePrefix("CityScreen/")) {
+        "CityPickerTable" -> PanelShape.Banner.create(5f, 0f).tint(tintColor)
+        "CityStatsTable/Background", "ConstructionInfoTable/Background", "CityScreenTileTable/Background" -> PanelShape.Panel.create()
+        "CityStatsTable/InnerTable", "ConstructionInfoTable/SelectedConstructionTable", "CityScreenTileTable/InnerTable" -> ImageGetter.getNinePatch(null, Color.CLEAR)
+        "CitizenManagementTable/ResetCell", "CitizenManagementTable/AvoidCell", "CitizenManagementTable/FocusCell" ->
+            (if (tintColor == BaseScreen.skin.getColor("selection")) PanelShape.ButtonPressed else PanelShape.Button).create()
         else -> super.getUiBackground(path, default, tintColor)
     }
 }

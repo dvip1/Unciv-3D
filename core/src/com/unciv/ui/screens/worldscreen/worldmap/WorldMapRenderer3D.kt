@@ -13,6 +13,7 @@ import com.unciv.utils.PlatformSpecific
 import com.unciv.view.CivView
 import com.unciv.view.CombatantView
 import com.unciv.view.ForeignMapUnitView
+import java.lang.ref.WeakReference
 
 /**
  *  Draws the terrain and units of the world map in 3D. Everything else on the map is still Scene2D, see [WorldMapProjection3D].
@@ -84,6 +85,16 @@ interface WorldMapRenderer3D : Disposable {
         /** Which way the camera looks, and which way it turns to. Kept while screens come and go, but not saved. */
         internal var yaw = 0f
         internal var targetYaw = 0f
+
+        /** Overlays belong to one of several screens. Weak, or it would keep that one with its game. */
+        private var shownBy = WeakReference<Any>(null)
+
+        /** @return Whether it was somebody else before */
+        internal fun setShownBy(owner: Any): Boolean {
+            if (shownBy.get() === owner) return false
+            shownBy = WeakReference(owner)
+            return true
+        }
 
         private var instance: WorldMapRenderer3D? = null
         private var hasFailed = false

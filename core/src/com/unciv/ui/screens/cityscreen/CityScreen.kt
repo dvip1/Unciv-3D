@@ -1,5 +1,10 @@
 package com.unciv.ui.screens.cityscreen
 
+import com.badlogic.gdx.scenes.scene2d.ui.TextButton
+import com.unciv.ui.screens.worldscreen.worldmap.WorldMapRenderer3D
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
+import com.unciv.ui.components.widgets.ZoomableScrollPane
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.logic.automation.Automation
 import com.unciv.view.location
 import com.badlogic.gdx.graphics.Color
@@ -53,7 +58,9 @@ class CityScreen(
     /** City ambience sound player proxies can be passed from one CityScreen instance to the next
      *  to avoid premature stops or rewinds. Only the fresh CityScreen from WorldScreen or Overview
      *  will instantiate a new CityAmbiencePlayer and start playing. */
-    ambiencePlayer: CityAmbiencePlayer? = null
+    ambiencePlayer: CityAmbiencePlayer? = null,
+    /** Which map was shown before, so the 3D camera can move from there */
+    previousMap: ZoomableScrollPane? = null
 ): BaseScreen(), RecreateOnResize {
     companion object {
         /** Distance from stage edges to floating widgets */
@@ -61,6 +68,12 @@ class CityScreen(
 
         /** Size of the decoration icons shown besides the raze button */
         const val wltkIconSize = 40f
+
+        /** Like [posFromEdge], but with [Hud3D] */
+        internal const val GAP_3D = 8f
+
+        /** On the 3D map, so many more tiles around those the city could use show their units and can be looked at */
+        private const val SURROUNDINGS_3D = 5
     }
 
     private val viewingCiv: CivView = cityView.gameView.civView
@@ -81,7 +94,7 @@ class CityScreen(
      *  Not a widget, but manages two: construction queue + buy buttons
      *  in a Table holder on TOP LEFT, and available constructions in a ScrollPane BOTTOM LEFT.
      */
-    private var constructionsTable = CityConstructionsTable(this)
+    private val constructionsTable: CityConstructionsWidget = if (Hud3D.isActive && !isPortrait()) CityProductionPanel(this) else CityConstructionsTable(this)
 
     /** Displays raze city button - sits on TOP CENTER */
     private var razeCityButtonHolder = Table()
@@ -100,7 +113,7 @@ class CityScreen(
 
     /** Button for exiting the city - sits on BOTTOM CENTER */
     private val exitCityButton = "Exit city".toTextButton().apply {
-        labelCell.pad(10f)
+        if (!Hud3D.isActive) labelCell.pad(10f)
         keyShortcuts.add(KeyCharAndCode.BACK)
         onActivation {
             exit()
@@ -169,7 +182,8 @@ class CityScreen(
         globalShortcuts.add(KeyboardBinding.PreviousCity) { page(-1) }
         globalShortcuts.add(KeyboardBinding.NextCity) { page(1) }
 
-        if (isPortrait()) mapScrollPane.apply {
+        if (mapScrollPane.projection3D != null) mapScrollPane.arriveFrom(previousMap ?: GUI.getWorldScreen().mapHolder)
+        else if (isPortrait()) mapScrollPane.apply {
             // center scrolling so city center sits more to the bottom right
             scrollX = (maxX - constructionsTable.getLowerWidth() - posFromEdge) / 2
             scrollY = (maxY - cityStatsTable.packIfNeeded().height - posFromEdge + cityPickerTable.top) / 2
@@ -177,6 +191,9 @@ class CityScreen(
         }
 
         globalShortcuts.add(KeyboardBinding.Civilopedia) { openCivilopedia() }
+        globalShortcuts.add(KeyboardBinding.RotateMapLeft) { mapScrollPane.projection3D?.rotateStep(1) }
+        globalShortcuts.add(KeyboardBinding.RotateMapRight) { mapScrollPane.projection3D?.rotateStep(-1) }
+        globalShortcuts.add(KeyboardBinding.ResetMapRotation) { mapScrollPane.projection3D?.resetRotation() }
     }
 
     override fun getCivilopediaRuleset() = cityView.getRuleset()
@@ -195,7 +212,7 @@ class CityScreen(
     }
     
     internal fun updateSync(){
-        constructionsTable.isVisible = !isSpying
+        constructionsTable.isShown = !isSpying
         constructionsTable.update(selectedConstruction)
         updateWithoutConstructionAndMap()
 
@@ -233,7 +250,31 @@ class CityScreen(
 
         // Top center: Annex/Raze button
         updateAnnexAndRazeCityButton()
+        if (isDesktopLayout) arrange3D()
+    }
 
+    private val isDesktopLayout get() = constructionsTable is CityProductionPanel
+
+    /** Panels on both sides, and in the middle only what belongs to the city as a whole */
+    private fun arrange3D() {
+        val gap = GAP_3D
+        val centerX = (constructionsTable.getLowerWidth() + stage.width - cityStatsTable.width) / 2
+        val buttonsWidth = exitCityButton.width + razeCityButtonHolder.width + gap
+        exitCityButton.height = razeCityButtonHolder.height
+        exitCityButton.setPosition(centerX - buttonsWidth / 2, gap)
+        razeCityButtonHolder.setPosition(exitCityButton.right + gap, gap)
+        cityPickerTable.setPosition(centerX, max(exitCityButton.top, razeCityButtonHolder.top) + gap, Align.bottom)
+        for (table in listOf(tileTable, selectedConstructionTable)) table.setPosition(stage.width - gap, gap, Align.bottomRight)
+        cityStatsTable.setPosition(stage.width - gap, stage.height - gap, Align.topRight)
+    }
+
+    /** Why nothing about this city can be changed right now, or `null` if it can */
+    internal fun getProblemWithChanges(): String? = when {
+        isSpying -> "This city belongs to somebody else"
+        viewingCiv.isSpectator() -> "You are only watching"
+        !canChangeState -> "Not possible until it's your turn"
+        cityView.isPuppet() -> "This city is a puppet and decides for itself. Annex it to take over."
+        else -> null
     }
 
     private fun updateCityStats() {
@@ -274,6 +315,7 @@ class CityScreen(
             }
         }
 
+        mapScrollPane.projection3D?.updateMap(viewingCiv)
         for (tileGroup in tileGroups) {
             tileGroup.update(cityView.viewingCiv())
             tileGroup.layerMisc.removeHexOutline()
@@ -284,7 +326,8 @@ class CityScreen(
 
             when {
                 tileGroup.tileView == nextTileToOwn ->
-                    tileGroup.layerMisc.addHexOutline(colorFromRGB(200, 20, 220))
+                    // In 3D it also covers the ground
+                    tileGroup.layerMisc.addHexOutline(colorFromRGB(200, 20, 220).apply { if (tileGroup.isLandscape3D) a = 0.35f })
                 /** Support for [UniqueType.CreatesOneImprovement] */
                 tileGroup.tileView == selectedQueueEntryTargetTile ->
                     tileGroup.layerMisc.addHexOutline(Color.BROWN)
@@ -317,22 +360,26 @@ class CityScreen(
                 cityView.tryAnnexCity()
                 updateAsync()
             }
-            if (!canChangeState) annexCityButton.disable()
+            if (!canChangeState) annexCityButton.enableUnless(getProblemWithChanges())
             razeCityButtonHolder.add(annexCityButton) //.colspan(cityPickerTable.columns)
         } else if (!cityView.isBeingRazed()) {
             val razeCityButton = "Raze city".toTextButton()
             razeCityButton.labelCell.pad(10f)
             razeCityButton.onClick { cityView.trySetRazing(true); updateAsync() }
-            if (!canChangeState || !cityView.canBeDestroyed() || !canAnnex) {
-                razeCityButton.disable()
-            }
+            razeCityButton.enableUnless(when {
+                !canChangeState -> getProblemWithChanges()
+                !cityView.canBeDestroyed() -> "Capitals and holy cities can't be razed".takeIf { cityView.isCapital() || cityView.isHolyCity() || cityView.isOriginalCapital() }
+                    ?: "Cities can't be razed in this game"
+                !canAnnex -> "Your civilization can't annex cities, so it can't raze them either"
+                else -> null
+            })
 
             razeCityButtonHolder.add(razeCityButton) //.colspan(cityPickerTable.columns)
         } else {
             val stopRazingCityButton = "Stop razing city".toTextButton()
             stopRazingCityButton.labelCell.pad(10f)
             stopRazingCityButton.onClick { cityView.trySetRazing(false); updateAsync() }
-            if (!canChangeState) stopRazingCityButton.disable()
+            if (!canChangeState) stopRazingCityButton.enableUnless(getProblemWithChanges())
             razeCityButtonHolder.add(stopRazingCityButton) //.colspan(cityPickerTable.columns)
         }
 
@@ -345,6 +392,7 @@ class CityScreen(
             }
         }
 
+        if (isDesktopLayout) razeCityButtonHolder.children.filterIsInstance<TextButton>().forEach { it.labelCell.pad(0f) }
         razeCityButtonHolder.pack()
         if(isCrampedPortrait()) {
             // cramped portrait: move raze button down to city picker
@@ -365,11 +413,13 @@ class CityScreen(
     }
 
     private fun addTiles() {
-        val viewRange = max(cityView.getExpandRange(), cityView.getWorkRange())
+        val renderer3D = WorldMapRenderer3D.getIfEnabled()
+        val viewRange = max(cityView.getExpandRange(), cityView.getWorkRange()) + if (renderer3D == null) 0 else SURROUNDINGS_3D
         val tileSetStrings = TileSetStrings(cityView.getRuleset(), game.settings)
         val cityTileGroups = cityView.getCenterTile().getExploredTilesInDistance(viewRange)
                 .filter { viewingCiv.hasExplored(it) }
-                .map { CityTileGroup(cityView, it, tileSetStrings, false, isSpying) }
+                .map { CityTileGroup(cityView, it, tileSetStrings, false, isSpying, renderer3D != null) }
+                .toList()
 
         for (tileGroup in cityTileGroups) {
             tileGroup.onClick { tileGroupOnClick(tileGroup) }
@@ -395,6 +445,7 @@ class CityScreen(
         val tileMapGroup = TileGroupMap(mapScrollPane, tileGroups, tileGroupsToUnwrap = tilesToUnwrap)
         mapScrollPane.actor = tileMapGroup
         mapScrollPane.setSize(stage.width, stage.height)
+        if (renderer3D != null) mapScrollPane.show3D(renderer3D, viewingCiv.getCiv().gameInfo.tileMap, tileMapGroup, tileGroups.sortedBy { it.tileView != cityView.getCenterTile() }, stage.height)
         stage.addActor(mapScrollPane)
 
         mapScrollPane.layout() // center scrolling
@@ -457,7 +508,7 @@ class CityScreen(
                 Concurrency.runOnGLThread {
                     SoundPlayer.play(UncivSound.Coin)
                     // preselect the next tile on city screen rebuild so bulk buying can go faster
-                    game.replaceCurrentScreen { CityScreen(cityView, initSelectedTile = cityView.chooseNewTileToOwn()) }
+                    game.replaceCurrentScreen { CityScreen(cityView, initSelectedTile = cityView.chooseNewTileToOwn(), previousMap = mapScrollPane) }
                 }
             }
         }.open()
@@ -569,8 +620,8 @@ class CityScreen(
         val indexOfNextCity = (indexOfCity + delta + numCities) % numCities
         Concurrency.runOnGLThread { // Allow touch event to return immediately, avoid ANR
             game.replaceCurrentScreen {
-                val newCityScreen = CityScreen(viewableCities[indexOfNextCity], ambiencePlayer = passOnCityAmbiencePlayer())
-                newCityScreen.mapScrollPane.zoom(mapScrollPane.scaleX) // Retain zoom
+                val newCityScreen = CityScreen(viewableCities[indexOfNextCity], ambiencePlayer = passOnCityAmbiencePlayer(), previousMap = mapScrollPane)
+                if (mapScrollPane.projection3D == null) newCityScreen.mapScrollPane.zoom(mapScrollPane.scaleX) // Retain zoom
                 newCityScreen.updateAsync()
                 newCityScreen
             }
@@ -579,7 +630,7 @@ class CityScreen(
 
     // Don't use passOnCityAmbiencePlayer here - continuing play on the replacement screen would be nice,
     // but the rapid firing of several resize events will get that un-synced, they would no longer stop on leaving.
-    override fun recreate(): BaseScreen = CityScreen(cityView, selectedConstruction, selectedTile)
+    override fun recreate(): BaseScreen = CityScreen(cityView, selectedConstruction, selectedTile, previousMap = mapScrollPane)
 
     override fun dispose() {
         cityAmbiencePlayer?.dispose()

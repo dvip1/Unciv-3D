@@ -6,6 +6,7 @@ import com.badlogic.gdx.utils.Align
 import com.unciv.models.stats.Stat
 import com.unciv.ui.audio.SoundPlayer
 import com.unciv.ui.components.extensions.disable
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.components.extensions.isEnabled
 import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.extensions.toTextButton
@@ -64,7 +65,12 @@ class CityScreenTileTable(
             cityScreen.askToBuyTile(tileView)
         }
         buyTileButton.addContextMenu { TileBuyMenu(buyTileButton) }
-        buyTileButton.isEnabled = cityScreen.canChangeState && cityView.viewingCiv().hasStatToBuy(Stat.Gold, goldCostOfTile)
+        buyTileButton.enableUnless(when {
+            !cityScreen.canChangeState -> cityScreen.getProblemWithChanges()
+            !cityView.viewingCiv().hasStatToBuy(Stat.Gold, goldCostOfTile) ->
+                "Needs [$goldCostOfTile] [Gold], you have [${cityView.viewingCiv().gold}]"
+            else -> null
+        })
         add(buyTileButton).padTop(5f).row()
     }
 
@@ -75,7 +81,7 @@ class CityScreenTileTable(
             update(tileView)
             cityScreen.updateAsync()
         }
-        if (!cityScreen.canChangeState) lockButton.disable()
+        if (!cityScreen.canChangeState) lockButton.enableUnless(cityScreen.getProblemWithChanges())
         add(lockButton).padTop(5f).row()
     }
 

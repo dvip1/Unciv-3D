@@ -2,6 +2,7 @@ package com.unciv.ui.components.tilegroups
 
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.Actor
+import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.utils.Align
 import com.unciv.UncivGame
 import com.unciv.view.CityView
@@ -23,7 +24,8 @@ enum class CityTileState {
     BLOCKADED
 }
 
-class CityTileGroup(val cityView: CityView, tileView: TileView, tileSetStrings: TileSetStrings, private val nightMode: Boolean, private val isSpying: Boolean = false) : TileGroup(tileView, tileSetStrings) {
+class CityTileGroup(val cityView: CityView, tileView: TileView, tileSetStrings: TileSetStrings, private val nightMode: Boolean, private val isSpying: Boolean = false,
+                    isLandscape3D: Boolean = false) : TileGroup(tileView, tileSetStrings, isLandscape3D = isLandscape3D) {
 
     var tileState = CityTileState.NONE
 
@@ -136,8 +138,17 @@ class CityTileGroup(val cityView: CityView, tileView: TileView, tileSetStrings: 
             }
         }
 
+        // In 3D the city can be seen, and icons are drawn larger already
+        if (isLandscape3D && tileView.isCityCenter()) icon = null
+
         if (icon != null) {
-            icon.setSize(26f, 26f)
+            if (!isLandscape3D) icon.setSize(26f, 26f)
+            else if (tileState == CityTileState.WORKABLE || tileState == CityTileState.BLOCKADED) icon.setSize(16f, 16f)
+            else {
+                icon.setOrigin(icon.width / 2, icon.height / 2)
+                (icon as? Group)?.isTransform = true
+                icon.setScale(0.7f)
+            }
             // Position absolutely: tile origin (x,y) + tile-local offset
             icon.setPosition(x + width/2 - icon.width/2, y + height*0.85f - icon.height/2)
             layerMisc.addWorkedIcon(icon)
@@ -149,8 +160,8 @@ class CityTileGroup(val cityView: CityView, tileView: TileView, tileSetStrings: 
 
         // Pixel art, roads, improvements are dimmed inside CityScreen
         if (isSpying) layerUnitArt.isVisible = false
-        else layerUnitArt.dim()
-        layerFeatures.dim()
+        else if (!isLandscape3D) layerUnitArt.dim()
+        if (!isLandscape3D) layerFeatures.dim()
         layerImprovement.dimImprovement(true)
     }
 }

@@ -46,6 +46,10 @@ class CityConstructionsView(private val cityConstructions: CityConstructions, ga
     @Readonly fun isQueueFull(): Boolean = cityConstructions.isQueueFull()
     @Readonly fun canAddToQueue(construction: IConstruction, queue: List<String> = constructionQueue): Boolean = cityConstructions.canAddToQueue(construction, queue)
     
+    /** See [CityConstructions.getBuildingsToQueueBefore] */
+    @Readonly fun getBuildingsToQueueBefore(building: Building, queue: List<String> = constructionQueue): List<Building>? =
+        cityConstructions.getBuildingsToQueueBefore(building, queue)
+
     @Readonly fun getStatBuyCost(construction: INonPerpetualConstruction, stat: Stat): Int? =
         construction.getStatBuyCost(cityConstructions.city, stat)
     @Readonly fun isConstructionPurchaseAllowed(construction: INonPerpetualConstruction, stat: Stat, cost: Int): Boolean =

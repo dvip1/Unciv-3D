@@ -34,6 +34,8 @@ internal enum class PanelShape(
     Note("#1f3045e0", "#152334e8", "#8f7a50c0", radius = 5f, edgeWidth = 1f, shadow = 4f),
     Bar("#22344afa", "#131f2efa", "#a88b55ff"),
     Inset("#0b131dff", "#131f2dff", "#6d6147ff", shadow = 0f),
+    /** Of a section within a panel */
+    Header("#33506f80", "#22344a80", "#a88b5560", radius = 4f, edgeWidth = 1f, shadow = 0f),
     Button("#33506fff", "#1c2f45ff", "#a88b55ff", shadow = 4f, inner = "#ffffff1c"),
     ButtonHover("#44688fff", "#28435fff", "#f0d48cff", shadow = 4f, inner = "#ffffff28"),
     ButtonPressed("#1a2b3fff", "#243b55ff", "#f0d48cff", shadow = 2f),

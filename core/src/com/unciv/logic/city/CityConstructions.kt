@@ -463,7 +463,7 @@ class CityConstructions : IsPartOfGameInfoSerialization {
                 }
             }
             val buildable = if (construction is INonPerpetualConstruction)
-                construction.isBuildable(this, validatedQueue) // Count only the entries before this one, not the entry itself
+                isBuildableAfter(construction, validatedQueue) // Count only the entries before this one, not the entry itself
             else construction.isBuildable(this)
             if (buildable)
                 validatedQueue.add(constructionName)
@@ -971,8 +971,51 @@ class CityConstructions : IsPartOfGameInfoSerialization {
         if (queue.size >= queueMaxSize) return false
         if (construction is Building && queue.contains(construction.name)) return false
         // For limited constructions this counts everything already queued, in this city too - the queue is passed explicitly
-        return if (construction is INonPerpetualConstruction) construction.isBuildable(this, queue)
+        return if (construction is INonPerpetualConstruction) isBuildableAfter(construction, queue)
             else construction.isBuildable(this)
+    }
+
+    /** Whether [construction] can be built once everything in [queue] is done. Differs from
+     *  [isBuildable][INonPerpetualConstruction.isBuildable] for buildings that need another one which is queued already. */
+    @Readonly
+    private fun isBuildableAfter(construction: INonPerpetualConstruction, queue: List<String>): Boolean =
+        construction.getRejectionReasons(this, queue).all {
+            it.type == RejectionReasonType.RequiresBuildingInThisCity
+                && construction is Building && isRequiredBuildingIn(queue, construction)
+        }
+
+    @Readonly
+    private fun isRequiredBuildingIn(queue: List<String>, building: Building): Boolean {
+        val required = building.requiredBuilding ?: return true
+        return queue.any { name ->
+            val queued = city.getRuleset().buildings[name] ?: return@any false
+            // As in containsBuildingOrEquivalent
+            queued.name == required || queued.replaces == required || queued.hasTagUnique(required, city.state)
+        }
+    }
+
+    /** Whether no building in [queue] comes before one it needs */
+    @Readonly
+    private fun isInBuildableOrder(queue: List<String>): Boolean = queue.withIndex().all { (index, name) ->
+        val building = city.getRuleset().buildings[name] ?: return@all true
+        building.requiredBuilding == null || containsBuildingOrEquivalent(building.requiredBuilding!!)
+            || isRequiredBuildingIn(queue.subList(0, index), building)
+    }
+
+    /** @return The buildings that have to be queued before [building] can be, in this order - none if it can be right away,
+     *  or `null` if queueing others would not help */
+    @Readonly
+    fun getBuildingsToQueueBefore(building: Building, queue: List<String> = constructionQueue): List<Building>? {
+        if (canAddToQueue(building, queue)) return emptyList()
+        if (building.name in queue) return null
+        if (building.getRejectionReasons(this, queue).any { it.type != RejectionReasonType.RequiresBuildingInThisCity }) return null
+        // Instead of a building this may be a tag that several have, then it's not for us to choose
+        val required = city.getRuleset().buildings[building.requiredBuilding ?: return null]
+            ?.let { city.civ.getEquivalentBuilding(it) } ?: return null
+        if (required.name == building.name || required.hasCreateOneImprovementUnique()) return null
+        val before = getBuildingsToQueueBefore(required, queue) ?: return null
+        val result = before + listOf(required) // A Building is an Iterable itself
+        return result.takeIf { canAddToQueue(building, queue + result.map { it.name }) }
     }
 
     private fun isLastConstructionPerpetual(): Boolean {
@@ -1044,6 +1087,14 @@ class CityConstructions : IsPartOfGameInfoSerialization {
         val newQueue = ArrayList(constructionQueue)
         val constructionName = newQueue.removeAt(constructionQueueIndex)
         val queueBecameEmpty = newQueue.isEmpty()
+        if (!automatic && !isInBuildableOrder(newQueue)) {
+            // Whatever needed this one can't be built any more. Removing the first of these also takes care of what needs that one.
+            constructionQueue = newQueue
+            val dependent = newQueue.indices.first { !isInBuildableOrder(newQueue.subList(0, it + 1)) }
+            removeFromQueue(dependent, false)
+            newQueue.clear()
+            newQueue.addAll(constructionQueue)
+        }
         // To prevent Construction Automation
         if (queueBecameEmpty && !automatic) newQueue.add(PerpetualConstruction.Idle.name)
         constructionQueue = newQueue
@@ -1093,7 +1144,21 @@ class CityConstructions : IsPartOfGameInfoSerialization {
     @Synchronized
     fun moveEntryToTop(constructionQueueIndex: Int) {
         if (constructionQueueIndex == 0 || constructionQueueIndex >= constructionQueue.size) return
-        editQueue { add(0, removeAt(constructionQueueIndex)) }
+        moveEntry(constructionQueueIndex, 0)
+    }
+
+    /** Moves an entry by index to where the one at [newIndex] is now.
+     *  @return `false` if that's not possible: [PerpetualConstruction]s stay at the end, and buildings behind those they need */
+    @Synchronized
+    fun moveEntry(constructionQueueIndex: Int, newIndex: Int): Boolean {
+        val queue = constructionQueue
+        if (constructionQueueIndex !in queue.indices || newIndex !in queue.indices) return false
+        val moved = ArrayList(queue)
+        moved.add(newIndex, moved.removeAt(constructionQueueIndex))
+        if (moved.withIndex().any { (index, name) -> index < moved.lastIndex && PerpetualConstruction.isNamePerpetual(name) }) return false
+        if (!isInBuildableOrder(moved)) return false
+        constructionQueue = moved
+        return true
     }
 
     /** Moves an entry by index to the end of the queue, or just before a PerpetualConstruction
@@ -1106,16 +1171,20 @@ class CityConstructions : IsPartOfGameInfoSerialization {
         val constructionName = withoutEntry.removeAt(constructionQueueIndex)
         // Some of the overhead of addToQueue is redundant here, but if the complex "needs to replace or go before a perpetual" logic is needed, then use it anyway
         if (withoutEntry.isNotEmpty() && PerpetualConstruction.isNamePerpetual(withoutEntry.last())) {
+            if (!isInBuildableOrder(withoutEntry)) return
             constructionQueue = withoutEntry
             return addToQueue(constructionName)
         }
         withoutEntry.add(constructionName)
-        constructionQueue = withoutEntry
+        if (isInBuildableOrder(withoutEntry)) constructionQueue = withoutEntry
     }
 
+    @Synchronized
     fun raisePriority(constructionQueueIndex: Int): Int {
         if (constructionQueueIndex == 0) return 0 // Already first
-        editQueue { swap(constructionQueueIndex - 1, constructionQueueIndex) }
+        val swapped = ArrayList(constructionQueue).apply { swap(constructionQueueIndex - 1, constructionQueueIndex) }
+        if (!isInBuildableOrder(swapped)) return constructionQueueIndex
+        constructionQueue = swapped
         return constructionQueueIndex - 1
     }
 
@@ -1123,8 +1192,8 @@ class CityConstructions : IsPartOfGameInfoSerialization {
     @Synchronized
     fun lowerPriority(constructionQueueIndex: Int): Int {
         if (constructionQueueIndex >= constructionQueue.size - 1) return constructionQueueIndex // Already last
-        raisePriority(constructionQueueIndex + 1)
-        return constructionQueueIndex + 1
+        // Unless that needs this one
+        return if (raisePriority(constructionQueueIndex + 1) == constructionQueueIndex) constructionQueueIndex + 1 else constructionQueueIndex
     }
 
     private fun MutableList<String>.swap(idx1: Int, idx2: Int) {

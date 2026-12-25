@@ -223,6 +223,14 @@ class CityView(city: City,
         city.sellBuilding(construction)
         return true
     }
+    fun tryMoveEntry(index: Int, newIndex: Int): Boolean = canChangeState() && city.cityConstructions.moveEntry(index, newIndex)
+    /** Together with the buildings it needs. No support for [UniqueType.CreatesOneImprovement][com.unciv.models.ruleset.unique.UniqueType.CreatesOneImprovement]. */
+    fun tryAddToQueueWithRequirements(building: Building): Boolean {
+        if (!canChangeState()) return false
+        val before = city.cityConstructions.getBuildingsToQueueBefore(building) ?: return false
+        for (needed in before + listOf(building)) city.cityConstructions.addToQueue(needed)
+        return true
+    }
     fun tryMoveEntryToTop(index: Int): Boolean {
         if (!canChangeState()) return false
         city.cityConstructions.moveEntryToTop(index)

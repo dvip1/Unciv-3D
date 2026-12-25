@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.cityscreen
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.ui.Table
@@ -15,6 +16,9 @@ import com.unciv.ui.screens.pickerscreens.CityRenamePopup
 /** Widget for the City Screen -
  *  the panel at bottom center showing the city name and offering arrows to cycle through the cities. */
 class CityScreenCityPickerTable(private val cityScreen: CityScreen) : Table() {
+    private val fontSize = if (Hud3D.isActive) 22 else 30
+    private val arrowSize = if (Hud3D.isActive) 16f else 25f
+    private val arrowPad = if (Hud3D.isActive) 5f else 10f
 
     fun update() {
         val cityView = cityScreen.cityView
@@ -26,10 +30,10 @@ class CityScreenCityPickerTable(private val cityScreen: CityScreen) : Table() {
             val prevCityButton = Table() // so we get a wider clickable area than just the image itself
             val image = ImageGetter.getImage("OtherIcons/BackArrow")
             image.color = civView.getInnerColor()
-            prevCityButton.add(image).size(25f).pad(10f)
+            prevCityButton.add(image).size(arrowSize).pad(arrowPad)
             prevCityButton.touchable = Touchable.enabled
             prevCityButton.onClick { cityScreen.page(-1) }
-            add(prevCityButton).pad(10f)
+            add(prevCityButton).pad(arrowPad)
         } else add()
 
         val cityNameTable = Table()
@@ -55,7 +59,7 @@ class CityScreenCityPickerTable(private val cityScreen: CityScreen) : Table() {
         }
 
         val currentCityLabel = cityView.name
-            .toLabel(fontSize = 30, fontColor = civView.getInnerColor(), hideIcons = true)
+            .toLabel(fontSize = fontSize, fontColor = civView.getInnerColor(), hideIcons = true)
         if (cityScreen.canChangeState) currentCityLabel.onClick {
             CityRenamePopup(
                 screen = cityScreen,
@@ -70,29 +74,29 @@ class CityScreenCityPickerTable(private val cityScreen: CityScreen) : Table() {
         cityNameTable.add(currentCityLabel).minWidth(0f).padTopDescent()
 
         val currentCityPop = " (${cityView.getPopulationCount()})"
-            .toLabel(fontSize = 30, fontColor = civView.getInnerColor(), hideIcons = true)
+            .toLabel(fontSize = fontSize, fontColor = civView.getInnerColor(), hideIcons = true)
         cityNameTable.add(currentCityPop).padTopDescent()
 
         val garrison = cityView.getGarrison()
         if (garrison != null) {
-            cityNameTable.add(UnitIconGroup(garrison, 30f)).padLeft(5f)
+            cityNameTable.add(UnitIconGroup(garrison, fontSize.toFloat())).padLeft(5f)
         }
 
         // Accessing this Table's `stage` directly led to a race condition in rare cases (#15621)
         val width = cityScreen.stage.width / (if (cityScreen.isCrampedPortrait()) 3 else 4)
-        add(cityNameTable).width(width)
+        add(cityNameTable).run { if (Hud3D.isActive) minWidth(170f) else width(width) }
 
         if (cityScreen.viewableCities.size > 1) {
             val nextCityButton = Table() // so we gt a wider clickable area than just the image itself
             val image = ImageGetter.getImage("OtherIcons/BackArrow")
-            image.setSize(25f, 25f)
+            image.setSize(arrowSize, arrowSize)
             image.setOrigin(Align.center)
             image.rotation = 180f
             image.color = civView.getInnerColor()
-            nextCityButton.add(image).size(25f).pad(10f)
+            nextCityButton.add(image).size(arrowSize).pad(arrowPad)
             nextCityButton.touchable = Touchable.enabled
             nextCityButton.onClick { cityScreen.page(1) }
-            add(nextCityButton).pad(10f)
+            add(nextCityButton).pad(arrowPad)
         } else add()
 
         pack()

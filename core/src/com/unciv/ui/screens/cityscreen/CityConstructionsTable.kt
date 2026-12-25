@@ -55,21 +55,17 @@ import kotlin.math.max
 import kotlin.math.min
 import com.unciv.ui.components.widgets.AutoScrollPane as ScrollPane
 
-private class ConstructionButtonDTO(
-    val construction: IConstruction,
-    val buttonText: String,
-    val resourcesRequired: HashMap<String, Int>? = null,
-    val rejectionReason: RejectionReason? = null)
-
 /**
  * Manager to hold and coordinate two widgets for the city screen left side:
  * - Construction queue with the buy button.
  *   The queue is scrollable, limited to one third of the stage height.
  * - Available constructions display, scrolling, grouped with expanders and therefore of dynamic height.
  */
-class CityConstructionsTable(private val cityScreen: CityScreen) {
+class CityConstructionsTable(private val cityScreen: CityScreen) : CityConstructionsWidget {
+    private val choices = CityConstructionChoices(cityScreen)
+
     /* -1 = Nothing, >= 0 queue entry (0 = current construction) */
-    var selectedQueueEntry = -1 // None
+    override var selectedQueueEntry = -1 // None
 
     private val cityView get() = cityScreen.cityView
 
@@ -93,7 +89,7 @@ class CityConstructionsTable(private val cityScreen: CityScreen) {
     private val highlightColor = Color.GREEN.darken(0.4f)
 
     /** Gets or sets visibility of [both widgets][CityConstructionsTable] */
-    var isVisible: Boolean
+    override var isShown: Boolean
         get() = upperTable.isVisible
         set(value) {
             upperTable.isVisible = value
@@ -141,19 +137,19 @@ class CityConstructionsTable(private val cityScreen: CityScreen) {
     }
 
     /** Forces layout calculation and returns the upper Table's (construction queue) width */
-    fun getUpperWidth() = upperTable.packIfNeeded().width
+    override fun getUpperWidth() = upperTable.packIfNeeded().width
     /** Forces layout calculation and returns the lower Table's (available constructions) width
      *  - or - the upper Table's width, whichever is greater (in case the former only contains "Loading...")
      */
-    fun getLowerWidth() = max(lowerTable.packIfNeeded().width, getUpperWidth())
+    override fun getLowerWidth() = max(lowerTable.packIfNeeded().width, getUpperWidth())
 
-    fun addActorsToStage() {
+    override fun addActorsToStage() {
         cityScreen.stage.addActor(upperTable)
         cityScreen.stage.addActor(lowerTable)
         lowerTable.setPosition(posFromEdge, posFromEdge, Align.bottomLeft)
     }
 
-    fun update(selectedConstruction: IConstruction?) {
+    override fun update(selectedConstruction: IConstruction?) {
         updateQueueAndButtons(selectedConstruction)
         updateAvailableConstructions()
     }
@@ -280,60 +276,6 @@ class CityConstructionsTable(private val cityScreen: CityScreen) {
         }
     }
 
-    private fun getConstructionButtonDTOs(): ArrayList<ConstructionButtonDTO> {
-        val constructionButtonDTOList = ArrayList<ConstructionButtonDTO>()
-
-        val cityConstructions = cityView.constructions
-        // Read once: this list is built on a background thread while the queue can still be edited, and every entry is checked against it
-        val queue = cityConstructions.constructionQueue
-
-        val constructionsSequence = cityView.getRuleset().units.values.asSequence() +
-                cityView.getRuleset().buildings.values.asSequence()
-
-        cityView.updateTileStats() // only once
-        for (entry in constructionsSequence.filter { cityConstructions.shouldBeDisplayed(it, queue) }) {
-
-            val useStoredProduction = entry is Building || entry.name !in queue
-
-            // this is susceptible to comodification since ANY change in unique sources - for example a new building -
-            //   can cause comodification change
-            // This is however rare enough and short enough in duration that a second run will work
-            val buttonText = try {
-                cityConstructions.getTurnsToConstructionString(entry, useStoredProduction).trim()
-            } catch (_: Exception){
-                cityConstructions.getTurnsToConstructionString(entry, useStoredProduction).trim()
-            }
-
-            val resourcesRequired = cityView.getResourceRequirementsPerTurn(entry)
-            val mostImportantRejection =
-                    cityConstructions.getRejectionReasons(entry, queue)
-                        .filter { it.isImportantRejection() }
-                        .minByOrNull { it.getRejectionPrecedence() }
-
-            constructionButtonDTOList.add(
-                ConstructionButtonDTO(
-                    entry,
-                    buttonText,
-                    if (resourcesRequired.isEmpty()) null else resourcesRequired,
-                    mostImportantRejection
-                )
-            )
-        }
-
-        for (specialConstruction in PerpetualConstruction.perpetualConstructionsMap.values
-                .filter { cityConstructions.shouldBeDisplayed(it) }
-        ) {
-            constructionButtonDTOList.add(
-                ConstructionButtonDTO(
-                    specialConstruction,
-                    "Produce [${specialConstruction.name}]".tr() + " " + cityView.getProductionTooltip(specialConstruction).trim()
-                )
-            )
-        }
-
-        return constructionButtonDTOList
-    }
-
     private fun updateAvailableConstructions() {
         val constructionsScrollY = availableConstructionsScrollPane.scrollY
 
@@ -343,7 +285,7 @@ class CityConstructionsTable(private val cityScreen: CityScreen) {
 
         Concurrency.run("Construction info gathering - ${cityView.name}") {
             // Since this can be a heavy operation and leads to many ANRs on older phones we put the metadata-gathering in another thread.
-            val constructionButtonDTOList = getConstructionButtonDTOs()
+            val constructionButtonDTOList = choices.gather()
             launchOnGLThread {
                 val units = ArrayList<Table>()
                 val buildableWonders = ArrayList<Table>()
@@ -557,7 +499,7 @@ class CityConstructionsTable(private val cityScreen: CityScreen) {
 
         pickConstructionButton.add(constructionTable).expandX().left()
 
-        if (!cannotAddConstructionToQueue(construction)) {
+        if (choices.canAddToQueue(construction)) {
             val addToQueueButton = ImageGetter.getImage("OtherIcons/New")
                 .apply { color = ImageGetter.CHARCOAL }.surroundWithCircle(40f)
             addToQueueButton.onClick(UncivSound.Silent) {
@@ -584,7 +526,7 @@ class CityConstructionsTable(private val cityScreen: CityScreen) {
 
         pickConstructionButton.onClick {
             if (cityScreen.selectedConstruction == construction) {
-                addConstructionToQueue(construction)
+                choices.addToQueue(construction)
             } else {
                 cityScreen.selectConstruction(construction)
                 highlightConstructionButton(pickConstructionButton, true, true)  // without, will highlight but with visible delay
@@ -651,49 +593,6 @@ class CityConstructionsTable(private val cityScreen: CityScreen) {
     }
 
     private fun isSelectedQueueEntry(): Boolean = selectedQueueEntry >= 0
-
-    private fun cannotAddConstructionToQueue(construction: IConstruction): Boolean {
-        val cityConstructions = cityView.constructions
-        val queue = cityConstructions.constructionQueue // Read once for all the checks
-        return !cityScreen.canChangeState
-                || cityView.isPuppet()
-                || !cityConstructions.canAddToQueue(construction, queue)
-                || construction is PerpetualConstruction && construction.name in queue
-    }
-
-    private fun addConstructionToQueue(construction: IConstruction) {
-        // Some evil person decided to double tap real fast - #4977
-        if (cannotAddConstructionToQueue(construction))
-            return
-
-        // UniqueType.CreatesOneImprovement support - don't add yet, postpone until target tile for the improvement is selected
-        if (construction is Building && construction.hasCreateOneImprovementUnique()) {
-            cityScreen.startPickTileForCreatesOneImprovement(construction, Stat.Gold, false)
-            return
-        }
-        cityScreen.stopPickTileForCreatesOneImprovement()
-
-        SoundPlayer.play(getConstructionSound(construction))
-
-        cityView.tryAddToQueue(construction.name)
-        if (!cityView.constructions.shouldBeDisplayed(construction)) // For buildings - unlike units which can be queued multiple times
-            cityScreen.clearSelection()
-        if (cityView.constructions.constructionQueue.first() == construction.name)
-            cityView.tryReassignPopulation()
-        cityScreen.game.settings.addCompletedTutorialTask("Pick construction")
-    }
-
-    private fun getConstructionSound(construction: IConstruction): UncivSound {
-        return when(construction) {
-            is Building -> UncivSound.Construction
-            is BaseUnit -> UncivSound.Promote
-            PerpetualConstruction.Gold -> UncivSound.Coin
-            PerpetualConstruction.Science -> UncivSound.Paper
-            PerpetualConstruction.Culture -> UncivSound.Policy
-            PerpetualConstruction.Faith -> UncivSound.Choir
-            else -> UncivSound.Click
-        }
-    }
 
     private fun getMovePriorityButton(
         arrowDirection: Int,

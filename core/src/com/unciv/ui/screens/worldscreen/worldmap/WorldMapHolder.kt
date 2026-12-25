@@ -115,7 +115,9 @@ class WorldMapHolder(
         tileGroupMap = TileGroupMap(this, tileGroupsNew, continuousScrollingX)
 
         if (renderer3D != null) {
-            projection3D = WorldMapProjection3D(this, renderer3D, tileGroupMap, tileGroupsNew)
+            projection3D = WorldMapProjection3D(this, tileMap, renderer3D, tileGroupMap, tileGroupsNew) {
+                worldScreen.bottomUnitTable.selectedUnits.map { it.getTile().position() }
+            }
             tileGroupMap.projection = projection3D
         }
 
@@ -727,7 +729,7 @@ class WorldMapHolder(
 
     override fun reloadMaxZoom() {
         projection3D?.let {
-            val range = it.getScaleRange()
+            val range = it.getScaleRange(stage?.height ?: worldScreen.stage.height)
             maxZoom = range.endInclusive
             // Seeing a wrapping map twice would leave one of the copies without units and cities
             val wrapLimit = if (continuousScrollingX) worldScreen.stage.width / maxX else 0f
@@ -810,7 +812,7 @@ class WorldMapHolder(
     override fun act(delta: Float) = super.act(delta)
     override fun clear() = super.clear()
 
-    private companion object {
+    internal companion object {
         /** In radians, for dragging the 3D map */
         const val ROTATION_PER_PIXEL = 0.005f
     }

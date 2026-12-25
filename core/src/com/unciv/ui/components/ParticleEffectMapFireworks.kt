@@ -1,6 +1,7 @@
 package com.unciv.ui.components
 
 import com.badlogic.gdx.math.Rectangle
+import com.badlogic.gdx.math.Vector2
 import com.unciv.UncivGame
 import com.unciv.ui.components.tilegroups.CityTileGroup
 import com.unciv.ui.components.widgets.ZoomableScrollPane
@@ -19,7 +20,7 @@ import com.unciv.ui.screens.cityscreen.CityMapHolder
  *  @property setActorBounds Informs this where, relative to the TileGroupMap that is zoomed and panned through the ZoomableScrollPane, to draw - can be constant over lifetime
  */
 class ParticleEffectMapFireworks(
-    private val mapHolder: ZoomableScrollPane
+    private val mapHolder: CityMapHolder
 ) : ParticleEffectFireworks() {
     companion object {
         fun create(game: UncivGame, mapScrollPane: CityMapHolder): ParticleEffectMapFireworks? {
@@ -28,11 +29,13 @@ class ParticleEffectMapFireworks(
         }
     }
 
+    private var tileGroup: CityTileGroup? = null
     private val actorBounds = Rectangle()
     private val tempViewport = Rectangle()
 
     // The factors below are just fine-tuning the looks, and avoid lengthy particle effect file edits
     fun setActorBounds(tileGroup: CityTileGroup) {
+        this.tileGroup = tileGroup
         tileGroup.run { actorBounds.set(x + (width - hexagonImageWidth) / 2, y + height / 4, hexagonImageWidth, height * 1.667f) }
     }
 
@@ -41,6 +44,13 @@ class ParticleEffectMapFireworks(
     override fun getTargetBounds(bounds: Rectangle) {
         // Empiric math - any attempts to ask Gdx via localToStageCoordinates were way off
         val scale = mapHolder.scaleX // just assume scaleX==scaleY
+        val tileGroup = tileGroup
+        val projection3D = mapHolder.projection3D
+        if (projection3D != null && tileGroup != null) {
+            val center = projection3D.toStageCoordinates(tileGroup, Vector2(tileGroup.width / 2, tileGroup.height / 2))
+            bounds.set(center.x - actorBounds.width / 2 * scale, center.y, actorBounds.width * scale, actorBounds.height * scale)
+            return
+        }
         mapHolder.getViewport(tempViewport)
         bounds.x = (actorBounds.x - tempViewport.x) * scale
         bounds.y = (actorBounds.y - tempViewport.y) * scale

@@ -169,6 +169,9 @@ open class ZoomableScrollPane(
             zoomListener.zoomOut(0.8f)
     }
 
+    /** Animated */
+    fun zoomTo(zoomScale: Float) = zoomListener.zoomTo(zoomScale.coerceIn(minZoom, maxZoom))
+
     fun isZooming(): Boolean {
         return zoomListener.isZooming
     }
@@ -204,6 +207,14 @@ open class ZoomableScrollPane(
 
         private var zoomAction: ZoomAction? = null
         var isZooming = false
+
+        fun zoomTo(target: Float) {
+            removeAction(zoomAction)
+            zoomAction = ZoomAction()
+            zoomAction!!.startingZoom = scaleX
+            zoomAction!!.finishingZoom = target
+            addAction(zoomAction)
+        }
 
         fun zoomOut(zoomMultiplier: Float = 0.82f) {
             if (scaleX <= minZoom) {

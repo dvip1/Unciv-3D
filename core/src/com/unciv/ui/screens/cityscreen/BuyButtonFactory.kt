@@ -1,5 +1,10 @@
 package com.unciv.ui.screens.cityscreen
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
+import com.unciv.ui.components.input.onClickSuppressive
+import com.unciv.ui.components.extensions.setFontSize
+import com.unciv.ui.components.extensions.enableUnless
+import com.unciv.models.ruleset.RejectionReasonType
 import com.unciv.view.getCurrentConstruction
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
@@ -14,9 +19,7 @@ import com.unciv.models.stats.Stat
 import com.unciv.models.translations.tr
 import com.unciv.ui.audio.SoundPlayer
 import com.unciv.ui.components.InputDisabling
-import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
 import com.unciv.ui.components.extensions.disable
-import com.unciv.ui.components.extensions.isEnabled
 import com.unciv.ui.components.extensions.toTextButton
 import com.unciv.ui.components.input.KeyboardBinding
 import com.unciv.ui.components.input.onActivation
@@ -59,7 +62,7 @@ class BuyButtonFactory(val cityScreen: CityScreen) {
             if (stat != Stat.Gold || cityView.canBePurchasedWithAnyStat(construction))
                 return null
             button.setText("Buy".tr())
-            button.disable()
+            button.disable("This can't be bought, only built")
         } else {
             val constructionBuyCost = cityView.constructions.getStatBuyCost(construction, stat)!!
             button.setText("Buy".tr() + " " + constructionBuyCost.tr() + stat.character)
@@ -69,17 +72,44 @@ class BuyButtonFactory(val cityScreen: CityScreen) {
                 buyButtonOnClick(construction, stat)
             }
             // allow puppets, since isConstructionPurchaseAllowed handles that and exceptions to that rule
-            button.isEnabled = cityScreen.canChangeState &&
-                cityView.constructions.isConstructionPurchaseAllowed(construction, stat, constructionBuyCost)
+            button.enableUnless(getProblem(construction, stat, constructionBuyCost))
             preferredBuyStat = stat  // Not very intelligent, but the least common currency "wins"
-            if (cityView.constructions.isConstructionPurchaseBlockedByUnit(construction)) {
-                button.addTooltip("Move unit out of city first", 26f, false)
-            }
         }
 
         button.labelCell.pad(5f)
 
         return button
+    }
+
+    /** @return Why this can't be bought right now, or `null` if it can */
+    private fun getProblem(construction: INonPerpetualConstruction, stat: Stat, cost: Int): String? {
+        val cityView = cityScreen.cityView
+        val constructions = cityView.constructions
+        if (cityScreen.canChangeState && constructions.isConstructionPurchaseAllowed(construction, stat, cost)) return null
+        return when {
+            !cityScreen.canChangeState -> cityScreen.getProblemWithChanges()
+            cityView.isInResistance() -> "Nothing can be bought while the city is in resistance"
+            constructions.isConstructionPurchaseBlockedByUnit(construction) -> "Move unit out of city first"
+            else -> constructions.getRejectionReasons(construction, constructions.constructionQueue - construction.name)
+                .firstOrNull { it.type != RejectionReasonType.Unbuildable }?.errorMessage
+                ?: "Needs [$cost] [${stat.name}], you have [${cityView.getStatReserve(stat)}]".takeIf { cityView.getStatReserve(stat) < cost }
+                ?: cityScreen.getProblemWithChanges()
+        } ?: "This can't be bought right now"
+    }
+
+    /** Just the price, for lists. Unlike [getBuyButtons], these don't depend on a selection. */
+    internal fun getSmallBuyButtons(construction: INonPerpetualConstruction): List<TextButton> = Stat.statsUsableToBuy.mapNotNull { stat ->
+        if (!isConstructionPurchaseShown(construction, stat)) return@mapNotNull null
+        val cost = cityScreen.cityView.constructions.getStatBuyCost(construction, stat) ?: return@mapNotNull null
+        val button = TextButton(cost.tr() + stat.character, Hud3D.getCompactButtonStyle())
+        button.label.setFontSize(CityProductionPanel.SMALL_SIZE)
+        // Not onClick, which would let the row behind have the click as well
+        button.onClickSuppressive {
+            cityScreen.selectedQueueEntry = -1
+            buyButtonOnClick(construction, stat)
+        }
+        button.enableUnless(getProblem(construction, stat, cost))
+        button
     }
 
     private fun buyButtonOnClick(construction: INonPerpetualConstruction, stat: Stat = preferredBuyStat) {
@@ -187,7 +217,7 @@ class BuyButtonFactory(val cityScreen: CityScreen) {
                     cityScreen.clearSelection()
 
                     val newName = cityView.constructions.currentConstructionName() // Once: the queue can change between two reads
-                    if (newName.isNotEmpty()) {
+                    if (newName.isNotEmpty() && !Hud3D.isActive) { // There nothing gets selected without a click on it
                         val newConstruction = cityView.constructions.getConstruction(newName)
                         if (newConstruction is INonPerpetualConstruction)
                             cityScreen.selectConstruction(newConstruction)

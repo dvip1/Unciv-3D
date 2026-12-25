@@ -279,11 +279,13 @@ class TileLayerMisc(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup, si
 
     /** In 3D, the renderer draws this */
     internal val shownTerrainOverlay: Color? get() = terrainOverlay?.takeIf { it.isVisible }?.color
-    internal fun isTerrainOverlay(actor: Actor) = actor === terrainOverlay
+    internal val shownHexOutline: Color? get() = hexOutlineIcon?.takeIf { it.isVisible }?.color
+    internal fun isShownBy3D(actor: Actor) = actor === terrainOverlay || actor === hexOutlineIcon
 
     private var hexOutlineIcon: Actor? = null
 
-    private var workedIcon: Actor? = null
+    internal var workedIcon: Actor? = null
+        private set
 
     /** Optional click handler attached to the workedIcon when it is added (used by CityScreen). */
     var onWorkedIconClick: (() -> Unit)? = null

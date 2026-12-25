@@ -8,6 +8,8 @@ class SuppressiveActivationListener(halfTapSquareSize: Float) : ActivationListen
 
     override fun touchDown(event: InputEvent?, x: Float, y: Float, pointer: Int, button: Int) {
         if (event == null) return
+        // Whoever clicks on something disabled does not mean what's behind it
+        if (ActorAttachments.getOrNull(event.listenerActor)?.blockedReason != null) return event.stop()
         val isInteractable = ActivationTypes.entries.any {
             it.isGesture && it.button == button && canBeActivated(event.listenerActor, it)
         }

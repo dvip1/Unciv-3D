@@ -15,7 +15,6 @@ import com.unciv.models.ruleset.IConstruction
 import com.unciv.models.ruleset.INonPerpetualConstruction
 import com.unciv.models.ruleset.IRulesetObject
 import com.unciv.models.ruleset.PerpetualConstruction
-import com.unciv.models.ruleset.PerpetualConstruction.StatConversion
 import com.unciv.models.ruleset.RejectionReason
 import com.unciv.models.ruleset.RejectionReasonType
 import com.unciv.models.ruleset.unit.BaseUnit
@@ -23,8 +22,8 @@ import com.unciv.models.translations.tr
 import com.unciv.ui.components.SmallButtonStyle
 import com.unciv.ui.components.extensions.darken
 import com.unciv.ui.components.extensions.disable
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.components.extensions.getTurnsToConstructionString
-import com.unciv.ui.components.extensions.isEnabled
 import com.unciv.ui.components.extensions.toCheckBox
 import com.unciv.ui.components.extensions.toTextButton
 import com.unciv.ui.components.fonts.Fonts
@@ -92,13 +91,7 @@ class ConstructionInfoTable(val cityScreen: CityScreen) : Table() {
 
             add(Label(buildingText, BaseScreen.skin)).expandX().row()  // already translated
 
-            val description = when (construction) {
-                is BaseUnit -> cityView.getUnitDescription(construction)
-                is Building -> cityView.getBuildingDescription(construction)
-                is StatConversion -> construction.description.replace("[rate]", "[${cityView.getConversionRate(construction)}]").tr()
-                is PerpetualConstruction -> construction.description.tr()
-                else -> ""  // Should never happen
-            }
+            val description = ConstructionInfoCard.getDescription(cityView, construction)
 
             val descriptionLabel = Label(description, BaseScreen.skin)  // already translated
             descriptionLabel.wrap = true
@@ -183,17 +176,18 @@ class ConstructionInfoTable(val cityScreen: CityScreen) : Table() {
                     !cityView.isPuppet() &&
                     cityScreen.canChangeState &&
                     (!cityView.hasSoldBuildingThisTurn() || cityView.isGodModeEnabled())
-                sellBuildingButton.isEnabled = enableSell
+                sellBuildingButton.enableUnless(when {
+                    enableSell -> null
+                    isFree -> "This building was free and can't be sold"
+                    cityScreen.getProblemWithChanges() != null -> cityScreen.getProblemWithChanges()
+                    else -> "Only one building per city can be sold each turn"
+                })
                 if (enableSell)
                     sellBuildingButton.onClick(UncivSound.Coin) {
                         sellBuildingButton.disable()
                         sellBuildingClicked(construction, sellText)
                     }
 
-                if (cityView.hasSoldBuildingThisTurn() && !cityView.isGodModeEnabled()
-                        || cityView.isPuppet()
-                        || !cityScreen.canChangeState)
-                    sellBuildingButton.disable()
             }
         }
     }
