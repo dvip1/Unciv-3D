@@ -1,6 +1,7 @@
 package com.unciv.ui.screens.diplomacyscreen
 
 import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.scenes.scene2d.ui.Button
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
@@ -12,6 +13,7 @@ import com.unciv.logic.civilization.Civilization
 import com.unciv.logic.civilization.PopupAlert
 import com.unciv.logic.civilization.diplomacy.*
 import com.unciv.logic.civilization.managers.quests.AssignedQuest
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
 import com.unciv.logic.trade.TradeLogic
 import com.unciv.logic.trade.TradeOffer
 import com.unciv.logic.trade.TradeOfferType
@@ -47,7 +49,7 @@ class CityStateDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
             diplomacyScreen.rightSideTable.add(ScrollPane(getGoldGiftTable(otherCiv)))
         }
         diplomacyTable.add(giveGiftButton).row()
-        if (diplomacyScreen.isNotPlayersTurn() || viewingCiv.isAtWarWith(otherCiv)) giveGiftButton.disable()
+        getTurnOrWarProblem(otherCiv)?.let { giveGiftButton.disable(it) }
 
         val improveTileButton = getImproveTilesButton(otherCiv, otherCivDiplomacyManager)
         if (improveTileButton != null) diplomacyTable.add(improveTileButton).row()
@@ -63,7 +65,7 @@ class CityStateDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
             diplomacyScreen.rightSideTable.add(ScrollPane(getDemandTributeTable(otherCiv)))
         }
         diplomacyTable.add(demandTributeButton).row()
-        if (diplomacyScreen.isNotPlayersTurn() || viewingCiv.isAtWarWith(otherCiv)) demandTributeButton.disable()
+        getTurnOrWarProblem(otherCiv)?.let { demandTributeButton.disable(it) }
 
         val diplomacyManager = viewingCiv.getDiplomacyManager(otherCiv)!!
         if (!viewingCiv.gameInfo.ruleset.modOptions.hasUnique(UniqueType.DiplomaticRelationshipsCannotChange)) {
@@ -209,6 +211,20 @@ class CityStateDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
     }
 
 
+    private fun getWillingnessProblem(willingness: Int) = "Their willingness needs to be at least [0], but it is [$willingness]"
+
+    private fun getTurnOrWarProblem(otherCiv: Civilization): String? = when {
+        diplomacyScreen.isNotPlayersTurn() -> diplomacyScreen.getChangeStateProblem()
+        viewingCiv.isAtWarWith(otherCiv) -> otherCiv.cityStateFunctions.getWarProblem()
+        else -> null
+    }
+
+    /** Disables a button telling [reason], unless the real one is that it's not the player's turn */
+    private fun Button.disableBecause(reason: String?) {
+        val actualReason = if (diplomacyScreen.isNotPlayersTurn()) diplomacyScreen.getChangeStateProblem() else reason
+        if (actualReason == null) disable() else disable(actualReason)
+    }
+
     private fun getRevokeProtectionButton(otherCiv: Civilization): TextButton {
         val revokeProtectionButton = "Revoke Protection".toTextButton()
         revokeProtectionButton.onClick {
@@ -219,7 +235,7 @@ class CityStateDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
             }.open()
         }
         if (diplomacyScreen.isNotPlayersTurn() || !otherCiv.cityStateFunctions.otherCivCanWithdrawProtection(viewingCiv))
-            revokeProtectionButton.disable()
+            revokeProtectionButton.disableBecause(otherCiv.cityStateFunctions.getWithdrawProtectionProblem(viewingCiv))
         return revokeProtectionButton
     }
 
@@ -238,7 +254,7 @@ class CityStateDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
             }.open()
         }
         if (diplomacyScreen.isNotPlayersTurn() || !otherCiv.cityStateFunctions.otherCivCanPledgeProtection(viewingCiv))
-            protectionButton.disable()
+            protectionButton.disableBecause(otherCiv.cityStateFunctions.getPledgeProtectionProblem(viewingCiv))
         return protectionButton
     }
 
@@ -269,11 +285,12 @@ class CityStateDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
         val cityStatesAlly = otherCiv.allyCiv
         val atWarWithItsAlly = viewingCiv.getKnownCivs()
             .any { it == cityStatesAlly && it.isAtWarWith(viewingCiv) }
-        if (diplomacyScreen.isNotPlayersTurn() || atWarWithItsAlly) peaceButton.disable()
+        if (diplomacyScreen.isNotPlayersTurn() || atWarWithItsAlly)
+            peaceButton.disableBecause(cityStatesAlly?.let { "Make peace with their ally [${it.civName}] first" })
 
         if (otherCivDiplomacyManager.hasFlag(DiplomacyFlags.DeclaredWar)) {
-            peaceButton.disable() // Can't trade for 10 turns after war was declared
             val turnsLeft = otherCivDiplomacyManager.getFlag(DiplomacyFlags.DeclaredWar)
+            peaceButton.disable("War was declared recently - peace can be negotiated in [$turnsLeft] turns") // Can't trade for 10 turns after war was declared
             peaceButton.setText(peaceButton.text.toString() + "\n${turnsLeft.tr()}" + Fonts.turn)
         }
 
@@ -308,7 +325,7 @@ class CityStateDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
 
 
         if (diplomacyScreen.isNotPlayersTurn() || otherCivDiplomacyManager.getInfluence() < 60)
-            improveTileButton.disable()
+            improveTileButton.disableBecause(otherCiv.cityStateFunctions.notEnoughInfluence(60, viewingCiv))
         return improveTileButton
     }
 
@@ -326,7 +343,7 @@ class CityStateDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
                 viewingCiv.popupAlerts.add(PopupAlert(AlertType.DiplomaticMarriage, city.id))   // Player gets to choose between annex and puppet
         }
         if (diplomacyScreen.isNotPlayersTurn() || !otherCiv.cityStateFunctions.canBeMarriedBy(viewingCiv))
-            diplomaticMarriageButton.disable()
+            diplomaticMarriageButton.disableBecause(otherCiv.cityStateFunctions.getMarriageProblem(viewingCiv))
         return diplomaticMarriageButton
     }
 
@@ -344,7 +361,8 @@ class CityStateDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
                 diplomacyScreen.updateRightSide(otherCiv)
             }
             diplomacyTable.add(giftButton).row()
-            if (viewingCiv.gold < giftAmount || diplomacyScreen.isNotPlayersTurn()) giftButton.disable()
+            if (viewingCiv.gold < giftAmount || diplomacyScreen.isNotPlayersTurn())
+                giftButton.disableBecause(UnitActionProblems.notEnough(giftAmount, "Gold", viewingCiv.gold))
         }
 
         val backButton = "Back".toTextButton()
@@ -387,7 +405,7 @@ class CityStateDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
                         diplomacyScreen.rightSideTable.add(ScrollPane(getCityStateDiplomacyTable(otherCiv)))
                     }
                     if (viewingCiv.gold < 200)
-                        improveTileButton.disable()
+                        improveTileButton.disable(UnitActionProblems.notEnough(200, "Gold", viewingCiv.gold))
                     improvementGiftTable.add(improveTileButton).row()
                 }
             }
@@ -428,7 +446,7 @@ class CityStateDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
             diplomacyScreen.rightSideTable.add(ScrollPane(getCityStateDiplomacyTable(otherCiv)))
         }
         diplomacyTable.add(demandGoldButton).row()
-        if (goldWillingness < 0) demandGoldButton.disable()
+        if (goldWillingness < 0) demandGoldButton.disable(getWillingnessProblem(goldWillingness))
 
         val demandWorkerButton = "Take worker (-50 Influence)".toTextButton()
         demandWorkerButton.onClick {
@@ -437,7 +455,9 @@ class CityStateDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
             diplomacyScreen.rightSideTable.add(ScrollPane(getCityStateDiplomacyTable(otherCiv)))
         }
         diplomacyTable.add(demandWorkerButton).row()
-        if (otherCiv.cityStateFunctions.getTributeWillingness(viewingCiv, demandingWorker = true) < 0)    demandWorkerButton.disable()
+        if (otherCiv.cityStateFunctions.getTributeWillingness(viewingCiv, demandingWorker = true) < 0)
+            demandWorkerButton.disable(getWillingnessProblem(otherCiv.cityStateFunctions
+                .getTributeModifiers(viewingCiv, demandingWorker = true, requireWholeList = true).values.sum()))
 
         val backButton = "Back".toTextButton()
         backButton.onClick {

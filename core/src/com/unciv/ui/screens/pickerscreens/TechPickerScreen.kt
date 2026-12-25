@@ -13,6 +13,7 @@ import com.unciv.Constants
 import com.unciv.GUI
 import com.unciv.logic.civilization.Civilization
 import com.unciv.logic.civilization.managers.TechManager
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
 import com.unciv.models.UncivSound
 import com.unciv.models.ruleset.tech.Technology
 import com.unciv.models.ruleset.unique.UniqueType
@@ -416,13 +417,14 @@ class TechPickerScreen(
 
         if (civTech.isResearched(tech.name) && !tech.isContinuallyResearchable()) {
             rightSideButton.setText("Pick a tech".tr())
-            rightSideButton.disable()
+            rightSideButton.disable("Already researched")
             setButtonsInfo()
             return
         }
 
-        if (!GUI.isAllowedChangeState()) {
-            rightSideButton.disable()
+        val changeStateProblem = GUI.getChangeStateProblem()
+        if (changeStateProblem != null) {
+            rightSideButton.disable(changeStateProblem)
             return
         }
 
@@ -434,7 +436,7 @@ class TechPickerScreen(
             }
             for (unique in unavailableUniques) {
                 rightSideButton.setText(unique.getDisplayText().tr())
-                rightSideButton.disable()
+                rightSideButton.disable("[${requiredTech.name}] is not available to you")
                 return
             }
         }
@@ -456,7 +458,7 @@ class TechPickerScreen(
             pick("${label}\n${techProgression}")
         } else {
             rightSideButton.setText("Unavailable".tr())
-            rightSideButton.disable()
+            rightSideButton.disable(UnitActionProblems.notAvailableToYou)
         }
         setButtonsInfo()
     }
@@ -484,7 +486,12 @@ class TechPickerScreen(
             pick("${label}\n${techProgression}")
         } else {
             rightSideButton.setText("Pick a free tech".tr())
-            rightSideButton.disable()
+            val missingTech = tech.prerequisites.firstOrNull { !civTech.isResearched(it) }
+            rightSideButton.disable(when {
+                civTech.isResearched(tech.name) -> "Already researched"
+                missingTech != null -> "Research [$missingTech] first"
+                else -> UnitActionProblems.notAvailableToYou
+            })
         }
     }
 }

@@ -20,6 +20,7 @@ import com.unciv.models.ruleset.nation.Nation
 import com.unciv.models.ruleset.unique.UniqueType
 import com.unciv.models.translations.tr
 import com.unciv.ui.components.extensions.darken
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.components.extensions.isEnabled
 import com.unciv.ui.components.extensions.setFontColor
 import com.unciv.ui.components.extensions.surroundWithCircle
@@ -130,8 +131,12 @@ class PlayerPickerTable(
 
         // enable start game when at least one human player and they're not alone
         val humanPlayerCount = gameParameters.players.count { it.playerType == PlayerType.Human }
-        val isValid = humanPlayerCount >= 1 && (isRandomNumberOfPlayers || gameParameters.players.size >= 2)
-        (previousScreen as? PickerScreen)?.setRightSideButtonEnabled(isValid)
+        val problem = when {
+            humanPlayerCount < 1 -> "At least one human player is needed"
+            !isRandomNumberOfPlayers && gameParameters.players.size < 2 -> "At least two players are needed"
+            else -> null
+        }
+        (previousScreen as? PickerScreen)?.rightSideButton?.enableUnless(problem)
     }
 
     fun updateRandomNumberLabel() {
@@ -201,15 +206,15 @@ class PlayerPickerTable(
         playerTable.add(playerTypeTextButton).width(100f).pad(5f).right()
         fun updatePlayerTypeButtonEnabled() {
             // This could be written much shorter with logical operators - I think this is readable
-            playerTypeTextButton.isEnabled = when {
+            playerTypeTextButton.enableUnless(when {
                 // Can always change AI to Human
-                player.playerType == PlayerType.AI -> true
+                player.playerType == PlayerType.AI -> null
                 // we cannot change Spectator player to AI type, robots not allowed to spectate :(
-                player.chosenCiv == Constants.spectator -> false
+                player.chosenCiv == Constants.spectator -> "AI players can't be spectators"
                 // In randomNumberOfPlayers mode, don't let the user choose random AI's
-                gameParameters.randomNumberOfPlayers && player.chosenCiv == Constants.random -> false
-                else -> true
-            }
+                gameParameters.randomNumberOfPlayers && player.chosenCiv == Constants.random -> "Choose a nation first - the number of players is random"
+                else -> null
+            })
         }
         updatePlayerTypeButtonEnabled()
 

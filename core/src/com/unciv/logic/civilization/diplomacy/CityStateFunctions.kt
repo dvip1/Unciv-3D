@@ -5,6 +5,7 @@ import com.unciv.logic.automation.civilization.NextTurnAutomation
 import com.unciv.logic.battle.CityCombatant
 import com.unciv.logic.city.managers.SpyFleeReason
 import com.unciv.logic.civilization.*
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
 import com.unciv.models.Spy
 import com.unciv.models.SpyAction
 import com.unciv.models.ruleset.Ruleset
@@ -18,6 +19,7 @@ import com.unciv.models.ruleset.unit.BaseUnit
 import com.unciv.models.stats.Stat
 import com.unciv.ui.screens.victoryscreen.RankingType
 import com.unciv.utils.randomWeighted
+import kotlin.math.floor
 import yairm210.purity.annotations.Readonly
 import kotlin.math.min
 import kotlin.math.pow
@@ -277,6 +279,53 @@ class CityStateFunctions(val civInfo: Civilization) {
             return false
         return true
     }
+
+    /** Tells the player why [otherCivCanPledgeProtection] is `false`, `null` if it isn't or we don't know */
+    @Readonly
+    fun getPledgeProtectionProblem(otherCiv: Civilization): String? {
+        if (otherCivCanPledgeProtection(otherCiv)) return null
+        val diplomacy = civInfo.getDiplomacyManager(otherCiv) ?: return null
+        return when {
+            civInfo.isAtWarWith(otherCiv) -> getWarProblem()
+            diplomacy.diplomaticStatus == DiplomaticStatus.Protector -> "Already under your protection"
+            diplomacy.hasFlag(DiplomacyFlags.RecentlyWithdrewProtection) ->
+                "You can pledge protection again in [${diplomacy.getFlag(DiplomacyFlags.RecentlyWithdrewProtection)}] turns"
+            diplomacy.getInfluence() < 0 -> notEnoughInfluence(0, otherCiv)
+            else -> null
+        }
+    }
+
+    /** Tells the player why [otherCivCanWithdrawProtection] is `false`, `null` if it isn't or we don't know */
+    @Readonly
+    fun getWithdrawProtectionProblem(otherCiv: Civilization): String? {
+        if (otherCivCanWithdrawProtection(otherCiv)) return null
+        val diplomacy = civInfo.getDiplomacyManager(otherCiv) ?: return null
+        if (!diplomacy.hasFlag(DiplomacyFlags.RecentlyPledgedProtection)) return null
+        return "You can revoke your protection in [${diplomacy.getFlag(DiplomacyFlags.RecentlyPledgedProtection)}] turns"
+    }
+
+    /** Tells the player why [canBeMarriedBy] is `false`, `null` if it isn't or we don't know */
+    @Readonly
+    fun getMarriageProblem(otherCiv: Civilization): String? {
+        if (canBeMarriedBy(otherCiv)) return null
+        val theirDiplomacy = civInfo.getDiplomacyManager(otherCiv) ?: return null
+        val otherDiplomacy = otherCiv.getDiplomacyManager(civInfo) ?: return null
+        val cost = getDiplomaticMarriageCost()
+        @Suppress("DEPRECATION")
+        return when {
+            !theirDiplomacy.isRelationshipLevelEQ(RelationshipLevel.Ally) -> "You need to be allied with [${civInfo.civName}]"
+            otherDiplomacy.hasFlag(DiplomacyFlags.MarriageCooldown) ->
+                "Possible after being allied for another [${otherDiplomacy.getFlag(DiplomacyFlags.MarriageCooldown)}] turns"
+            otherCiv.gold < cost -> UnitActionProblems.notEnough(cost, "Gold", otherCiv.gold)
+            else -> null
+        }
+    }
+
+    @Readonly
+    fun notEnoughInfluence(needed: Int, otherCiv: Civilization): String =
+        UnitActionProblems.notEnough(needed, "Influence", floor(civInfo.getDiplomacyManager(otherCiv)!!.getInfluence()).toInt())
+
+    @Readonly fun getWarProblem(): String = "You are at war with [${civInfo.civName}]"
 
     @Readonly
     fun otherCivCanWithdrawProtection(otherCiv: Civilization): Boolean {

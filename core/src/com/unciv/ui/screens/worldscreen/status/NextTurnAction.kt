@@ -207,7 +207,7 @@ enum class NextTurnAction(protected val text: String, val color: Color) {
 
             worldScreen.isPlayersTurn = false // Disable state changes
             worldScreen.selectedGameView.civView.tryMarkMovedAutomatedUnits()
-            worldScreen.nextTurnButton.disable()
+            worldScreen.nextTurnButton.disable("Your automated units are moving")
             Concurrency.run("Move automated units") {
                 worldScreen.selectedGameView.civView.tryAutomateAllUnits()
                 launchOnGLThread {

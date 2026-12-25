@@ -84,6 +84,8 @@ class MapUnitView internal constructor(
     @Readonly fun getAvailablePromotions(): List<AvailablePromotion> = unit.promotions.getPromotionTreeCandidates()
     val numberOfPromotions: Int get() = unit.promotions.numberOfPromotions
     @Readonly fun canIntercept(): Boolean = unit.canIntercept()
+    /** XP the next [count] promotions cost together */
+    @Readonly fun xpForNextNPromotions(count: Int): Int = unit.promotions.xpForNextNPromotions(count)
     @Readonly fun canAffordPromotions(count: Int): Boolean = unit.promotions.canAffordPromotions(count)
     /** `true` if this unit stands in a non-puppet city of its own civ, so its promotions can be saved as the city's default. */
     @Readonly fun canSaveDefaultPromotions(): Boolean {
@@ -276,6 +278,10 @@ class MapUnitView internal constructor(
     fun attackOrNuke(attackableTileView: AttackableTileView): Battle.DamageDealt =
         Battle.attackOrNuke(MapUnitCombatant(unit), attackableTileView.unwrap())
     @Readonly fun mayUseNuke(targetTileView: TileView): Boolean = Nuke.mayUseNuke(MapUnitCombatant(unit), targetTileView.unwrap())
+    /** Tells the player why [mayUseNuke] is `false`, `null` if it isn't */
+    @Readonly fun getNukeProblem(targetTileView: TileView): String? = Nuke.getNukeProblem(MapUnitCombatant(unit), targetTileView.unwrap())
+    /** Tells the player why this unit can't attack anything right now, `null` if it can */
+    @Readonly fun getAttackProblem(): String? = UnitActionProblems.getAttackProblem(unit)
     fun tryNuke(targetTileView: TileView): Boolean {
         Nuke.NUKE(MapUnitCombatant(unit), targetTileView.unwrap())
         return true

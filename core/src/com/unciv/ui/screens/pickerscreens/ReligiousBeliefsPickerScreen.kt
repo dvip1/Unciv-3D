@@ -7,6 +7,7 @@ import com.badlogic.gdx.utils.Align
 import com.unciv.Constants
 import com.unciv.logic.civilization.Civilization
 import com.unciv.logic.civilization.managers.ReligionState
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
 import com.unciv.models.Counter
 import com.unciv.models.Religion
 import com.unciv.models.ruleset.Belief
@@ -14,6 +15,7 @@ import com.unciv.models.ruleset.BeliefType
 import com.unciv.models.ruleset.unique.GameContext
 import com.unciv.models.ruleset.unique.UniqueType
 import com.unciv.models.translations.tr
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.components.widgets.AutoScrollPane
 import com.unciv.ui.components.extensions.addSeparator
 import com.unciv.ui.components.extensions.addSeparatorVertical
@@ -81,13 +83,19 @@ class ReligiousBeliefsPickerScreen (
                 civInfo.religionManager.foundReligion(displayName!!, religionName!!)
             chooseBeliefs(beliefsToChoose.map { it.belief!! }, usingFreeBeliefs())
         }
+        getProblem()?.let { rightSideButton.disable(it) }
     }
 
     private fun checkAndEnableRightSideButton() {
-        if (religionName == null || displayName == null) return
-        if (beliefsToChoose.any { it.belief == null }) return
-        rightSideButton.enable()
+        rightSideButton.enableUnless(getProblem())
     }
+
+    private fun getProblem(): String? = when {
+        religionName == null || displayName == null -> chooseIconFirst
+        beliefsToChoose.any { it.belief == null } -> "Choose all beliefs first"
+        else -> null
+    }
+    private val chooseIconFirst get() = "Choose an icon for your religion first"
 
     private fun setupChoosableReligionIcons() {
         val descriptionLabel = "Choose an Icon and name for your Religion".toLabel()
@@ -133,7 +141,7 @@ class ReligiousBeliefsPickerScreen (
                 actionOnOk = { changeDisplayedReligionName(it) }
             ).open()
         }
-        changeReligionNameButton.disable()
+        changeReligionNameButton.disable(chooseIconFirst)
     }
 
     private fun setupVisibleReligionIcons() {
@@ -157,9 +165,9 @@ class ReligiousBeliefsPickerScreen (
                 scrollTo = iconsTable.packIfNeeded().prefWidth
             val button = Button(ImageGetter.getReligionPortrait(religionName, 60f), skin)
             buttonSetup(button, religionName)
-            if (religionName == this.religionName) button.disable(Color(greenDisableColor))
+            if (religionName == this.religionName) button.disable(Color(greenDisableColor), "This is your religion")
             else if (gameInfo.religions.keys.any { it == religionName }) button.disable(
-                redDisableColor
+                redDisableColor, "This religion has already been founded"
             )
             iconsTable.add(button).pad(5f)
         }
@@ -182,7 +190,7 @@ class ReligiousBeliefsPickerScreen (
         for (belief in currentReligion.getAllBeliefsOrdered()) {
             val beliefButton = getBeliefButton(belief)
             leftChosenBeliefs.add(beliefButton).row()
-            beliefButton.disable(Color.GREEN)
+            beliefButton.disable(Color.GREEN, "Already part of your religion")
         }
 
         for ((index, entry) in beliefsToChoose.withIndex()) {
@@ -213,20 +221,20 @@ class ReligiousBeliefsPickerScreen (
                 beliefsToChoose.any { it.belief == belief } ||
                         currentReligion.hasBelief(belief.name) -> {
                     // The Belief button should be disabled because you already have it selected
-                    beliefButton.disable(greenDisableColor)
+                    beliefButton.disable(greenDisableColor, "Already chosen")
                 }
                 civReligionManager.getReligionWithBelief(belief) != null
                         && civReligionManager.getReligionWithBelief(belief) != currentReligion -> {
                     // The Belief is not available because someone already has it
-                    beliefButton.disable(redDisableColor)
+                    beliefButton.disable(redDisableColor, "Another religion already has this belief")
                 }
                 belief.getMatchingUniques(UniqueType.OnlyAvailable, GameContext.IgnoreConditionals)
                     .any { !it.conditionalsApply(choosingCiv.state) } ->
                     // The Belief is blocked
-                    beliefButton.disable(redDisableColor)
+                    beliefButton.disable(redDisableColor, UnitActionProblems.notAvailableToYou)
                 belief.getMatchingUniques(UniqueType.Unavailable, choosingCiv.state).any() ->
                     // The Belief is blocked
-                    beliefButton.disable(redDisableColor)
+                    beliefButton.disable(redDisableColor, UnitActionProblems.notAvailableToYou)
 
                 else ->
                     beliefButton.onClickSelect(rightSelection, belief) {

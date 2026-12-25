@@ -59,10 +59,10 @@ class ViewFriendsListScreen : PickerScreen() {
 
         editFriendButton.onClick {
             game.pushScreen { EditFriendScreen(selectedFriend) }
-            editFriendButton.disable()
+            editFriendButton.disable("Select a friend first")
         }
         rightSideTable.add(editFriendButton).padBottom(30f).row()
-        editFriendButton.disable()
+        editFriendButton.disable("Select a friend first")
 
         refreshFriendsList()
     }

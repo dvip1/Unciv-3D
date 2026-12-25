@@ -8,6 +8,7 @@ import com.unciv.logic.GameInfo
 import com.unciv.logic.files.PlatformSaverLoader
 import com.unciv.logic.files.UncivFiles
 import com.unciv.models.translations.tr
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.components.widgets.UncivTextField
 import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
 import com.unciv.ui.components.extensions.disable
@@ -84,7 +85,11 @@ class SaveGameScreen(private val gameInfo: GameInfo) : LoadOrSaveScreen("Current
     }
 
     private fun enableSaveButton(text: String) {
-        rightSideButton.isEnabled = UncivFiles.isValidFileName(text)
+        rightSideButton.enableUnless(when {
+            UncivFiles.isValidFileName(text) -> null
+            text.isBlank() -> "Enter a name first"
+            else -> "The name can't start or end with a space"
+        })
     }
 
     private fun copyToClipboardHandler() {

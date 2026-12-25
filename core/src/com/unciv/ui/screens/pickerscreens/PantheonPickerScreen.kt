@@ -1,6 +1,7 @@
 package com.unciv.ui.screens.pickerscreens
 
 import com.unciv.logic.civilization.Civilization
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
 import com.unciv.models.ruleset.Belief
 import com.unciv.models.ruleset.BeliefType
 import com.unciv.models.ruleset.unique.GameContext
@@ -25,7 +26,7 @@ class PantheonPickerScreen(
                     pick("Follow [${belief.name}]".tr())
                 }
             } else {
-                beliefButton.disable(redDisableColor)
+                beliefButton.disable(redDisableColor, UnitActionProblems.notAvailableToYou)
             }
             topTable.add(beliefButton).row()
         }

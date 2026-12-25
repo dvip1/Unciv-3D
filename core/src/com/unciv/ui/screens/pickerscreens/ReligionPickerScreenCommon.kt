@@ -17,6 +17,7 @@ import com.unciv.models.translations.tr
 import com.unciv.ui.components.extensions.darken
 import com.unciv.ui.components.extensions.disable
 import com.unciv.ui.components.extensions.enable
+import com.unciv.ui.components.extensions.setBlockedReason
 import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.input.KeyboardBinding
 import com.unciv.ui.components.input.onClick
@@ -120,9 +121,9 @@ abstract class ReligionPickerScreenCommon(
         }
     }
 
-    /** Disable a [Button] by setting its [touchable][Button.touchable] and the given [color] */
-    protected fun Button.disable(color: Color) {
-        touchable = Touchable.disabled
+    /** Disable a [Button] telling the [reason], and set the given [color] */
+    protected fun Button.disable(color: Color, reason: String) {
+        setBlockedReason(reason)
         this.color = color
     }
 

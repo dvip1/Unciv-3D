@@ -9,6 +9,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.utils.Align
 import com.unciv.Constants
+import com.unciv.GUI
 import com.unciv.UncivGame
 import com.unciv.logic.city.City
 import com.unciv.logic.civilization.Civilization
@@ -187,7 +188,11 @@ class EspionageScreen(val civInfo: Civilization, val worldScreen: WorldScreen) :
         }
         if (!worldScreen.canChangeState || !spy.isAlive() || civInfo.isDefeated()) {
             // Spectators aren't allowed to move the spies of the Civs they are viewing
-            moveSpyButton.disable()
+            moveSpyButton.disable(when {
+                !worldScreen.canChangeState -> GUI.getChangeStateProblem() ?: GUI.notYourTurn
+                !spy.isAlive() -> "This spy is dead"
+                else -> "Your civilization has been defeated"
+            })
         } else {
             AnimatedMenuPopup.Helpers.addIndicator(moveSpyButton, 0.5f)
         }

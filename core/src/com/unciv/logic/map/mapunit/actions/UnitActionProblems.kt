@@ -25,11 +25,15 @@ import yairm210.purity.annotations.Readonly
  */
 object UnitActionProblems {
     const val noMovement = "No movement left until next turn"
+    const val notAvailableToYou = "Not available to you"
     const val insideEmpire = "Have this tile inside your empire"
 
     @Pure
     fun notEnough(amount: Int, statOrResource: String, available: Int) =
         "Needs [$amount] [$statOrResource], you have [$available]"
+
+    @Pure
+    fun outOfRange(distance: Int, range: Int) = "[$distance] tiles away, but the range is [$range]"
 
     @Readonly
     fun getMovementProblem(unit: MapUnit): String? = if (unit.hasMovement()) null else noMovement

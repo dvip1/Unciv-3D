@@ -64,6 +64,7 @@ abstract class LoadOrSaveScreen(
 
     companion object : Helpers {
         private const val searchMinSaves = 10
+        internal const val selectSaveFirst = "Select a saved game first"
         internal const val saveToClipboardErrorMessage = "Could not save game to clipboard!"
     }
 
@@ -82,7 +83,7 @@ abstract class LoadOrSaveScreen(
         showAutosavesCheckbox.keyShortcuts.add(ctrlA) { showAutosavesCheckbox.toggle() }
         showAutosavesCheckbox.addTooltip(ctrlA)
 
-        deleteSaveButton.disable()
+        deleteSaveButton.disable(selectSaveFirst)
         deleteSaveButton.onActivation { onDeleteClicked() }
         deleteSaveButton.keyShortcuts.add(KeyCharAndCode.DEL)
         deleteSaveButton.addTooltip(KeyCharAndCode.DEL)
@@ -123,7 +124,7 @@ abstract class LoadOrSaveScreen(
 
     open fun resetWindowState() {
         updateShownSaves(showAutosavesCheckbox.isChecked)
-        deleteSaveButton.disable()
+        deleteSaveButton.disable(selectSaveFirst)
         descriptionLabel.setText("")
     }
 

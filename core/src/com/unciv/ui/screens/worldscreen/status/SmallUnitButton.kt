@@ -1,7 +1,9 @@
 package com.unciv.ui.screens.worldscreen.status
 
+import com.unciv.GUI
 import com.unciv.models.translations.tr
 import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.components.extensions.isEnabled
 import com.unciv.ui.components.extensions.setSize
 import com.unciv.ui.components.input.KeyboardBinding
@@ -47,8 +49,11 @@ class SmallUnitButton(
             && nextTurnButton.isNextUnitAction()
             && worldScreen.bottomUnitTable.selectedUnit != null
         statusButtons.smallUnitButton = if (visible) this else null
-        isEnabled = visible && nextTurnButton.isEnabled
-            && worldScreen.bottomUnitTable.selectedUnit?.run { due && isIdle() } == true
+        enableUnless(nextTurnButton.problem ?: when {
+            !nextTurnButton.isEnabled -> GUI.notYourTurn
+            worldScreen.bottomUnitTable.selectedUnit?.run { due && isIdle() } == true -> null
+            else -> "This unit isn't waiting for orders"
+        })
         pack()
     }
 

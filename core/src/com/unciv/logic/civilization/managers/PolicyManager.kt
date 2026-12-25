@@ -2,6 +2,8 @@ package com.unciv.logic.civilization.managers
 
 import com.unciv.logic.IsPartOfGameInfoSerialization
 import com.unciv.logic.civilization.Civilization
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems.notAvailableToYou
 import com.unciv.models.ruleset.Policy
 import com.unciv.models.ruleset.Policy.PolicyBranchType
 import com.unciv.models.ruleset.PolicyBranch
@@ -237,6 +239,23 @@ class PolicyManager : IsPartOfGameInfoSerialization {
         return true
     }
 
+
+    /** Tells the player why [policy] can't be adopted right now, `null` if it can - see [isAdoptable] and [canAdoptPolicy] */
+    @Readonly
+    fun getAdoptionProblem(policy: Policy): String? {
+        if (isAdopted(policy.name)) return "Already adopted"
+        if (policy.policyBranchType == PolicyBranchType.BranchComplete) return "Adopted once all policies of this branch are"
+        val branchEra = policy.branch.era
+        if (civInfo.gameInfo.ruleset.eras[branchEra]!!.eraNumber > civInfo.getEraNumber()) return "Unlocked at the [$branchEra]"
+        val missingPolicy = policy.requires!!.firstOrNull { !isAdopted(it) }
+        if (missingPolicy != null) return "Adopt [$missingPolicy] first"
+        if (!isAdoptable(policy)) return notAvailableToYou
+        if (canAdoptPolicy()) return null
+        val cultureNeeded = getCultureNeededForNextPolicy()
+        if (freePolicies == 0 && storedCulture < cultureNeeded)
+            return UnitActionProblems.notEnough(cultureNeeded, "Culture", storedCulture)
+        return notAvailableToYou
+    }
 
     fun adopt(policy: Policy, branchCompletion: Boolean = false) {
 

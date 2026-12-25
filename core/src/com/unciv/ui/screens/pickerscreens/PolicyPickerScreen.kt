@@ -8,6 +8,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.Cell
 import com.badlogic.gdx.scenes.scene2d.ui.Image
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.utils.Align
+import com.unciv.GUI
 import com.unciv.logic.civilization.Civilization
 import com.unciv.models.TutorialTrigger
 import com.unciv.models.UncivSound
@@ -185,7 +186,7 @@ class PolicyPickerScreen(
         }
 
         if (!canChangeState)
-            rightSideButton.disable()
+            rightSideButton.disable(GUI.getChangeStateProblem() ?: GUI.notYourTurn)
 
         topTable.row()
 
@@ -259,7 +260,9 @@ class PolicyPickerScreen(
 
         rightSideButton.isVisible = !viewingCiv.policies.isAdopted(policy.name)
         if (!policy.isPickable(viewingCiv, canChangeState)) {
-            rightSideButton.disable()
+            rightSideButton.disable(GUI.getChangeStateProblem()
+                ?: viewingCiv.policies.getAdoptionProblem(policy)
+                ?: GUI.notYourTurn)
         } else {
             rightSideButton.enable()
         }

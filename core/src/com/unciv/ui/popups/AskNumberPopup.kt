@@ -5,6 +5,7 @@ import com.badlogic.gdx.scenes.scene2d.Stage
 import com.badlogic.gdx.scenes.scene2d.ui.Button
 import com.badlogic.gdx.scenes.scene2d.ui.Image
 import com.badlogic.gdx.scenes.scene2d.ui.Table
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.components.extensions.isEnabled
 import com.unciv.ui.components.widgets.UncivTextField
 import com.unciv.ui.components.input.onChange
@@ -90,7 +91,12 @@ class AskNumberPopup(
         equalizeLastTwoButtonWidths()
 
         valueField.onChange {
-            okButton.isEnabled = valueField.intValue?.let { it in bounds } == true
+            val value = valueField.intValue
+            okButton.enableUnless(when {
+                value == null -> "Enter a number first"
+                value !in bounds -> "Enter a number between [${bounds.first}] and [${bounds.last}]"
+                else -> null
+            })
         }
 
         keyboardFocus = valueField
