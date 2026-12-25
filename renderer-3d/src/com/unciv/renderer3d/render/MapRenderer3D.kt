@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.GL30
 import com.badlogic.gdx.graphics.Mesh
+import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.graphics.VertexAttribute
 import com.badlogic.gdx.graphics.VertexAttributes.Usage
@@ -15,6 +16,7 @@ import com.badlogic.gdx.math.Frustum
 import com.badlogic.gdx.math.Vector3
 import com.badlogic.gdx.utils.Disposable
 import com.unciv.models.metadata.GameSettings
+import com.unciv.renderer3d.map.ClimateGrid
 import com.unciv.renderer3d.map.HexGeometry
 import com.unciv.renderer3d.map.RenderMap
 import com.unciv.renderer3d.terrain.ChunkData
@@ -131,6 +133,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
 
     fun setMap(map: RenderMap) {
         reset(map.wrapColumns)
+        setClimate(map)
         val mesher = ChunkMesher(map)
         for (hexes in mesher.chunks().values) chunks += upload(mesher.build(hexes))
         for (data in mesher.buildParchment()) chunks += upload(data)
@@ -323,6 +326,35 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
         shader.sampler("u_groundRelief", 4) { textures.groundRelief.bind(it) }
         shader.sampler("u_props", 3) { textures.props.bind(it) }
         overlays.bind(shader, 5)
+        climate.let { grid ->
+            if (grid != null) shader.sampler("u_climate", 6) { climateTexture!!.bind(it) } else shader.sampler("u_climate", 6) { textures.black.bind(it) }
+            if (shader.has("u_climateArea")) shader.setUniformf("u_climateArea", grid?.x ?: 0f, grid?.y ?: 0f, 1 / (grid?.width ?: 1f), 1 / (grid?.height ?: 1f))
+        }
+        Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0)
+    }
+
+    private var climate: ClimateGrid? = null
+    private var climateTexture: Texture? = null
+    private var climateHash = 0
+
+    /** For light and haze by region */
+    fun setClimate(map: RenderMap) {
+        val hash = ClimateGrid.hash(map)
+        if (hash == climateHash) return
+        climateHash = hash
+        climateTexture?.dispose()
+        climateTexture = null
+        val grid = ClimateGrid.of(map)
+        climate = grid
+        if (grid == null) return
+        val pixmap = Pixmap(grid.columns, grid.rows, Pixmap.Format.RGBA8888)
+        pixmap.pixels.put(grid.pixels)
+        pixmap.pixels.position(0)
+        climateTexture = Texture(pixmap).apply {
+            setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
+            setWrap(if (grid.wraps) Texture.TextureWrap.Repeat else Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge)
+        }
+        pixmap.dispose()
     }
 
     /** Calls [draw] for each copy of each chunk in sight, having set its offset */
@@ -502,6 +534,7 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
         units.dispose()
         effects.dispose()
         cascades.dispose()
+        climateTexture?.dispose()
         textures.dispose()
         overlays.dispose()
         screenTriangle.dispose()

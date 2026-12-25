@@ -58,7 +58,28 @@ vec3 fogOfWar(vec3 color, float fog) {
     return mix(color, muted, smoothstep(0.25, 0.75, fog));
 }
 
+uniform sampler2D u_climate; // warm, humid, cold, see ClimateGrid
+uniform vec4 u_climateArea;  // map plane position of its corner, 1 / its size
+vec3 climate = vec3(-1.0);
+
+// Warm light in deserts, crisp and cool in the snow, vapor between the trees of jungles
+vec3 regional(vec3 color, vec3 position) {
+    if (climate.x < 0.0) climate = textureLod(u_climate, (vec2(position.x, -position.z) - u_climateArea.xy) * u_climateArea.zw, 0.0).rgb;
+    color *= mix(vec3(1.0), vec3(1.09, 1.01, 0.88), climate.r);
+    if (climate.b > 0.01) {
+        // Deeper, bluer shadows. White stays as it is, or drifts would lose their shape.
+        color *= mix(vec3(1.0), mix(vec3(0.74, 0.84, 1.02), vec3(0.96, 0.985, 1.01), smoothstep(0.05, 0.55, luma(color))), climate.b);
+    }
+    if (climate.g > 0.01) {
+        float drift = textureLod(u_noise, vec2(position.x, -position.z) * 0.037 + u_clouds.xy * 5.0, 1.0).g;
+        float vapor = climate.g * (0.08 + 0.36 * smoothstep(0.38, 0.72, drift)) * exp(-max(position.y - 0.15, 0.0) * 1.6);
+        color = mix(color, vec3(0.34, 0.41, 0.36), vapor);
+    }
+    return color;
+}
+
 vec3 finish(vec3 color, vec3 position) {
+    color = regional(color, position);
     color = max(mix(vec3(luma(color)), color, u_saturation), 0.0);
     float distance = max(length(u_cameraPosition - position) - u_hazeStart, 0.0);
     return mix(color, u_haze.rgb, 1.0 - exp(-distance * u_haze.a));

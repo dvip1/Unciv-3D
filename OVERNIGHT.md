@@ -19,6 +19,7 @@
   | far | 1465 -> 987 | 3.86M -> 2.05M | 3.1 -> 1.7 ms | 255 -> 149 KB |
 
   Hot spots fixed: all units of the map were drawn in every pass (525,000 triangles); working units changed their data each frame, so both shadow maps were drawn each frame; the ground's height below every figure was computed anew each frame (a quarter to a third of all CPU time); trees kept full detail up to a distance where nobody sees it. Heap: 68 MB. Building all 96 chunks takes 10.7 s on one thread (median 108 ms each), spread over background threads. A map update without changes takes 6 to 7 ms. CPU times vary by some 10% between runs, and other programs were running.
+- **6. Light by region**: warm light in deserts, deeper and bluer shadows in the snow, drifting vapor between the trees of jungles, on everything that stands there. A small blurred texture of the explored tiles (`ClimateGrid`); unexplored ones count as temperate, so it tells nothing about them. Pictures: `docs/polish/regions.jpg`, before on the left. Terrain transitions and cliffs were not touched.
 
 ## Morning report
 

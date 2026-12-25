@@ -98,6 +98,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         } else if (newSnapshot.hasSameContent(snapshot)) return
         snapshot = newSnapshot
         scheduler.setMap(newSnapshot)
+        renderer.setClimate(newSnapshot)
         nextField.request(newSnapshot)
     }
 

@@ -63,6 +63,9 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
         View("4-mountains-yaw", 10, 13, 0.25f, 0.5f),
         View("5-fog-edge", 15, 11, 0.45f),
         View("6-coast", 4, 5, 0.2f),
+        View("7-jungle", 6, 5, 0.45f),
+        View("8-snow", 9, 17, 0.45f),
+        View("9-desert", 13, 5, 0.45f),
     )
 
     private val shaderDir = System.getProperty("renderer3d.shaderDir")?.let { File(it) }?.takeIf { it.isDirectory }
