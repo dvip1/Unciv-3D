@@ -1,5 +1,6 @@
 ﻿package com.unciv.ui.screens.mainmenuscreen
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.Touchable
@@ -99,14 +100,14 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
         binding: KeyboardBinding,
         function: () -> Unit
     ): Table {
-        val table = Table().pad(15f, 30f, 15f, 30f)
+        val table = if (Hud3D.isActive) Table().pad(9f, 18f, 9f, 18f) else Table().pad(15f, 30f, 15f, 30f)
         table.background = skinStrings.getUiBackground(
             "MainMenuScreen/MenuButton",
             skinStrings.roundedEdgeRectangleShape,
             skinStrings.skinConfig.baseColor
         )
-        table.add(ImageGetter.getImage(icon)).size(50f).padRight(20f)
-        table.add(text.toLabel(fontSize = 30, alignment = Align.left)).expand().left().minWidth(200f)
+        table.add(ImageGetter.getImage(icon)).size(if (Hud3D.isActive) 32f else 50f).padRight(if (Hud3D.isActive) 14f else 20f)
+        table.add(text.toLabel(fontSize = if (Hud3D.isActive) 22 else 30, alignment = Align.left)).expand().left().minWidth(200f)
             .padTopDescent()
 
         table.touchable = Touchable.enabled
@@ -148,8 +149,8 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
         if (game.settings.tileSet in TileSetCache)
             startBackgroundMapGeneration()
 
-        val column1 = Table().apply { defaults().pad(10f).fillX() }
-        val column2 = if (singleColumn) column1 else Table().apply { defaults().pad(10f).fillX() }
+        val column1 = Table().apply { defaults().pad(if (Hud3D.isActive) 6f else 10f).fillX() }
+        val column2 = if (singleColumn) column1 else Table().apply { defaults().pad(if (Hud3D.isActive) 6f else 10f).fillX() }
 
         if (game.files.autosaves.autosaveExists()) {
             val resumeTable = getMenuButton("Resume","OtherIcons/Resume", KeyboardBinding.Resume)

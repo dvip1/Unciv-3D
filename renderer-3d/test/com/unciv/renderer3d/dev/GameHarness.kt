@@ -60,6 +60,7 @@ import kotlin.system.exitProcess
  * `--sound` with sounds at their usual volumes, `--hud[=language]` for just the user interface in several window sizes,
  * `--late` for a huge map late in the game, with counts of draw calls and the time spent outside of drawing,
  * `--city` for everything the city screen can do,
+ * `--screens` for pictures of the other screens,
  * `--soak[=50]` for whether memory grows over that many turns
  */
 object GameHarness {
@@ -258,6 +259,7 @@ object GameHarness {
         checkClicks()
         if ("hud" in options) return captureHud(options.getValue("hud"))
         if ("city" in options) return CityCheck.play()
+        if ("screens" in options) return ScreensCheck.play()
         if ("soak" in options) return soak(options.getValue("soak").toIntOrNull() ?: 50)
         checkMoveAndCity()
         repeat(options["turns"]?.toInt() ?: 5) { nextTurn() }

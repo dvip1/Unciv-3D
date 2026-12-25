@@ -1,5 +1,7 @@
 package com.unciv.ui.screens.civilopediascreen
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
+import com.unciv.ui.screens.worldscreen.hud3d.PanelShape
 import com.badlogic.gdx.Input
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.Actor
@@ -293,10 +295,10 @@ class CivilopediaScreen private constructor(
         val newEntryIndex = linkedMapOf<String, CivilopediaEntry>()
         flavourTable.clear()
 
-        for (button in categoryToButtons.values) button.button.color = Color.WHITE
+        for (button in categoryToButtons.values) Hud3D.markSelected(button.button, false)
         val buttonInfo = categoryToButtons[category]
             ?: return        // defense against being passed a bad selector
-        buttonInfo.button.color = Color.BLUE
+        Hud3D.markSelected(buttonInfo.button, true)
         buttonTableScroll.scrollX = buttonInfo.x + (buttonInfo.width - buttonTableScroll.width) / 2
 
         val entries = categoryToEntries[category]!!
@@ -325,7 +327,7 @@ class CivilopediaScreen private constructor(
                     entryButton.add(entry.image).padLeft(20f).padRight(10f)
                 else
                     entryButton.add(entry.image).padLeft(10f)
-            entryButton.left().add(entry.name.toLabel(Color.WHITE, 25, hideIcons = true)).pad(10f)
+            entryButton.left().add(entry.name.toLabel(Color.WHITE, if (Hud3D.isActive) 18 else 25, hideIcons = true)).pad(if (Hud3D.isActive) 4f else 10f)
             entryButton.onClick { navigateEntry(entry) }
             entryButton.name = entry.name  // mark button so updateEntry can color the selected one
 
@@ -335,7 +337,7 @@ class CivilopediaScreen private constructor(
                 currentSubCategory = entry.subCategory
             }
 
-            entrySelectTable.add(entryButton).height(75f).growX()
+            entrySelectTable.add(entryButton).height(if (Hud3D.isActive) 46f else 75f).growX()
             entrySelectTable.row()
             newEntryIndex[entry.name] = entry
         }
@@ -374,7 +376,8 @@ class CivilopediaScreen private constructor(
             flavourTable.isVisible = false
         }
         entrySelectTable.children.forEach {
-            it.color = if (it.name == entry.name) Color.BLUE else Color.WHITE
+            if (!Hud3D.isActive) it.color = if (it.name == entry.name) Color.BLUE else Color.WHITE
+            else (it as? Table)?.background = (if (it.name == entry.name) PanelShape.ButtonSelected else PanelShape.Header).create()
         }
     }
 

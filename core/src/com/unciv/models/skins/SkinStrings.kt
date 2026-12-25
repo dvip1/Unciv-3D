@@ -5,9 +5,11 @@ import com.badlogic.gdx.scenes.scene2d.utils.NinePatchDrawable
 import com.unciv.UncivGame
 import com.unciv.ui.images.ImageGetter
 
-open class SkinStrings(skin: String = UncivGame.Current.settings.skin) {
+open class SkinStrings(
+    skin: String = UncivGame.Current.settings.skin,
+    val skinConfig: SkinConfig = SkinCache[skin] ?: SkinConfig()
+) {
     private val skinLocation = "Skins/$skin/"
-    val skinConfig = SkinCache[skin] ?: SkinConfig()
     private val fallbackSkinLocation = if (skinConfig.fallbackSkin != null) "Skins/${skinConfig.fallbackSkin}/" else null
     private val fallbackSkinConfig = SkinCache[skinConfig.fallbackSkin]
 
@@ -97,7 +99,7 @@ open class SkinStrings(skin: String = UncivGame.Current.settings.skin) {
         return ImageGetter.getNinePatch(fallbackLocation, fallbackTint)
     }
 
-    fun getUIColor(path: String, default: Color? = null) =
+    open fun getUIColor(path: String, default: Color? = null) =
             skinConfig.skinVariants[path]?.tint
                 ?: default
                 ?: skinConfig.clearColor
