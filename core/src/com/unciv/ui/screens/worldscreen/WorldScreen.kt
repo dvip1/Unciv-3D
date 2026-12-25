@@ -1,6 +1,7 @@
 package com.unciv.ui.screens.worldscreen
 
 import com.badlogic.gdx.scenes.scene2d.Actor
+import com.unciv.ui.screens.worldscreen.hud3d.ContextualDrawer
 import com.unciv.ui.screens.worldscreen.hud3d.HudLayout3D
 import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.Application
@@ -208,6 +209,23 @@ class WorldScreen(
             TurnRecapSessionCache.getOrCapture(viewingCiv, consumeInformational).first
         } else emptyList()
     internal val turnRecapTable = TurnRecapTable(this)
+    internal var activeContextualDrawer: ContextualDrawer? = null
+        private set
+
+    fun openContextualDrawer(drawer: ContextualDrawer) {
+        closeContextualDrawer()
+        activeContextualDrawer = drawer
+        notificationsScroll.isVisible = false
+        stage.addActor(drawer)
+        drawer.positionOnStage()
+        drawer.toFront()
+    }
+
+    fun closeContextualDrawer() {
+        activeContextualDrawer?.remove()
+        activeContextualDrawer = null
+        notificationsScroll.isVisible = uiEnabled
+    }
 
     private var nextTurnUpdateJob: Job? = null
 
@@ -391,7 +409,12 @@ class WorldScreen(
         statusButtons.isVisible = uiEnabled
         techPolicyAndDiplomacy.isVisible = uiEnabled
         tutorialTaskTable.isVisible = uiEnabled
-        if (!uiEnabled) turnRecapTable.isVisible = false
+        if (!uiEnabled) {
+            turnRecapTable.isVisible = false
+            activeContextualDrawer?.isVisible = false
+        } else {
+            activeContextualDrawer?.isVisible = true
+        }
         bottomTileInfoTable.isVisible = uiEnabled
         unitActionsTable.isVisible = uiEnabled
         notificationsScroll.isVisible = uiEnabled
@@ -524,6 +547,14 @@ class WorldScreen(
             tutorialVisible = tutorialTaskTable.isVisible && tutorialTaskTable.hasChildren(),
             tutorialBottomY = if (tutorialTaskTable.isVisible) tutorialTaskTable.y else null
         )
+        activeContextualDrawer?.let { drawer ->
+            if (!drawer.isStillValid()) {
+                closeContextualDrawer()
+            } else if (uiEnabled) {
+                notificationsScroll.isVisible = false
+                drawer.positionOnStage()
+            }
+        }
     }
 
     internal fun pruneInvalidTradeRequests() {
@@ -674,6 +705,7 @@ class WorldScreen(
 
     fun nextTurn() {
         if (isNextTurnUpdateRunning()) return
+        closeContextualDrawer()
         mapHolder.invalidateMovementPreviews()
         isPlayersTurn = false
         shouldUpdate = true
@@ -926,6 +958,13 @@ class WorldScreen(
     }
 
     private fun backButtonAndESCHandler() {
+
+        // Close visible contextual drawer first (do not intercept ESC if UI is hidden via ToggleUI)
+        if (activeContextualDrawer?.isVisible == true) {
+            closeContextualDrawer()
+            shouldUpdate = true
+            return
+        }
 
         // Deselect Unit
         if (bottomUnitTable.selectedUnit != null) {

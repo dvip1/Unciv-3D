@@ -11,6 +11,7 @@ import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.ui.screens.basescreen.RecreateOnResize
 import com.unciv.ui.screens.overviewscreen.EmpireOverviewCategories.EmpireOverviewTabState
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.unciv.view.CivView
 
 class EmpireOverviewScreen(
@@ -18,9 +19,9 @@ class EmpireOverviewScreen(
     defaultCategory: EmpireOverviewCategories? = null,
     selection: String = ""
 ) : BaseScreen(), RecreateOnResize {
-    // 50 normal button height + 2*10 topTable padding + 2 Separator + 2*5 centerTable padding
-    // Since a resize recreates this screen this should be fine as a val
-    internal val centerAreaHeight = stage.height - 82f
+    private val hasFrame = MenuFrame.isFor(this)
+    // 50 normal button height + 2*10 topTable padding + 2 Separator + 2*5 centerTable padding (+ MenuFrame title height when framed)
+    internal val centerAreaHeight = stage.height - (if (hasFrame) 82f + MenuFrame.TITLE_HEIGHT else 82f)
 
     private val tabbedPager: TabbedPager
     private val pageObjects = HashMap<EmpireOverviewCategories, EmpireOverviewTab>()
@@ -66,11 +67,19 @@ class EmpireOverviewScreen(
         }
         persistState.update(pageObjects)
 
-        val closeButton = getCloseButton { game.popScreen() }
-        tabbedPager.decorateHeader(closeButton)
+        if (hasFrame) {
+            val panel = MenuFrame.createPanel()
+            panel.setFillParent(true)
+            MenuFrame.addTitle(panel, "Empire Overview") { game.popScreen() }
+            panel.add(tabbedPager).grow()
+            stage.addActor(panel)
+        } else {
+            val closeButton = getCloseButton { game.popScreen() }
+            tabbedPager.decorateHeader(closeButton)
 
-        tabbedPager.setFillParent(true)
-        stage.addActor(tabbedPager)
+            tabbedPager.setFillParent(true)
+            stage.addActor(tabbedPager)
+        }
 
         globalShortcuts.add(KeyboardBinding.Civilopedia) { openCivilopedia() }
    }

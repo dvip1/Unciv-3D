@@ -27,6 +27,7 @@ import com.unciv.ui.screens.basescreen.RecreateOnResize
 import com.unciv.ui.screens.newgamescreen.NewGameScreen
 import com.unciv.ui.screens.pickerscreens.PickerScreen
 import com.unciv.ui.screens.worldscreen.WorldScreen
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import yairm210.purity.annotations.Readonly
 import java.util.EnumSet
 
@@ -37,7 +38,16 @@ class VictoryScreen(
     private val music get() = UncivGame.Current.musicController
     private val gameInfo = worldScreen.gameInfo
     private val playerCiv = worldScreen.selectedGameView.civView.getCiv()
-    private val tabs = TabbedPager(separatorColor = Color.WHITE, shortcutScreen = this)
+    private val hasFrame = MenuFrame.isFor(this)
+    private val tabsHeight = (stage.height - MenuFrame.TITLE_HEIGHT - 150f - 58f).coerceAtLeast(200f)
+    private val tabs = TabbedPager(
+        minimumWidth = if (hasFrame) stage.width else 0f,
+        maximumWidth = if (hasFrame) stage.width else 0f,
+        minimumHeight = if (hasFrame) tabsHeight else 0f,
+        maximumHeight = if (hasFrame) tabsHeight else 0f,
+        separatorColor = Color.WHITE,
+        shortcutScreen = this
+    )
 
     internal class CivWithStat(val civ: Civilization, val value: Int) {
         constructor(civ: Civilization, category: RankingType) : this(civ, civ.getStatForRanking(category))
@@ -147,8 +157,8 @@ class VictoryScreen(
         }
         val difficultyLabel = "{Difficulty}: {${gameInfo.difficulty}}".toLabel()
         val neededSpace = topRightPanel.width.coerceAtLeast(difficultyLabel.width) * 2 + tabs.getHeaderPrefWidth()
-        if (neededSpace > stage.width) {
-            // Let additions take part in TabbedPager's header scrolling
+        if (hasFrame || neededSpace > stage.width) {
+            // Let additions take part in TabbedPager's header scrolling (and keep inside MenuFrame cleanly)
             tabs.decorateHeader(difficultyLabel, leftSide = true, fixed = false)
             tabs.decorateHeader(topRightPanel, leftSide = false, fixed = false)
             tabs.headerScroll.fadeScrollBars = false
@@ -159,6 +169,19 @@ class VictoryScreen(
             topRightPanel.setPosition(stage.width - 10f, panelY, Align.right)
             stage.addActor(difficultyLabel)
             difficultyLabel.setPosition(10f, panelY, Align.left)
+        }
+
+        if (hasFrame) {
+            val isGameOver = gameInfo.victoryData != null || playerCiv.isDefeated()
+            MenuFrame.wrapPickerScreen(
+                this,
+                "Victory status",
+                keepBottomCloseButton = isGameOver
+            ) {
+                if (isGameOver) gameInfo.oneMoreTurnMode = true
+                game.popScreen()
+            }
+            tabs.selectPage(pageNumber)
         }
     }
 

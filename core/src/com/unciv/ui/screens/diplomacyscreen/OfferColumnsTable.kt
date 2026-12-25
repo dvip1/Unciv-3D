@@ -11,6 +11,7 @@ import com.unciv.ui.components.extensions.surroundWithCircle
 import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.popups.AskNumberPopup
 import com.unciv.ui.screens.basescreen.BaseScreen
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.unciv.view.ForeignCivView
 import com.unciv.view.TradeView
 
@@ -43,18 +44,54 @@ class OfferColumnsTable(
         }
     }
 
-    private val ourAvailableOffersTable = OffersListScroll("OurAvail") {
-        offerClickImplementation(it, false, tradeView.ourStagedOffers(), tradeView.theirStagedOffers(), ourCiv)
+    private fun adjustGoldOffer(offer: TradeOffer, delta: Int, stagedList: TradeOffersList, maxGold: Int) {
+        if (maxGold <= 0 && delta > 0) return
+        val existing = stagedList.firstOrNull { it.type == offer.type }
+        val currentAmount = existing?.amount ?: 0
+        val newAmount = (currentAmount + delta).coerceIn(0, maxGold.coerceAtLeast(0))
+        if (newAmount == currentAmount) return
+        if (newAmount == 0) {
+            if (existing != null) stagedList.remove(existing)
+        } else if (existing == null) {
+            stagedList.add(offer.copy(amount = newAmount))
+        } else {
+            existing.amount = newAmount
+        }
+        onChange()
     }
-    private val ourOffersTable = OffersListScroll("OurTrade") {
-        offerClickImplementation(it, true, tradeView.ourStagedOffers(), tradeView.theirStagedOffers(), ourCiv)
-    }
-    private val theirOffersTable = OffersListScroll("TheirTrade") {
-        offerClickImplementation(it, true, tradeView.theirStagedOffers(), tradeView.ourStagedOffers(), theirCiv)
-    }
-    private val theirAvailableOffersTable = OffersListScroll("TheirAvail") {
-        offerClickImplementation(it, false, tradeView.theirStagedOffers(), tradeView.ourStagedOffers(), theirCiv)
-    }
+
+    private val ourAvailableOffersTable = OffersListScroll(
+        "OurAvail",
+        onOfferClicked = { offerClickImplementation(it, false, tradeView.ourStagedOffers(), tradeView.theirStagedOffers(), ourCiv) },
+        onGoldDelta = { offer, delta ->
+            val max = if (offer.type == TradeOfferType.Gold) ourCiv.gold else ourCiv.getGoldPerTurn()
+            adjustGoldOffer(offer, delta, tradeView.ourStagedOffers(), max)
+        }
+    )
+    private val ourOffersTable = OffersListScroll(
+        "OurTrade",
+        onOfferClicked = { offerClickImplementation(it, true, tradeView.ourStagedOffers(), tradeView.theirStagedOffers(), ourCiv) },
+        onGoldDelta = { offer, delta ->
+            val max = if (offer.type == TradeOfferType.Gold) ourCiv.gold else ourCiv.getGoldPerTurn()
+            adjustGoldOffer(offer, delta, tradeView.ourStagedOffers(), max)
+        }
+    )
+    private val theirOffersTable = OffersListScroll(
+        "TheirTrade",
+        onOfferClicked = { offerClickImplementation(it, true, tradeView.theirStagedOffers(), tradeView.ourStagedOffers(), theirCiv) },
+        onGoldDelta = { offer, delta ->
+            val max = if (offer.type == TradeOfferType.Gold) theirCiv.gold else theirCiv.getGoldPerTurn()
+            adjustGoldOffer(offer, delta, tradeView.theirStagedOffers(), max)
+        }
+    )
+    private val theirAvailableOffersTable = OffersListScroll(
+        "TheirAvail",
+        onOfferClicked = { offerClickImplementation(it, false, tradeView.theirStagedOffers(), tradeView.ourStagedOffers(), theirCiv) },
+        onGoldDelta = { offer, delta ->
+            val max = if (offer.type == TradeOfferType.Gold) theirCiv.gold else theirCiv.getGoldPerTurn()
+            adjustGoldOffer(offer, delta, tradeView.theirStagedOffers(), max)
+        }
+    )
 
     init {
         defaults().pad(5f)
@@ -64,19 +101,27 @@ class OfferColumnsTable(
         val columnWidth = screen.getTradeColumnsWidth() - 20f // Subtract padding: ours and OffersListScroll's
 
         if (!isPortraitMode) {
+            // Budget vertical height explicitly so lower TradeTable buttons never clip inside MenuFrame
+            val contentHeight = if (MenuFrame.isFor(screen))
+                (screen.stage.height - MenuFrame.TITLE_HEIGHT - 175f).coerceAtLeast(220f)
+            else
+                (screen.stage.height - 140f).coerceAtLeast(240f)
+            val availableHeight = contentHeight * 0.56f
+            val stagedHeight = contentHeight * 0.44f
+
             // In landscape, arrange in 4 panels: ours left / theirs right ; items top / offers bottom.
             add("Our items".tr())
             add("[${theirCiv.civName}]'s items".tr()).row()
 
-            add(ourAvailableOffersTable).prefSize(columnWidth, screen.stage.height / 2)
-            add(theirAvailableOffersTable).prefSize(columnWidth, screen.stage.height / 2).row()
+            add(ourAvailableOffersTable).size(columnWidth, availableHeight)
+            add(theirAvailableOffersTable).size(columnWidth, availableHeight).row()
 
             addSeparator().height(2f)
 
             add("Our trade offer".tr())
             add("[${theirCiv.civName}]'s trade offer".tr()).row()
-            add(ourOffersTable).size(columnWidth, screen.stage.height / 3)
-            add(theirOffersTable).size(columnWidth, screen.stage.height / 3)
+            add(ourOffersTable).size(columnWidth, stagedHeight)
+            add(theirOffersTable).size(columnWidth, stagedHeight)
         } else {
             // In portrait, this will arrange the items lists vertically
             // and the offers still side-by-side below that

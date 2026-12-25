@@ -26,8 +26,8 @@ How things should look is in [Design](DESIGN.md).
 - [x] Pause menu, saving and loading, new game, main menu
 - [x] Game screen: responsive two-sided HUD (`HudLayout3D`), compact top bar with overflow for small commands, nothing floating
 - [ ] The 3D map behind the main menu
-- [ ] Technology tree and policies
-- [ ] Improvement, promotion and other pickers
-- [ ] Diplomacy and trade
-- [ ] Overview and victory screen
-- [ ] Civilopedia with the 3D models
+- [x] Technology tree and policies
+- [x] Improvement, promotion and other pickers
+- [x] Diplomacy and trade
+- [x] Overview and victory screen
+- [ ] Civilopedia with the 3D models (`MenuFrame` layout done; 3D model viewport deferred)

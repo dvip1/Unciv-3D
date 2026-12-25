@@ -37,6 +37,7 @@ import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.popups.ConfirmPopup
 import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.ui.screens.basescreen.RecreateOnResize
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.unciv.utils.Concurrency
 import yairm210.purity.annotations.Readonly
 import kotlin.math.abs
@@ -249,6 +250,19 @@ class PolicyPickerScreen(
         when (select) {
             in branches -> branchToGroup[select]?.toggle()
             in policyNameToButton -> pickPolicy(policyNameToButton[select]!!)
+        }
+
+        if (MenuFrame.isFor(this)) {
+            MenuFrame.wrapPickerScreen(this, "Social policies") { game.popScreen() }
+            if (topTable.height > scrollPane.height) {
+                val vScroll = min(0f, scrollPane.maxY / 2)
+                scrollPane.scrollY = vScroll
+            }
+            if (topTable.width > scrollPane.width) {
+                val hScroll = min(20f, scrollPane.maxX / 2)
+                scrollPane.scrollX = hScroll
+            }
+            scrollPane.updateVisualScroll()
         }
     }
 

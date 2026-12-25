@@ -7,6 +7,7 @@ import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.scenes.scene2d.ui.Image
 import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.Table
+import com.badlogic.gdx.scenes.scene2d.ui.TextField
 import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.utils.Align
 import com.unciv.Constants
@@ -26,14 +27,21 @@ import com.unciv.ui.components.extensions.disable
 import com.unciv.ui.components.extensions.surroundWithCircle
 import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.fonts.Fonts
+import com.unciv.ui.components.input.DispatcherVetoer
+import com.unciv.ui.components.input.KeyShortcutDispatcherVeto
 import com.unciv.ui.components.input.KeyboardBinding
 import com.unciv.ui.components.input.keyShortcuts
 import com.unciv.ui.components.input.onActivation
+import com.unciv.ui.components.input.onChange
 import com.unciv.ui.components.input.onClick
 import com.unciv.ui.components.input.onRightClick
 import com.unciv.ui.components.input.onDoubleClick
+import com.unciv.ui.components.widgets.UncivTextField
 import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.popups.ToastPopup
+import com.unciv.ui.screens.basescreen.BaseScreen
+import com.unciv.ui.screens.basescreen.RecreateOnResize
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.unciv.utils.Concurrency
 import yairm210.purity.annotations.Readonly
 import kotlin.math.abs
@@ -42,11 +50,12 @@ import kotlin.math.abs
 class TechPickerScreen(
     internal val civInfo: Civilization,
     centerOnTech: Technology? = null,
-) : PickerScreen() {
+) : PickerScreen(), RecreateOnResize {
 
     private val freeTechPick: Boolean = civInfo.tech.freeTechs != 0
     private val ruleset = civInfo.gameInfo.ruleset
-    private var techNameToButton = HashMap<String, TechButton>()
+    private var techNameToButton = LinkedHashMap<String, TechButton>()
+    private lateinit var searchIndex: List<Pair<Technology, String>>
     private var selectedTech: Technology? = null
     private var civTech: TechManager = civInfo.tech
     private var tempTechsToResearch: ArrayList<String>
@@ -119,6 +128,64 @@ class TechPickerScreen(
             if (firstAvailableTech != null)
                 centerOnTechnology(firstAvailableTech)
         }
+
+        if (MenuFrame.isFor(this)) {
+            buildSearchIndex()
+            val searchField = UncivTextField("Search technologies...").apply {
+                onChange { filterTechnologies(text) }
+            }
+            MenuFrame.wrapPickerScreen(this, "Technology Tree", extra = searchField) {
+                game.popScreen()
+            }
+        }
+    }
+
+    override fun recreate(): BaseScreen = TechPickerScreen(civInfo, selectedTech)
+
+    override fun getShortcutDispatcherVetoer(): DispatcherVetoer = { associatedActor ->
+        if (stage.keyboardFocus is TextField && associatedActor !is TextField)
+            KeyShortcutDispatcherVeto.DispatcherVetoResult.Skip
+        else KeyShortcutDispatcherVeto.DispatcherVetoResult.Accept
+    }
+
+    private fun buildSearchIndex() {
+        val unitsByTech = ruleset.units.values.groupBy { it.requiredTech }
+        val buildingsByTech = ruleset.buildings.values.groupBy { it.requiredTech }
+        val improvementsByTech = ruleset.tileImprovements.values.groupBy { it.techRequired }
+        val sortedTechs = ruleset.technologies.values.sortedWith(
+            compareBy<Technology>({ it.column?.columnNumber ?: Int.MAX_VALUE }, { it.row }, { it.name })
+        )
+        searchIndex = sortedTechs.map { tech ->
+            val blob = buildString {
+                append(tech.name.lowercase()).append(' ').append(tech.name.tr().lowercase())
+                for (u in unitsByTech[tech.name].orEmpty()) {
+                    append(' ').append(u.name.lowercase()).append(' ').append(u.name.tr().lowercase())
+                }
+                for (b in buildingsByTech[tech.name].orEmpty()) {
+                    append(' ').append(b.name.lowercase()).append(' ').append(b.name.tr().lowercase())
+                }
+                for (imp in improvementsByTech[tech.name].orEmpty()) {
+                    append(' ').append(imp.name.lowercase()).append(' ').append(imp.name.tr().lowercase())
+                }
+            }
+            tech to blob
+        }
+    }
+
+    private fun filterTechnologies(rawQuery: String) {
+        val query = rawQuery.trim().lowercase()
+        if (query.isEmpty()) {
+            for (button in techNameToButton.values) button.color.a = 1f
+            return
+        }
+        var firstMatch: Technology? = null
+        for ((tech, blob) in searchIndex) {
+            val button = techNameToButton[tech.name] ?: continue
+            val matched = blob.contains(query)
+            button.color.a = if (matched) 1f else 0.25f
+            if (matched && firstMatch == null) firstMatch = tech
+        }
+        if (firstMatch != null) centerOnTechnology(firstMatch)
     }
 
     override fun getCivilopediaRuleset() = ruleset
@@ -429,6 +496,11 @@ class TechPickerScreen(
         }
 
         val pathToTech = civTech.getRequiredTechsToDestination(tech)
+        if (pathToTech.size > 1) {
+            val totalTurns = civTech.turnsToTech(tech.name)
+            val queueLine = "${"Research queue".tr()}: ${pathToTech.joinToString(" -> ") { it.name.tr() }} ($totalTurns${Fonts.turn})\n\n"
+            descriptionLabel.setText(queueLine + tech.getDescription(civInfo))
+        }
         for (requiredTech in pathToTech) {
             val unavailableUniques = requiredTech.uniqueObjects.filter {
                 it.type == UniqueType.OnlyAvailable && !it.conditionalsApply(civInfo.state) ||

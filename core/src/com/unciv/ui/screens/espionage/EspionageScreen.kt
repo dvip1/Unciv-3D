@@ -38,6 +38,7 @@ import com.unciv.ui.popups.AnimatedMenuPopup
 import com.unciv.ui.popups.ConfirmPopup
 import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.ui.screens.worldscreen.WorldScreen
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import yairm210.purity.annotations.Pure
 import kotlin.collections.iterator
 
@@ -72,6 +73,7 @@ class EspionageScreen(val civInfo: Civilization, val worldScreen: WorldScreen) :
     private val manager get() = civInfo.espionageManager
 
     private val isPortrait: Boolean // To detect when a resize needs re-layout
+    private val hasFrame: Boolean
 
     init {
         spySelectionTable.defaults().space(10f)
@@ -91,16 +93,29 @@ class EspionageScreen(val civInfo: Civilization, val worldScreen: WorldScreen) :
             middlePanes.splitAmount = getPrefSplitAmount()
             false
         }
-        middlePanes.setFillParent(true)
-        stage.addActor(middlePanes)
-
+        hasFrame = MenuFrame.isFor(this)
         closeButton = getCloseButton {
             civInfo.cache.updateViewableTiles()
             game.popScreen()
         }
         closeButton.keyShortcuts.add(KeyCharAndCode.BACK)
-        positionCloseButton()
-        stage.addActor(closeButton)
+
+        if (hasFrame) {
+            val panel = MenuFrame.createPanel()
+            panel.setFillParent(true)
+            MenuFrame.addTitle(panel, "Espionage") {
+                civInfo.cache.updateViewableTiles()
+                game.popScreen()
+            }
+            panel.add(middlePanes).grow().minSize(0f)
+            stage.addActor(panel)
+            panel.validate()
+        } else {
+            middlePanes.setFillParent(true)
+            stage.addActor(middlePanes)
+            positionCloseButton()
+            stage.addActor(closeButton)
+        }
         globalShortcuts.add(KeyboardBinding.Civilopedia) { openCivilopedia("Tutorial/Espionage") }
     }
 
@@ -115,11 +130,11 @@ class EspionageScreen(val civInfo: Civilization, val worldScreen: WorldScreen) :
         closeButton.setPosition(stage.width - 10f, stage.height - 10f, Align.topRight)
     }
 
-    // Not using `RecreateOnResize` because this one is fine with resizes, exept we want to flip SplitPane arrangement for portrait
+    // Not using `RecreateOnResize` because this one is fine with resizes, except we want to flip SplitPane or MenuFrame threshold
     override fun resize(width: Int, height: Int) {
         super.resize(width, height)
-        positionCloseButton()
-        if (isPortrait() == isPortrait) return
+        if (!hasFrame) positionCloseButton()
+        if (isPortrait() == isPortrait && MenuFrame.isFor(this) == hasFrame) return
         game.replaceCurrentScreen { EspionageScreen(civInfo, worldScreen) }
     }
 

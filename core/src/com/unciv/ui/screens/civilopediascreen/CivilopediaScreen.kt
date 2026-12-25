@@ -1,6 +1,7 @@
 package com.unciv.ui.screens.civilopediascreen
 
 import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.unciv.ui.screens.worldscreen.hud3d.PanelShape
 import com.badlogic.gdx.Input
 import com.badlogic.gdx.graphics.Color
@@ -154,21 +155,36 @@ class CivilopediaScreen private constructor(
             game.popScreen()
         }
 
+        val hasFrame = MenuFrame.isFor(this)
         val topTable = Table()
         topTable.add(buttonTableScroll).growX()
         topTable.add(backButton).padLeft(10f)
         topTable.add(searchButton).padLeft(10f)
-        topTable.add(closeButton).padLeft(10f).padRight(10f)
+        if (!hasFrame) topTable.add(closeButton).padLeft(10f).padRight(10f)
+        else topTable.padRight(10f)
         topTable.width = stage.width
         topTable.layout()
 
         val entryTable = Table()
         val splitPane = SplitPane(topTable, entryTable, true, skin)
-        splitPane.splitAmount = topTable.prefHeight / stage.height
-        entryTable.height = stage.height - topTable.prefHeight
-        splitPane.setFillParent(true)
+        val contentHeight = if (hasFrame) (stage.height - MenuFrame.TITLE_HEIGHT).coerceAtLeast(200f) else stage.height
+        splitPane.splitAmount = topTable.prefHeight / contentHeight
+        entryTable.height = contentHeight - topTable.prefHeight
 
-        stage.addActor(splitPane)
+        if (hasFrame) {
+            val panel = MenuFrame.createPanel()
+            panel.setFillParent(true)
+            MenuFrame.addTitle(panel, "Civilopedia") {
+                updateCurrentHistoryScrollY()
+                game.popScreen()
+            }
+            panel.add(splitPane).grow().minSize(0f)
+            stage.addActor(panel)
+            panel.validate()
+        } else {
+            splitPane.setFillParent(true)
+            stage.addActor(splitPane)
+        }
 
         entrySelectScroll = ScrollPane(entrySelectTable)
         entrySelectTable.top()

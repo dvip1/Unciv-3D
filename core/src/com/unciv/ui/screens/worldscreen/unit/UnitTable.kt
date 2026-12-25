@@ -154,6 +154,7 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
     fun selectUnit(unitView: MapUnitView? = null, append: Boolean = false) {
         unitPresenter.selectUnit(unitView, append)
         presenter = if (unitPresenter.selectedUnits.isNotEmpty()) unitPresenter else summaryPresenter
+        worldScreen.closeContextualDrawer()
         worldScreen.mapHolder.invalidateMovementPreviews()
         resetUnitTable()
     }
@@ -161,11 +162,13 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
     fun selectSpy(spyView: SpyView?) {
         presenter = spyPresenter
         spyPresenter.selectSpy(spyView)
+        worldScreen.closeContextualDrawer()
         resetUnitTable()
     }
 
     fun citySelected(city: ForeignCityView): Boolean {
         presenter = cityPresenter
+        worldScreen.closeContextualDrawer()
         return cityPresenter.selectCity(city).also {
             resetUnitTable()
             worldScreen.shouldUpdate = true

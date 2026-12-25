@@ -35,6 +35,7 @@ import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.popups.ConfirmPopup
 import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.ui.screens.basescreen.RecreateOnResize
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.unciv.view.CivView
 import com.unciv.view.ForeignCivView
 import kotlin.math.floor
@@ -80,6 +81,7 @@ class DiplomacyScreen(
     }
 
     private val splitPane = SplitPaneCenteringLeftSide()
+    private val hasFrame = MenuFrame.isFor(this)
 
     private val closeButton = getCloseButton(closeButtonSize) { game.popScreen() }
 
@@ -94,11 +96,20 @@ class DiplomacyScreen(
 
         updateLeftSideTable(selectCiv)
 
-        splitPane.setFillParent(true)
-        stage.addActor(splitPane)
+        if (hasFrame) {
+            val panel = MenuFrame.createPanel()
+            panel.setFillParent(true)
+            MenuFrame.addTitle(panel, "Diplomacy") { game.popScreen() }
+            panel.add(splitPane).grow().minSize(0f)
+            stage.addActor(panel)
+            panel.validate()
+        } else {
+            splitPane.setFillParent(true)
+            stage.addActor(splitPane)
 
-        positionCloseButton()
-        stage.addActor(closeButton) // This must come after the split pane so it will be above, that the button will be clickable
+            positionCloseButton()
+            stage.addActor(closeButton) // This must come after the split pane so it will be above, that the button will be clickable
+        }
 
         if (selectCiv != null) {
             if (showTrade) {
@@ -106,6 +117,7 @@ class DiplomacyScreen(
                 if (selectTrade != null)
                     tradeTable.tradeView.setStagedTrade(selectTrade)
                 tradeTable.offerColumnsTable.update()
+                tradeTable.refreshButtons()
             } else
                 updateRightSide(selectCiv)
         }
@@ -222,10 +234,12 @@ class DiplomacyScreen(
         rightSideTable.clear()
         UncivGame.Current.musicController.chooseTrack(otherCiv.civName,
             MusicMood.peaceOrWar(viewingCiv.isAtWarWith(otherCiv)),MusicTrackChooserFlags.setSelectNation)
-        rightSideTable.add(ScrollPane(
+        val scroll = ScrollPane(
             if (otherCiv.isCityState) CityStateDiplomacyTable(this).getCityStateDiplomacyTable(otherCiv)
             else MajorCivDiplomacyTable(this).getMajorCivDiplomacyTable(otherCiv)
-        )).height(stage.height)
+        )
+        if (hasFrame) rightSideTable.add(scroll).grow().minSize(0f)
+        else rightSideTable.add(scroll).height(stage.height)
     }
 
     //region Major Civ Diplomacy

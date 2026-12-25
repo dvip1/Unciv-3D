@@ -12,6 +12,9 @@ import com.unciv.models.metadata.GameSettings
 import com.unciv.models.ruleset.unique.UniqueType
 import com.unciv.ui.screens.pickerscreens.ImprovementPickerScreen
 import com.unciv.ui.screens.pickerscreens.PromotionPickerScreen
+import com.unciv.ui.screens.worldscreen.hud3d.ContextualDrawer
+import com.unciv.ui.screens.worldscreen.hud3d.ImprovementDrawer
+import com.unciv.ui.screens.worldscreen.hud3d.PromotionDrawer
 import com.unciv.view.MapUnitView
 import com.unciv.view.hasMovement
 import com.unciv.view.isAirUnit
@@ -62,7 +65,12 @@ object UiOnlyUnitActions {
                 if (UncivGame.Current.settings.automaticPromotions == GameSettings.AutomaticPromotions.ForAllUnits) {
                     NextTurnAutomation.applyPromotions(unit)
                 } else {
-                    UncivGame.Current.pushScreen { PromotionPickerScreen(unit) }
+                    val worldScreen = GUI.getWorldScreen()
+                    if (ContextualDrawer.isSupported(worldScreen)) {
+                        worldScreen.openContextualDrawer(PromotionDrawer(worldScreen, unit))
+                    } else {
+                        UncivGame.Current.pushScreen { PromotionPickerScreen(unit) }
+                    }
                 }
             }.takeIf { unit.hasMovement() && unit.attacksThisTurn == 0 }
         )
@@ -154,10 +162,16 @@ object UiOnlyUnitActions {
                 else -> "Nothing can be built on this tile right now"
             },
             action = {
-                GUI.pushScreen { ImprovementPickerScreen(tile, unit) {
+                val worldScreen = GUI.getWorldScreen()
+                val onAccept: () -> Unit = {
                     if (GUI.getSettings().autoUnitCycle)
                         GUI.getWorldScreen().switchToNextUnit()
-                } }
+                }
+                if (ContextualDrawer.isSupported(worldScreen)) {
+                    worldScreen.openContextualDrawer(ImprovementDrawer(worldScreen, tile, unit, onAccept))
+                } else {
+                    GUI.pushScreen { ImprovementPickerScreen(tile, unit, onAccept) }
+                }
             }.takeIf { couldConstruct }
         )
     }

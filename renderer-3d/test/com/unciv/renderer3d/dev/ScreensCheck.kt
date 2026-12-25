@@ -11,6 +11,7 @@ import com.unciv.renderer3d.dev.GameHarness.world
 import com.unciv.ui.popups.options.OptionsPopup
 import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.ui.screens.diplomacyscreen.DiplomacyScreen
+import com.unciv.ui.screens.espionage.EspionageScreen
 import com.unciv.ui.screens.mainmenuscreen.MainMenuScreen
 import com.unciv.ui.screens.newgamescreen.NewGameScreen
 import com.unciv.ui.screens.overviewscreen.EmpireOverviewCategories
@@ -42,7 +43,10 @@ internal object ScreensCheck {
         for (category in EmpireOverviewCategories.entries) if (category.name in setOf("Cities", "Stats", "Units", "Resources", "Politics"))
             show("overview-${category.name}") { EmpireOverviewScreen(view, category) }
         show("diplomacy") { DiplomacyScreen(view) }
-        show("diplomacy-civ") { DiplomacyScreen(view, view.getKnownCivs().first { !it.isCityState }) }
+        val majorOther = view.getKnownCivs().first { !it.isCityState }
+        show("diplomacy-civ") { DiplomacyScreen(view, majorOther) }
+        show("diplomacy-trade") { DiplomacyScreen(view, majorOther, showTrade = true) }
+        show("espionage") { EspionageScreen(civ, world) }
         show("victory") { VictoryScreen(world) }
         onGL { world.openCivilopedia() }
         Thread.sleep(1200)

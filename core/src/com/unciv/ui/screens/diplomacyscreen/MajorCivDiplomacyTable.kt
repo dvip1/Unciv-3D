@@ -16,6 +16,7 @@ import com.unciv.models.translations.fillPlaceholders
 import com.unciv.models.translations.tr
 import com.unciv.ui.components.extensions.addSeparator
 import com.unciv.ui.components.extensions.disable
+import com.unciv.ui.components.extensions.setFontSize
 import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.extensions.toTextButton
 import com.unciv.ui.components.fonts.Fonts
@@ -128,6 +129,7 @@ class MajorCivDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
             tradeTable.tradeView.ourStagedOffers().add(peaceTreaty)
             tradeTable.offerColumnsTable.update()
             tradeTable.enableOfferButton(true)
+            tradeTable.refreshButtons()
         }
 
         if (diplomacyScreen.isNotPlayersTurn()) negotiatePeaceButton.disable(diplomacyScreen.getChangeStateProblem())
@@ -230,8 +232,33 @@ class MajorCivDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
             if (modifier.value > 0) text += "+"
             val roundedValue = modifier.value.roundToInt()
             text += roundedValue
+            val perTurnDelta = com.unciv.logic.civilization.diplomacy.DiplomacyTurnManager
+                .getModifierPerTurnDelta(otherCivDiplomacyManager, diplomaticModifier)
+            val hundredths = (perTurnDelta * 100f).roundToInt()
             val color = ModifierColor.getColor(roundedValue)
-            diplomacyModifiersTable.add(text.toLabel(color)).row()
+            if (hundredths != 0) {
+                val sign = if (hundredths > 0) "+" else "-"
+                val absH = abs(hundredths)
+                val whole = absH / 100
+                val frac = absH % 100
+                val deltaStr = when {
+                    frac == 0 -> "$sign$whole"
+                    frac % 10 == 0 -> "$sign$whole.${frac / 10}"
+                    else -> "$sign$whole.${if (frac < 10) "0$frac" else "$frac"}"
+                }
+                val row = Table()
+                row.add(text.toLabel(color))
+                val deltaLabel = com.badlogic.gdx.scenes.scene2d.ui.Label(
+                    " ($deltaStr${Fonts.turn})",
+                    com.unciv.ui.screens.basescreen.BaseScreen.skin
+                )
+                deltaLabel.color = Color.LIGHT_GRAY
+                deltaLabel.setFontSize(14)
+                row.add(deltaLabel).padLeft(4f)
+                diplomacyModifiersTable.add(row).row()
+            } else {
+                diplomacyModifiersTable.add(text.toLabel(color)).row()
+            }
         }
         return diplomacyModifiersTable
     }

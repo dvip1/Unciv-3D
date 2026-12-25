@@ -382,6 +382,82 @@ object DiplomacyTurnManager {
      */
     private const val SPEED_ADJUSTMENT_NORMALIZATION_FACTOR = 0.67f
 
+    /**
+     * Returns the exact signed per-turn delta applied to [modifier] on [diplomacyManager] at turn end
+     * (speed-adjusted), or `0f` if the modifier does not change per turn.
+     */
+    @Readonly
+    fun getModifierPerTurnDelta(diplomacyManager: DiplomacyManager, modifier: DiplomaticModifiers): Float = with(diplomacyManager) {
+        if (!hasModifier(modifier)) return 0f
+        val current = getModifier(modifier)
+        val speedScale = SPEED_ADJUSTMENT_NORMALIZATION_FACTOR / civInfo.gameInfo.speed.modifier
+
+        fun signedRevert(baseRate: Float): Float {
+            val step = (speedScale * baseRate).coerceAtMost(current.absoluteValue)
+            return if (current > 0f) -step else step
+        }
+
+        fun signedAccumulate(baseRate: Float, limit: Float): Float {
+            if (current >= limit) return 0f
+            return (speedScale * baseRate).coerceAtMost(limit - current)
+        }
+
+        return when (modifier) {
+            DiplomaticModifiers.YearsOfPeace ->
+                if (diplomaticStatus == DiplomaticStatus.Peace) signedAccumulate(0.5f, 30f)
+                else signedRevert(0.5f)
+            DiplomaticModifiers.OpenBorders -> {
+                var openBorders = 0
+                if (hasOpenBorders) openBorders += 1
+                if (otherCivDiplomacy().hasOpenBorders) openBorders += 1
+                if (openBorders > 0) signedAccumulate(openBorders / 8f, Float.MAX_VALUE)
+                else signedRevert(1 / 8f)
+            }
+            DiplomaticModifiers.DeclaredWarOnUs,
+            DiplomaticModifiers.BetrayedDeclarationOfFriendship,
+            DiplomaticModifiers.BetrayedPromiseToNotAttackOtherCiv,
+            DiplomaticModifiers.Denunciation,
+            DiplomaticModifiers.LiberatedCity -> signedRevert(1 / 8f)
+            DiplomaticModifiers.BetrayedDefensivePact -> signedRevert(1 / 16f)
+            DiplomaticModifiers.WarMongerer,
+            DiplomaticModifiers.RefusedToPromiseNotToAttackUs,
+            DiplomaticModifiers.BulliedProtectedMinor,
+            DiplomaticModifiers.AttackedProtectedMinor,
+            DiplomaticModifiers.StoleOurAlly -> signedRevert(1 / 2f)
+            DiplomaticModifiers.CapturedOurCities,
+            DiplomaticModifiers.RefusedToNotSettleCitiesNearUs,
+            DiplomaticModifiers.DestroyedProtectedMinor,
+            DiplomaticModifiers.UnacceptableDemands,
+            DiplomaticModifiers.StealingTerritory,
+            DiplomaticModifiers.DenouncedOurAllies,
+            DiplomaticModifiers.DenouncedOurEnemies,
+            DiplomaticModifiers.SpiedOnUs,
+            DiplomaticModifiers.GaveUsUnits -> signedRevert(1 / 4f)
+            DiplomaticModifiers.GaveUsGifts -> {
+                val giftLoss = when (relationshipLevel()) {
+                    RelationshipLevel.Ally -> 1f
+                    RelationshipLevel.Friend -> 1.5f
+                    RelationshipLevel.Favorable -> 2f
+                    RelationshipLevel.Neutral -> 2.5f
+                    RelationshipLevel.Competitor -> 5f
+                    RelationshipLevel.Enemy -> 7.5f
+                    RelationshipLevel.Unforgivable -> 10f
+                    else -> 2.5f
+                } * civInfo.gameInfo.ruleset.modOptions.constants.goldGiftDegradationMultiplier
+                val amountLost = (current.absoluteValue * giftLoss / 100f).coerceAtLeast(giftLoss / 5f)
+                signedRevert(amountLost)
+            }
+            DiplomaticModifiers.DeclarationOfFriendship ->
+                if (!hasFlag(DiplomacyFlags.DeclarationOfFriendship)) signedRevert(1 / 2f) else 0f
+            DiplomaticModifiers.DefensivePact ->
+                if (!hasFlag(DiplomacyFlags.DefensivePact)) signedRevert(1f) else 0f
+            else -> {
+                if (Demand.entries.any { it.betrayedPromiseDiplomacyModifier == modifier }) signedRevert(1 / 8f)
+                else 0f
+            }
+        }
+    }
+
     /** @param amount always positive, so you don't need to think about it */
     private fun DiplomacyManager.revertToZero(modifier: DiplomaticModifiers, amount: Float) {
         if (!hasModifier(modifier)) return

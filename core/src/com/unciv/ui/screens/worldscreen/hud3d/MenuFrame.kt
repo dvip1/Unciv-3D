@@ -10,6 +10,7 @@ import com.unciv.models.translations.tr
 import com.unciv.ui.components.extensions.addSeparator
 import com.unciv.ui.components.extensions.getCloseButton
 import com.unciv.ui.components.extensions.toLabel
+import com.unciv.ui.components.input.keyShortcuts
 import com.unciv.ui.components.widgets.UncivSlider
 import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.popups.options.OptionRow
@@ -20,6 +21,7 @@ import com.unciv.ui.screens.basescreen.BaseScreen
  *  and a line of buttons with the main one at the right.
  */
 internal object MenuFrame {
+    const val TITLE_HEIGHT = 65f
     private const val BUTTON_HEIGHT = 36f
     private const val BUTTON_WIDTH = 160f
     private const val SETUP_CONTROL_WIDTH = 225f
@@ -88,4 +90,34 @@ internal object MenuFrame {
     val sliderTipType get() = if (Hud3D.isActive) UncivSlider.TipType.None else UncivSlider.TipType.Permanent
 
     val secondaryText: Color = Color.valueOf("#b9c3cc")
+
+    /**
+     * Wraps a [PickerScreen][com.unciv.ui.screens.pickerscreens.PickerScreen]'s [pickerPane] inside a
+     * standard [MenuFrame] panel with title bar, optional search/header widget [extra], and prominent main button.
+     * Removes the duplicate bottom Close button and clears its `BACK` shortcut so `ESC` pops once.
+     */
+    fun wrapPickerScreen(
+        screen: com.unciv.ui.screens.pickerscreens.PickerScreen,
+        title: String,
+        extra: Actor? = null,
+        keepBottomCloseButton: Boolean = false,
+        onClose: () -> Unit = { screen.game.popScreen() }
+    ) {
+        if (!isFor(screen)) return
+        // Always clear bottom close button's BACK shortcut so ESC doesn't fire both title X and bottom Close
+        screen.closeButton.keyShortcuts.clear()
+        if (!keepBottomCloseButton) {
+            screen.closeButton.isVisible = false
+            screen.closeButton.remove()
+        }
+        screen.pickerPane.remove()
+        screen.pickerPane.setFillParent(false)
+        val panel = createPanel()
+        panel.setFillParent(true)
+        addTitle(panel, title, extra, onClose)
+        panel.add(screen.pickerPane).grow().minSize(0f)
+        screen.rightSideButton.style = getMainButtonStyle()
+        screen.stage.addActor(panel)
+        panel.validate()
+    }
 }

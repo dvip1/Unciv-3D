@@ -11,7 +11,9 @@ import com.unciv.logic.trade.TradeOfferType.*
 import com.unciv.logic.trade.TradeOffersList
 import com.unciv.models.ruleset.tile.ResourceSupplyList
 import com.unciv.models.translations.tr
+import com.unciv.ui.components.SmallButtonStyle
 import com.unciv.ui.components.extensions.disable
+import com.unciv.ui.components.extensions.toTextButton
 import com.unciv.ui.components.input.onClick
 import com.unciv.ui.components.widgets.ExpanderTab
 import com.unciv.ui.images.IconTextButton
@@ -28,7 +30,8 @@ import com.unciv.ui.components.widgets.AutoScrollPane as ScrollPane
  */
 class OffersListScroll(
     private val persistenceID: String,
-    private val onOfferClicked: (TradeOffer) -> Unit
+    private val onOfferClicked: (TradeOffer) -> Unit,
+    private val onGoldDelta: ((TradeOffer, Int) -> Unit)? = null
 ) : ScrollPane(null) {
     val table = Table(BaseScreen.skin).apply { defaults().pad(5f) }
 
@@ -128,10 +131,34 @@ class OffersListScroll(
                 else tradeButton.disable(getProblem(offer, ourCiv, theirCiv))
 
 
+                val isStagedList = persistenceID.endsWith("Trade")
+                val rowActor = if (onGoldDelta != null && offer.isTradable() &&
+                    (offer.type == Gold || offer.type == Gold_Per_Turn)
+                ) {
+                    val steps = when {
+                        isStagedList && offer.type == Gold -> listOf(-100, -10, 10, 100)
+                        isStagedList && offer.type == Gold_Per_Turn -> listOf(-5, -1, 1, 5)
+                        offer.type == Gold -> listOf(10, 100)
+                        else -> listOf(1, 5)
+                    }
+                    Table().apply {
+                        add(tradeButton).growX().row()
+                        val stepBar = Table().apply { defaults().pad(2f) }
+                        for (step in steps) {
+                            val label = if (step > 0) "+$step" else "$step"
+                            val stepBtn = label.toTextButton(SmallButtonStyle()).apply {
+                                onClick { onGoldDelta.invoke(offer, step) }
+                            }
+                            stepBar.add(stepBtn)
+                        }
+                        add(stepBar).padTop(2f)
+                    }
+                } else tradeButton
+
                 if (expanderTabs.containsKey(offerType))
-                    expanderTabs[offerType]!!.innerTable.add(tradeButton).row()
+                    expanderTabs[offerType]!!.innerTable.add(rowActor).row()
                 else
-                    table.add(tradeButton).row()
+                    table.add(rowActor).row()
             }
         }
         actor = table

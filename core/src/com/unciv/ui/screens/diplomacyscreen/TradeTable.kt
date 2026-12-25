@@ -2,6 +2,7 @@ package com.unciv.ui.screens.diplomacyscreen
 
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.unciv.Constants
+import com.unciv.logic.trade.TradeFairDealAssistant.FairDealStatus
 import com.unciv.logic.trade.TradeOfferType
 import com.unciv.models.translations.tr
 import com.unciv.ui.components.extensions.disable
@@ -9,6 +10,7 @@ import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.components.extensions.isEnabled
 import com.unciv.ui.components.extensions.toTextButton
 import com.unciv.ui.components.input.onClick
+import com.unciv.ui.popups.ToastPopup
 import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.view.CivView
 import com.unciv.view.ForeignCivView
@@ -16,7 +18,7 @@ import com.unciv.view.ForeignCivView
 class TradeTable(
     private val civ: CivView,
     private val otherCivilization: ForeignCivView,
-    diplomacyScreen: DiplomacyScreen
+    private val diplomacyScreen: DiplomacyScreen
 ): Table(BaseScreen.skin) {
     internal val tradeView = civ.getTradeView(otherCivilization)
     internal val offerColumnsTable = OfferColumnsTable(tradeView, diplomacyScreen, civ, otherCivilization) { onChange() }
@@ -25,6 +27,7 @@ class TradeTable(
 
     val offerTradeText = "{Offer trade}\n({They'll decide on their turn})"
     private val offerButton = offerTradeText.toTextButton()
+    private val fairDealButton = "Suggest fair deal".toTextButton()
 
     private val nothingToOffer get() = "Add something to the trade first"
 
@@ -75,6 +78,22 @@ class TradeTable(
             offerButton.setText("Retract offer".tr())
         }
 
+        fairDealButton.onClick {
+            if (!tradeView.canSuggestFairDeal()) return@onClick
+            val result = tradeView.suggestFairDeal()
+            when (result.status) {
+                FairDealStatus.Suggested -> {
+                    onChange()
+                    ToastPopup("Deal adjusted", diplomacyScreen)
+                }
+                FairDealStatus.AlreadyBalanced -> ToastPopup("Deal is already balanced", diplomacyScreen)
+                FairDealStatus.NoFairDealFound -> ToastPopup("No balanced deal found with available items", diplomacyScreen)
+                FairDealStatus.Unavailable -> Unit
+            }
+        }
+        updateFairDealButtonState()
+
+        lowerTable.add(fairDealButton)
         lowerTable.add(offerButton)
 
         lowerTable.pack()
@@ -83,11 +102,26 @@ class TradeTable(
         pack()
     }
 
+    fun refreshButtons() {
+        val isEmpty = tradeView.theirStagedOffers().size == 0 && tradeView.ourStagedOffers().size == 0
+        offerButton.enableUnless(if (isEmpty) nothingToOffer else null)
+        updateFairDealButtonState()
+    }
+
+    private fun updateFairDealButtonState() {
+        val isEmpty = tradeView.theirStagedOffers().size == 0 && tradeView.ourStagedOffers().size == 0
+        val reason = when {
+            diplomacyScreen.isNotPlayersTurn() -> diplomacyScreen.getChangeStateProblem()
+            else -> tradeView.getFairDealUnavailableReason()
+                ?: if (isEmpty) nothingToOffer else null
+        }
+        fairDealButton.enableUnless(reason)
+    }
+
     private fun onChange() {
         offerColumnsTable.update()
         retractOffer()
-        val isEmpty = tradeView.theirStagedOffers().size == 0 && tradeView.ourStagedOffers().size == 0
-        offerButton.enableUnless(if (isEmpty) nothingToOffer else null)
+        refreshButtons()
     }
 
     fun enableOfferButton(isEnabled: Boolean) {

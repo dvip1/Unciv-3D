@@ -2,6 +2,7 @@ package com.unciv.view
 
 import com.unciv.logic.civilization.Civilization
 import com.unciv.logic.trade.Trade
+import com.unciv.logic.trade.TradeFairDealAssistant
 import com.unciv.logic.trade.TradeLogic
 import com.unciv.logic.trade.TradeOffersList
 import com.unciv.logic.trade.TradeRequest
@@ -48,5 +49,23 @@ class TradeView(private val civ: Civilization, private val otherCiv: Civilizatio
         otherCiv.tradeRequests.removeAll { it.requestingCiv == civ.civID }
         civ.cache.updateCivResources()
         return true
+    }
+
+    @Readonly fun canSuggestFairDeal(): Boolean =
+        TradeFairDealAssistant.isAvailable(civ, otherCiv)
+
+    @Readonly fun getFairDealUnavailableReason(): String? =
+        TradeFairDealAssistant.getUnavailableReason(civ, otherCiv)
+
+    /**
+     * Computes and stages a balanced trade suggestion for single-player vs AI negotiations.
+     * Does not submit the trade automatically; normal submission and revalidation remain required.
+     */
+    fun suggestFairDeal(): TradeFairDealAssistant.FairDealResult {
+        val result = TradeFairDealAssistant.suggestFairDeal(civ, otherCiv, tradeLogic.currentTrade)
+        if (result.status == TradeFairDealAssistant.FairDealStatus.Suggested && result.suggestedTrade != null) {
+            tradeLogic.currentTrade.set(result.suggestedTrade)
+        }
+        return result
     }
 }
