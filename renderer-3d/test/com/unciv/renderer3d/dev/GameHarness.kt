@@ -58,6 +58,7 @@ import kotlin.system.exitProcess
  *
  * Options: `--data-dir=` (required, gets its own settings and saves), `--out=` (required), `--2d`, `--radius=12`, `--hotseat`, `--turns=5`,
  * `--sound` with sounds at their usual volumes, `--hud[=language]` for just the user interface in several window sizes,
+ * `--late` for a huge map late in the game, with counts of draw calls and the time spent outside of drawing,
  * `--soak[=50]` for whether memory grows over that many turns
  */
 object GameHarness {
@@ -113,7 +114,7 @@ object GameHarness {
 
     //region Helpers
 
-    private fun <T> onGL(action: () -> T): T {
+    internal fun <T> onGL(action: () -> T): T {
         val result = CompletableFuture<T>()
         val start = System.nanoTime()
         Gdx.app.postRunnable {
@@ -131,10 +132,10 @@ object GameHarness {
         throw IllegalStateException("Timed out waiting for $what")
     }
 
-    private val world get() = UncivGame.Current.worldScreen!!
-    private val map get() = world.mapHolder
+    internal val world get() = UncivGame.Current.worldScreen!!
+    internal val map get() = world.mapHolder
 
-    private fun check(what: String, isOk: Boolean) {
+    internal fun check(what: String, isOk: Boolean) {
         if (!isOk) failures++
         println("HARNESS ${if (isOk) "ok  " else "FAIL"} $what")
     }
@@ -145,16 +146,16 @@ object GameHarness {
         return scheduler.javaClass.getMethod("isBusy").invoke(scheduler) as Boolean
     }
 
-    private fun settle(what: String) {
+    internal fun settle(what: String, timeoutSeconds: Int = 60) {
         Thread.sleep(700) // animations
         val start = System.nanoTime()
-        waitFor("chunks: $what") { !isBusy() }
+        waitFor("chunks: $what", timeoutSeconds) { !isBusy() }
         println("HARNESS $what: chunks settled after another ${(System.nanoTime() - start) / 1_000_000} ms")
         Thread.sleep(200)
     }
 
     /** Draws a frame and reads it before it is swapped */
-    private fun capture(name: String) = onGL {
+    internal fun capture(name: String) = onGL {
         UncivGame.Current.render()
         val width = Gdx.graphics.backBufferWidth
         val height = Gdx.graphics.backBufferHeight
@@ -198,7 +199,7 @@ object GameHarness {
         world.stage.stageToScreenCoordinates(target.localToStageCoordinates(Vector2(target.width / 2, target.height / 2)))
     }.let { click(it.x, it.y) }
 
-    private fun closePopups() = onGL {
+    internal fun closePopups() = onGL {
         world.viewingCiv.popupAlerts.clear()
         for (actor in world.stage.actors.toList()) if (actor is Popup) actor.close()
         world.stage.actors.toList().filterIsInstance<Popup>().forEach { it.remove() }
@@ -219,7 +220,7 @@ object GameHarness {
         Thread.sleep(500)
     }
 
-    private fun load(game: GameInfo) = runBlocking { UncivGame.Current.loadGame(game) }
+    internal fun load(game: GameInfo) = runBlocking { UncivGame.Current.loadGame(game) }
 
     //endregion
 
@@ -230,6 +231,7 @@ object GameHarness {
         println("HARNESS GL ${onGL { Gdx.gl.glGetString(GL20.GL_VERSION) }}, gl30 ${Gdx.gl30 != null}")
         println("HARNESS GL error before the first map: ${onGL { Gdx.gl.glGetError() }}")
         val hotseat = "hotseat" in options
+        if ("late" in options) return LateGame.play(options)
         val game = GameStarter.startNewGame(GameSetupInfo(GameParameters().apply {
             players = arrayListOf(Player("Rome", PlayerType.Human), Player("Greece", if (hotseat) PlayerType.Human else PlayerType.AI))
             numberOfCityStates = 3

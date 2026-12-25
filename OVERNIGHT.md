@@ -10,6 +10,15 @@
 - **2. Less uniform cities**: every city has an outline of its own, main streets that meet its roads and harbour, a paved square in the middle, houses of different sizes along winding lanes (modern ones: a grid that lies differently in every city, with suburbs), and gardens, small fields and trees around. Walls consist of parts now, so they follow the outline and have gates where the main streets are, and make way for wonders. All lots are laid out for the largest size, so growing only adds. Coast, rivers and slopes limit the outline. Pictures: `docs/polish/cities.jpg`. Tests: closed walls, clear streets, outlines that are no circles, houses stay when a town grows. At most 36,000 triangles per city (limit in the test: 48,000).
 - **3. Clearer map**: icons of resources that have a model shrink to 58% and get fainter when zoomed in, full size when zoomed out. The resource button at the minimap turns full size on in 3D, off by default; in 2D it does what it always did. Unit flags move apart and out from under city labels, by at most 1.7 radii so they stay with their units (`MapLabels`). Checked at three zoom levels with `--late`: `docs/polish/late-game.jpg`, before on the left.
 - **4. Combat with more weight**: smoke has lumps lit by the sun and tears apart, explosions are fire that turns into soot, with a short uneven flash, sparks, a ring of dust, thrown-up earth and clods. Volleys are ragged: every figure walks, shoots and falls at its own moment, and all are done at the same time as before. New setting "Fast combat animations on the 3D map" (off by default) makes attacks 2.2 times as fast. Pictures: `docs/polish/combat.jpg`. Gunfire now hits 0.1 s after the first shot instead of at once.
+- **5. Large late-game test**: `gameHarness --late`: 4880 tiles, 8 civilizations, 40 cities, 222 units, everything visible. It counts what is drawn and measures the time of a frame without the drawing itself (`CountingGL30`), lists triangles by kind and samples what the main thread does. Idle frames with animation, High quality, 1000x650, averages:
+
+  | Zoom | Draw calls | Triangles, shadows included | CPU besides drawing (median) | Garbage per frame |
+  |---|---|---|---|---|
+  | near | 534 -> 382 | 2.91M -> 1.55M | 3.0 -> 1.5 ms | 115 -> 71 KB |
+  | middle | 881 -> 594 | 4.00M -> 1.68M | 2.9 -> 1.6 ms | 150 -> 95 KB |
+  | far | 1465 -> 987 | 3.86M -> 2.05M | 3.1 -> 1.7 ms | 255 -> 149 KB |
+
+  Hot spots fixed: all units of the map were drawn in every pass (525,000 triangles); working units changed their data each frame, so both shadow maps were drawn each frame; the ground's height below every figure was computed anew each frame (a quarter to a third of all CPU time); trees kept full detail up to a distance where nobody sees it. Heap: 68 MB. Building all 96 chunks takes 10.7 s on one thread (median 108 ms each), spread over background threads. A map update without changes takes 6 to 7 ms. CPU times vary by some 10% between runs, and other programs were running.
 
 ## Morning report
 
