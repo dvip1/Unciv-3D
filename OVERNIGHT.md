@@ -4,7 +4,7 @@
 
 ## Morning report
 
-All tasks A to L are done. **Nothing is on GitHub yet**: pushing was refused (403) all night, as the Claude GitHub App has no access to this repository.
+All tasks A to L are done. The branch was pushed to GitHub the next day, once access was granted.
 
 **Look at first:** `docs/overnight/readme-map.jpg`, `cities.jpg`, `wonders-0.jpg`, `unique-units.jpg`, `battle-b.jpg`, `rotation.jpg` (all in `docs/overnight`). Then play a few turns with 3D on, try `[` and `]`, attack something, and listen.
 
@@ -64,7 +64,6 @@ All tasks A to L are done. **Nothing is on GitHub yet**: pushing was refused (40
 - Listening to the 10 music tracks in `android/assets/music3d`. Only loudness (-20 LUFS), clipping and silence were checked.
 - With a small map that wraps around, zoomed out and turned by 90 degrees, a second copy of the landscape may be in view, without units and labels.
 - Frame times on a real GPU: cloud shadows add one noise lookup per pixel. If that costs too much, set `LookPreset.cloudShadows` to 0.
-- **Pushing is refused** (403: the Claude GitHub App has no access to dvip1/unciv-3d). Everything is committed locally; git bundles are sent in the session instead. To take one over: `git fetch <file> claude/overnight`.
 
 - Found, but left alone as it is Unciv's own and the same in 2D: every loaded game leaves an old font atlas (1024 x 1024) in graphics memory (`Fonts.resetFont`).
 
