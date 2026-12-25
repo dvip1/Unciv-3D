@@ -21,6 +21,7 @@ object UnitActionsGreatPerson {
         return UnitAction(
             UnitActionType.HurryResearch,
             associatedUnique = unique,
+            blockedReason = { UnitActionProblems.getHurryResearchProblem(unit) },
             action = {
                 unit.civ.tech.addScience(unit.civ.tech.getScienceFromGreatScientist())
                 unit.consume()
@@ -37,6 +38,7 @@ object UnitActionsGreatPerson {
         return UnitAction(
             UnitActionType.HurryPolicy,
             associatedUnique = unique,
+            blockedReason = { UnitActionProblems.getMovementProblem(unit) },
             action = {
                 unit.civ.policies.addCulture(unit.civ.policies.getCultureFromGreatWriter())
                 unit.consume()
@@ -54,6 +56,7 @@ object UnitActionsGreatPerson {
         return UnitAction(
             UnitActionType.HurryWonder,
             associatedUnique = unique,
+            blockedReason = { UnitActionProblems.getHurryConstructionProblem(unit, tile, wonder = true) },
             action = {
                 tile.getCity()!!.cityConstructions.apply {
                     //http://civilization.wikia.com/wiki/Great_engineer_(Civ5)
@@ -69,7 +72,9 @@ object UnitActionsGreatPerson {
     internal fun getHurryBuildingAction(unit: MapUnit, tile: Tile): UnitAction? {
         val unique = unit.getMatchingUniques(UniqueType.CanSpeedupConstruction).firstOrNull() ?: return null
         if (!tile.isCityCenter())
-            return UnitAction(UnitActionType.HurryBuilding, associatedUnique = unique, action = null)
+            return UnitAction(UnitActionType.HurryBuilding, associatedUnique = unique,
+                blockedReason = { UnitActionProblems.getHurryConstructionProblem(unit, tile, wonder = false) },
+                action = null)
 
         val cityConstructions = tile.getCity()!!.cityConstructions
         val currentName = cityConstructions.currentConstructionName() // Once: the queue can change between two reads
@@ -87,6 +92,7 @@ object UnitActionsGreatPerson {
             UnitActionType.HurryBuilding,
             title = "Hurry Construction (+[$productionPointsToAdd]⚙)",
             associatedUnique = unique,
+            blockedReason = { UnitActionProblems.getHurryConstructionProblem(unit, tile, wonder = false) },
             action = {
                 cityConstructions.apply {
                     addProductionPoints(productionPointsToAdd)
@@ -110,6 +116,7 @@ object UnitActionsGreatPerson {
         return UnitAction(
             UnitActionType.ConductTradeMission,
             associatedUnique = unique,
+            blockedReason = { UnitActionProblems.getTradeMissionProblem(unit, tile) },
             action = {
                 // http://civilization.wikia.com/wiki/Great_Merchant_(Civ5)
                 var goldEarned = (350 + 50 * unit.civ.getEraNumber()) * unit.civ.gameInfo.speed.goldCostModifier

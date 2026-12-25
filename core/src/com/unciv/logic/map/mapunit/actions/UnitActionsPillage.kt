@@ -24,6 +24,7 @@ object UnitActionsPillage {
             title = "${UnitActionType.Pillage} [$improvementName]",
             confirmation = UnitActionConfirmation(
                 "Are you sure you want to pillage this [$improvementName]?", "Pillage"),
+            blockedReason = { UnitActionProblems.getPillageProblem(unit, tile) },
             action = {
                 val pillagedImprovement = tile.getImprovementToPillageName()!!  // can this differ from improvementName due to later execution???
                 val pillagingImprovement = tile.canPillageTileImprovement()

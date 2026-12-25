@@ -96,6 +96,31 @@ object UnitActionModifiers {
         return true
     }
 
+    /** Tells the player why [canActivateSideEffects] is `false`, `null` if it isn't */
+    @Readonly
+    fun getSideEffectProblem(unit: MapUnit, actionUnique: Unique): String? {
+        if (!canUse(unit, actionUnique)) return "This unit has done this as often as it can"
+        val movementRequired = getMovementPointsRequired(actionUnique)
+        if (movementRequired > ceil(unit.currentMovement).toInt())
+            return if (!unit.hasMovement()) UnitActionProblems.noMovement
+                else UnitActionProblems.notEnough(movementRequired, "Movement", ceil(unit.currentMovement).toInt())
+        if (!canSpendStatsCost(unit, actionUnique)) {
+            val city = unit.getClosestCity()
+            for (conditional in actionUnique.getModifiers(UniqueType.UnitActionStatsCost))
+                for ((stat, value) in conditional.stats) {
+                    if (city == null && stat !in Stat.statsWithCivWideField) return "You need a city to pay for this"
+                    val available = city?.getStatReserve(stat) ?: unit.civ.getStatReserve(stat)
+                    if (available < value.toInt()) return UnitActionProblems.notEnough(value.toInt(), stat.name, available)
+                }
+        }
+        for (conditional in actionUnique.getModifiers(UniqueType.UnitActionStockpileCost)) {
+            val amount = conditional.params[0].toInt()
+            val available = unit.civ.getResourceAmount(conditional.params[1])
+            if (available < amount) return UnitActionProblems.notEnough(amount, conditional.params[1], available)
+        }
+        return null
+    }
+
     fun activateSideEffects(unit: MapUnit, actionUnique: Unique, defaultAllMovement: Boolean = false) {
         val movementCost = getMovementPointsToUse(unit, actionUnique, defaultAllMovement)
         unit.useMovementPoints(movementCost.toFloat())

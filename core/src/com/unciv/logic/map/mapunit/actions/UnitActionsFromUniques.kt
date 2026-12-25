@@ -49,7 +49,10 @@ object UnitActionsFromUniques {
         if (unit.civ.isOneCityChallenger() && unit.civ.hasEverOwnedOriginalCapital) return null
 
         if (!unit.hasMovement() || !tile.canBeSettled(unit.civ))
-            return UnitAction(UnitActionType.FoundCity, associatedUnique = unique, action = null)
+            return UnitAction(UnitActionType.FoundCity, associatedUnique = unique,
+                // Name the location first: Waiting for the next turn doesn't help if that is wrong
+                blockedReason = { UnitActionProblems.getSettlingProblem(tile, unit.civ) ?: UnitActionProblems.getMovementProblem(unit) },
+                action = null)
 
         val hasActionModifiers = unique.modifiers.any { it.type?.targetTypes?.contains(
             UniqueTarget.UnitActionModifier
@@ -90,6 +93,7 @@ object UnitActionsFromUniques {
             type = UnitActionType.FoundCity,
             title = title,
             associatedUnique = unique,
+            blockedReason = { UnitActionModifiers.getSideEffectProblem(unit, unique) },
             action = foundAction.takeIf { UnitActionModifiers.canActivateSideEffects(unit, unique) },
             confirmation = confirmation
         )
@@ -121,6 +125,7 @@ object UnitActionsFromUniques {
         val isSetUp = unit.isSetUpForSiege()
         return UnitAction(UnitActionType.SetUp,
             isCurrentAction = isSetUp,
+            blockedReason = { if (isSetUp) "Already set up" else UnitActionProblems.getMovementProblem(unit) },
             action = {
                 unit.action = UnitActionType.SetUp.value
                 unit.useMovementPoints(1f)
@@ -150,6 +155,7 @@ object UnitActionsFromUniques {
         return UnitAction(UnitActionType.Paradrop,
             isCurrentAction = unit.isPreparingParadrop(),
             associatedUnique = frequencyUnique,
+            blockedReason = { "Only possible before moving" },
             action = {
                 if (unit.isPreparingParadrop()) unit.action = null
                 else unit.action = UnitActionType.Paradrop.value
@@ -165,6 +171,7 @@ object UnitActionsFromUniques {
         return UnitAction(UnitActionType.AirSweep,
             isCurrentAction = unit.isPreparingAirSweep(),
             associatedUnique = airsweepUnique,
+            blockedReason = { UnitActionProblems.getAttackProblem(unit) },
             action = {
                 if (unit.isPreparingAirSweep()) unit.action = null
                 else unit.action = UnitActionType.AirSweep.value
@@ -184,7 +191,8 @@ object UnitActionsFromUniques {
             return UnitAction(UnitActionType.Guard,
                 isCurrentAction = true,
                 title = title,
-                associatedUnique = unique
+                associatedUnique = unique,
+                blockedReason = { "Already doing this" }
             )
         }
         
@@ -258,6 +266,11 @@ object UnitActionsFromUniques {
                 UnitAction(UnitActionType.TriggerUnique, title,
                     associatedUnique = unique,
                     id = unique.text,
+                    blockedReason = {
+                        UnitActionProblems.getMovementProblem(unit)
+                            ?: UnitActionModifiers.getSideEffectProblem(unit, unique)
+                            ?: "This would have no effect right now"
+                    },
                     action = unitAction.takeIf {
                         UnitActionModifiers.canActivateSideEffects(unit, unique)
                     })
@@ -270,6 +283,7 @@ object UnitActionsFromUniques {
         return UnitAction(UnitActionType.AddInCapital,
             title = "Add to [${unique.params[0]}]",
             associatedUnique = unique,
+            blockedReason = { "Move into your capital first" },
             action = {
                 unit.civ.victoryManager.currentsSpaceshipParts.add(unit.name, 1)
                 unit.destroy()
@@ -296,6 +310,7 @@ object UnitActionsFromUniques {
         return UnitAction(UnitActionType.CreateImprovement, "Create [${improvement.name}]",
             associatedUnique = unique,
             id = improvement.name,
+            blockedReason = { UnitActionProblems.getMovementProblem(unit) },
             action = {
                 tile.setImprovement(improvement, unit.civ, unit)
                 unit.destroy()  // Modders may wish for a nondestructive way, but that should be another Unique
@@ -331,6 +346,10 @@ object UnitActionsFromUniques {
                     ),
                     associatedUnique = unique,
                     id = improvement.name,
+                    blockedReason = {
+                        UnitActionProblems.getCreateImprovementProblem(unit, tile, improvement)
+                            ?: UnitActionModifiers.getSideEffectProblem(unit, unique)
+                    },
                     action = {
                         val unitTile = unit.getTile()
                         unitTile.setImprovement(improvement, unit.civ, unit)
@@ -390,6 +409,10 @@ object UnitActionsFromUniques {
                 title = title,
                 associatedUnique = unique,
                 id = unitToTransformTo.name,
+                blockedReason = {
+                    if (unit.isEmbarked()) "Not possible while embarked"
+                    else UnitActionModifiers.getSideEffectProblem(unit, unique)
+                },
                 action = {
                     val oldMovement = unit.currentMovement
                     unit.destroy(destroyTransportedUnit = false)
@@ -463,6 +486,7 @@ object UnitActionsFromUniques {
         return UnitAction(UnitActionType.Repair,
             title = "${UnitActionType.Repair} [${tile.getImprovementToRepair()!!.name}] - [${turnsToBuild}${Fonts.turn}]",
             associatedUnique = uniques.first(),
+            blockedReason = { UnitActionProblems.getRepairProblem(unit, tile) },
             action = {
                 tile.queueImprovement(Constants.repair, turnsToBuild)
                 unit.action = null

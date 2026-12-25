@@ -25,6 +25,7 @@ import yairm210.purity.annotations.Readonly
  *
  *  @property unitAction The view action this was created from, if any
  *  @property confirmation if not null, the UI asks the player before invoking [action]
+ *  @property blockedReason tells the player why the action is currently disabled, if it is and we know
  *  @property action null if the action is currently disabled
  */
 class UiUnitAction(
@@ -35,12 +36,14 @@ class UiUnitAction(
     val uncivSound: UncivSound = uiType.uncivSound,
     val unitAction: UnitActionView? = null,
     val confirmation: UnitActionConfirmation? = null,
+    val blockedReason: String? = null,
     val action: (() -> Unit)? = null
 ) {
     constructor(unit: MapUnitView, unitAction: UnitActionView) : this(
         UiUnitActionType.of(unitAction.type), UiUnitActionType.of(unitAction.type).getUseFrequency(unit, unitAction),
         unitAction.title, unitAction.isCurrentAction, unitAction = unitAction,
         confirmation = unitAction.confirmation,
+        blockedReason = unitAction.blockedReason,
         action = if (unitAction.available) {
             {
                 unit.tryInvokeUnitAction(unitAction.type, unitAction.id)

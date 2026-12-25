@@ -36,6 +36,7 @@ object UnitActionsReligion {
             )
             else UnitActionType.FoundReligion.value,
             associatedUnique = unique,
+            blockedReason = { UnitActionProblems.getFoundReligionProblem(tile) ?: UnitActionModifiers.getSideEffectProblem(unit, unique) },
             action = {
                 unit.civ.religionManager.foundReligion(unit)
 
@@ -66,6 +67,7 @@ object UnitActionsReligion {
             )
             else baseTitle,
             associatedUnique = unique,
+            blockedReason = { UnitActionProblems.getEnhanceReligionProblem(tile) ?: UnitActionModifiers.getSideEffectProblem(unit, unique) },
             action = {
                 unit.civ.religionManager.useProphetForEnhancingReligion(unit)
                 if (hasActionModifiers) UnitActionModifiers.activateSideEffects(unit, unique)
@@ -100,6 +102,7 @@ object UnitActionsReligion {
             UnitActionType.SpreadReligion,
             title = title,
             associatedUnique = newStyleUnique,
+            blockedReason = { UnitActionProblems.getSpreadReligionProblem(unit) ?: UnitActionModifiers.getSideEffectProblem(unit, newStyleUnique) },
             action = {
                 val followersOfOtherReligions = city.religion.getFollowersOfOtherReligionsThan(unit.religion!!)
                 unit.forEachMatchingUnique(UniqueType.StatsWhenSpreading, checkCivInfoUniques = true) { unique ->
@@ -152,6 +155,7 @@ object UnitActionsReligion {
             UnitActionType.RemoveHeresy,
             title = title,
             associatedUnique = newStyleUnique,
+            blockedReason = { UnitActionModifiers.getSideEffectProblem(unit, newStyleUnique) },
             action = {
                 city.religion.removeAllPressuresExceptFor(unit.religion!!)
                 if (city.religion.religionThisIsTheHolyCityOf != null) {

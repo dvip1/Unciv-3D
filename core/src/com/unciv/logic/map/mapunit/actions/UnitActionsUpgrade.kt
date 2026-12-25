@@ -19,6 +19,7 @@ object UnitActionsUpgrade {
             yield(UpgradeUnitAction(
                 title = getUpgradeTitle(upgrade),
                 upgrade = upgrade,
+                blockedReason = { UnitActionProblems.getUpgradeProblem(unit, upgrade) },
                 action = {
                     unit.upgrade.performUpgrade(upgrade, isFree = false)
                 }.takeIf { unit.upgrade.canPerformUpgrade(upgrade, isFree = false) },

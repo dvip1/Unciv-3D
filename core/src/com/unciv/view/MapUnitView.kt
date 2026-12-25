@@ -18,6 +18,7 @@ import com.unciv.logic.civilization.NotificationCategory
 import com.unciv.logic.map.MapPathing
 import com.unciv.logic.map.mapunit.MapUnit
 import com.unciv.logic.map.mapunit.PossibleUpgrade
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
 import com.unciv.logic.map.mapunit.actions.UnitActions
 import com.unciv.logic.map.mapunit.actions.UnitActionsFromUniques
 import com.unciv.models.Counter
@@ -35,7 +36,8 @@ import kotlin.random.Random
  *  @property id Tells apart several actions of the same [type] (target unit, improvement, unique...), `null` if the type has at most one
  *  @property available `false` if the unit has this action, but can't perform it right now (no movement left, etc)
  *  @property confirmation If not null, the player should be asked before invoking this action
- *  @property priority Modder-set priority of this action, if any - the UI can use it to order actions */
+ *  @property priority Modder-set priority of this action, if any - the UI can use it to order actions
+ *  @property blockedReason If not [available], tells the player why - `null` if we don't know */
 data class UnitActionView(
     val type: UnitActionType,
     val id: String?,
@@ -43,7 +45,8 @@ data class UnitActionView(
     val title: String,
     val isCurrentAction: Boolean,
     val confirmation: UnitActionConfirmation?,
-    val priority: Float?
+    val priority: Float?,
+    val blockedReason: String? = null
 )
 
 /** View of a [MapUnit] from the perspective of [viewer] via [gameView]. */
@@ -67,6 +70,8 @@ class MapUnitView internal constructor(
     /** `true` if a regular upgrade to [baseUnit] could be performed right now */
     @Readonly fun canUpgradeTo(baseUnit: BaseUnit): Boolean = getPossibleUpgrades()
         .any { it.upgradedUnit == baseUnit && unit.upgrade.canPerformUpgrade(it, isFree = false) }
+    /** Tells the player why [upgrade] can't be performed right now, `null` if it can or we don't know */
+    @Readonly fun getUpgradeProblem(upgrade: PossibleUpgrade): String? = UnitActionProblems.getUpgradeProblem(unit, upgrade)
     /** Performs a regular upgrade to [baseUnit] if [canUpgradeTo] allows it
      *  @return whether an upgrade was performed */
     fun tryUpgradeTo(baseUnit: BaseUnit): Boolean {
@@ -286,7 +291,7 @@ class MapUnitView internal constructor(
     /** The actions this unit has, enabled or not (see [UnitActionView.available]) - pass them to [tryInvokeUnitAction] to invoke them */
     fun getActions(): List<UnitActionView> =
         UnitActions.getUnitActions(unit).map { UnitActionView(it.type, it.id, it.action != null, it.title, it.isCurrentAction, it.confirmation,
-            UnitActionModifiers.getActionPriority(unit, it.associatedUnique)) }.toList()
+            UnitActionModifiers.getActionPriority(unit, it.associatedUnique), it.getBlockedReason()) }.toList()
     /** Invokes the first enabled action of type [unitActionType], and matching [id] if given (see [UnitActionView.id])
      *  @return whether an action was invoked */
     fun tryInvokeUnitAction(unitActionType: UnitActionType, id: String? = null): Boolean = UnitActions.invokeUnitAction(unit, unitActionType, id)

@@ -5,6 +5,7 @@ import com.badlogic.gdx.scenes.scene2d.Actor
 import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.ui.components.input.KeyboardBindings
 import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
+import com.unciv.ui.components.UncivTooltip.Companion.showReasonTooltip
 import com.unciv.models.translations.tr
 import com.unciv.GUI
 import com.badlogic.gdx.utils.Align
@@ -20,6 +21,7 @@ import com.unciv.UncivGame
 import com.unciv.models.UnitActionType
 import com.unciv.ui.components.extensions.brighten
 import com.unciv.ui.components.extensions.disable
+import com.unciv.ui.components.extensions.setBlockedReason
 import com.unciv.ui.components.input.keyShortcuts
 import com.unciv.ui.components.input.onActivation
 import com.unciv.ui.images.IconTextButton
@@ -175,9 +177,14 @@ class UnitActionsTable(val worldScreen: WorldScreen) : Table() {
         if (upgrade != null) {
             // This is bound even when the button is disabled, but Actor.activate in ActivationExtensions will block any activation for disabled actors...
             // But the menu is built to be useful even when you can't upgrade - so **hack** it to get the handler through.
+            // For the same reason, the tooltip is all that remains of a blocked reason.
             // Works because our disable() extension also changes style, and because the normal click is ignored due to unitAction.action being null.
             button.isDisabled = false
             button.touchable = Touchable.enabled
+            if (unitAction.action == null) {
+                button.setBlockedReason(null)
+                button.showReasonTooltip(getBlockedText(unitAction))
+            }
             button.addContextMenu {
                 UnitUpgradeMenu(worldScreen.stage, button, unit, upgrade, enable = unitAction.action != null, callbackAfterAnimation = true) {
                     worldScreen.shouldUpdate = true
@@ -240,7 +247,8 @@ class UnitActionsTable(val worldScreen: WorldScreen) : Table() {
         actionButton.pack()
 
         if (unitAction.action == null) {
-            actionButton.disable()
+            val reason = getBlockedText(unitAction)
+            if (reason == null) actionButton.disable() else actionButton.disable(reason)
         } else {
             actionButton.onActivation(unitAction.uncivSound, binding) {
                 activateAction(unitAction, unit)
@@ -255,6 +263,12 @@ class UnitActionsTable(val worldScreen: WorldScreen) : Table() {
                 30f, always = true, targetAlign = Align.top, tipAlign = Align.bottom, hideIcons = true)
         }
         return actionButton
+    }
+
+    /** Icons have no text, so there this needs to include the name of the action */
+    private fun getBlockedText(unitAction: UiUnitAction): String? {
+        val reason = unitAction.blockedReason ?: return null
+        return if (Hud3D.isActive) "${unitAction.title.tr()}\n${reason.tr()}" else reason
     }
 
     private fun activateAction(unitAction: UiUnitAction, unit: MapUnitView) {

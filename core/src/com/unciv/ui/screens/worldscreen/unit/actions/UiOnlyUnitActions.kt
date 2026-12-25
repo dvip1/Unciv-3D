@@ -3,6 +3,7 @@ package com.unciv.ui.screens.worldscreen.unit.actions
 import com.unciv.Constants
 import com.unciv.GUI
 import com.unciv.UncivGame
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
 import com.unciv.logic.automation.civilization.NextTurnAutomation
 import com.unciv.logic.map.mapunit.actions.UnitActionModifiers.getUseFrequency
 import com.unciv.logic.map.tile.RoadStatus
@@ -40,6 +41,7 @@ object UiOnlyUnitActions {
         else "Do you really want to disband this unit?"
         return UiUnitAction(UiUnitActionType.DisbandUnit,
             confirmation = UnitActionConfirmation(question, "Disband unit"),
+            blockedReason = UnitActionProblems.noMovement.takeUnless { unit.hasMovement() },
             action = {
                 unit.tryDisband()
                 unit.civ().getCiv().updateStatsForNextTurn() // less upkeep!
@@ -51,6 +53,11 @@ object UiOnlyUnitActions {
         if (!unit.canBePromoted()) return null
         // promotion does not consume movement points, but is not allowed if a unit has exhausted its movement or has attacked
         return UiUnitAction(UiUnitActionType.Promote,
+            blockedReason = when {
+                !unit.hasMovement() -> UnitActionProblems.noMovement
+                unit.attacksThisTurn != 0 -> "Not possible after attacking"
+                else -> null
+            },
             action = {
                 if (UncivGame.Current.settings.automaticPromotions == GameSettings.AutomaticPromotions.ForAllUnits) {
                     NextTurnAutomation.applyPromotions(unit)
@@ -140,6 +147,12 @@ object UiOnlyUnitActions {
 
         return UiUnitAction(UiUnitActionType.ConstructImprovement, useFrequency,
             isCurrentAction = tile.improvementInProgress != null,
+            blockedReason = when {
+                couldConstruct -> null
+                !unit.hasMovement() -> UnitActionProblems.noMovement
+                tile.isCityCenter() -> "Not possible in a city"
+                else -> "Nothing can be built on this tile right now"
+            },
             action = {
                 GUI.pushScreen { ImprovementPickerScreen(tile, unit) {
                     if (GUI.getSettings().autoUnitCycle)
