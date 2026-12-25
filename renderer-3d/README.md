@@ -47,10 +47,15 @@ Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--qual
 - Improvements, natural wonders: `make_structures.py`. Units: `make_units.py`; which unit uses which model is in `UnitModel.kt`.
 - Movement of units: `make_units.py` marks legs, arms, barrels, flags and rotors in the vertex colors, `UnitMotion` says how a model fights,
   and `unit.vert` moves them. `Fight` is the timeline of an attack, `UnitLayer` lets figures fall when they are hit, `BattleEffects` makes smoke,
-  shots, dust and wakes out of the particles of `EffectLayer`. Idle movement needs the setting for continuous rendering; everything else ends by
-  itself, after which the GPU is idle again. The harness checks that.
+  shots, dust and wakes out of the particles of `EffectLayer`. Idle movement comes with the setting "Animate the 3D map" (on by
+  default), for which `FramePacer` asks for about 30 frames per second as long as somebody can see the map. Everything else ends by itself, and
+  without the setting the GPU is idle then. The harness counts frames. Idle movement must not change instance data (see `UnitLayer.hasChanged`),
+  or shadows are drawn anew each frame; let `u_idle` do it in the shader.
+- Light by region: `ClimateGrid` is a small blurred texture of how warm, humid and cold explored land is, used by `finish` in `common.glsl`.
+- Flags and city labels: `MapLabels` (core) keeps them apart. Icons of resources that `Scenery.hasModel` knows shrink when zoomed in.
+- Cost: `--late` plays a crowded late game and prints draw calls, triangles by kind and CPU time without drawing. Compare before and after larger changes.
 - Atmosphere: cloud shadows are part of `sunlight()` in `common.glsl`. `Atmosphere` adds birds and smoke, only over what the player sees and only
-  with continuous rendering.
+  with "Animate the 3D map".
 - Sounds: `make_sounds.py` cuts them from CC0 recordings, which are listed in `docs/Credits.md`. `Soundscape` decides what is to be heard from
   what is in view, `WorldAmbience` in `:core` mixes that.
 - Leaves, needles and grass: drawn by `make_textures.py`.

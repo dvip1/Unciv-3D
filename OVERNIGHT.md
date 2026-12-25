@@ -2,11 +2,36 @@
 
 ## Polish session
 
-**Status:** ACTIVE since 2026-12-25 07:02 IST, branch `claude/polish`
+**Status:** FINISHED, 2026-12-25 07:02 to 07:55 IST, branch `claude/polish`. All six tasks are done, except for terrain transitions and cliffs in task 6.
+
+**Look at first:** `docs/polish/cities.jpg`, `combat.jpg`, `late-game.jpg` and `regions.jpg`. Then play with 3D on and default settings: let the map stand still for a moment, zoom in on a city, attack something, and try "Fast combat animations on the 3D map".
+
+**Tested**
+- `:renderer-3d:test` 91 tests (77 before), `:tests:test` 1096 (1092 before, 25 skipped as before), 0 failures. `:desktop:classes` builds.
+- Scripted games in 3D, `--2d` and `--hotseat`: 0 failures. `--late`: 0 failures, last run before task 6.
+- Before and after pictures of every visual change, at least two rounds for cities, combat and light.
+
+Two tests of cities were changed along with the new layout: gate pieces may stand in the gate, and "houses stay when a town grows" asks for 80% instead of 70% but no longer counts the trees at the edge.
+
+**Not tested**
+- Any real graphics card, so nothing is known about speed or smoothness.
+- The cap of 30 frames per second in a running game: software rendering only reaches about 2. The logic is covered by `FramePacerTest`, and the harness shows that no frames are drawn without focus, behind another screen or with the setting off.
+- A really minimized window (there is no window manager here; losing the focus was simulated), Windows and macOS, and fast combat in a running game (only the timeline has a test).
+
+**Needs a human: measure on a laptop with a graphics card**
+1. Idle animation, now on by default: GPU load, fan and battery with the map standing still, setting on and off.
+2. Combat smoke: up to 4 texture reads per pixel instead of 1, denser and larger clouds. Attack with artillery and rockets, fully zoomed in.
+3. Light by region: one more texture read for every pixel, two over jungles.
+4. Moving the map fast in a crowded late game: both shadow maps are drawn each frame then, which is about 2.5 to 3.5 million triangles (estimated). Standing still it is 1.5 to 2.05 million, so the fully zoomed out view is slightly above the limit of 2 million.
+5. Shadows of trees swaying in the wind are now redrawn every fourth frame while nothing else happens. Do they look jerky?
+6. The resource button at the minimap now looks switched off by default in 3D, as icons are small there. Is that clear to players?
+
+**Still open from the night before:** is piano music right for this game, and are cloud shadows worth their cost?
+
+**What changed**
 
 - **1. Living map by default**: new setting "Animate the 3D map" (Options > Display), on by default and independent of "Continuous rendering". Idle movement, banners, gulls, smoke and water get about 30 frames per second, by time (`FramePacer`), while nothing else needs frames. Input, camera, moves and attacks still run at full rate. No frames without focus, when minimized, behind another screen, or with the setting off; the harness counts them.
 
-**Status:** FINISHED 2026-12-25 04:15 IST
 - **2. Less uniform cities**: every city has an outline of its own, main streets that meet its roads and harbour, a paved square in the middle, houses of different sizes along winding lanes (modern ones: a grid that lies differently in every city, with suburbs), and gardens, small fields and trees around. Walls consist of parts now, so they follow the outline and have gates where the main streets are, and make way for wonders. All lots are laid out for the largest size, so growing only adds. Coast, rivers and slopes limit the outline. Pictures: `docs/polish/cities.jpg`. Tests: closed walls, clear streets, outlines that are no circles, houses stay when a town grows. At most 36,000 triangles per city (limit in the test: 48,000).
 - **3. Clearer map**: icons of resources that have a model shrink to 58% and get fainter when zoomed in, full size when zoomed out. The resource button at the minimap turns full size on in 3D, off by default; in 2D it does what it always did. Unit flags move apart and out from under city labels, by at most 1.7 radii so they stay with their units (`MapLabels`). Checked at three zoom levels with `--late`: `docs/polish/late-game.jpg`, before on the left.
 - **4. Combat with more weight**: smoke has lumps lit by the sun and tears apart, explosions are fire that turns into soot, with a short uneven flash, sparks, a ring of dust, thrown-up earth and clods. Volleys are ragged: every figure walks, shoots and falls at its own moment, and all are done at the same time as before. New setting "Fast combat animations on the 3D map" (off by default) makes attacks 2.2 times as fast. Pictures: `docs/polish/combat.jpg`. Gunfire now hits 0.1 s after the first shot instead of at once.
@@ -22,6 +47,8 @@
 - **6. Light by region**: warm light in deserts, deeper and bluer shadows in the snow, drifting vapor between the trees of jungles, on everything that stands there. A small blurred texture of the explored tiles (`ClimateGrid`); unexplored ones count as temperate, so it tells nothing about them. Pictures: `docs/polish/regions.jpg`, before on the left. Terrain transitions and cliffs were not touched.
 
 ## Morning report
+
+**Status:** FINISHED 2026-12-25 04:15 IST
 
 All tasks A to L are done. The branch was pushed to GitHub the next day, once access was granted.
 
