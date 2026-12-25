@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.mapeditorscreen
 
+import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.files.FileHandle
 import com.unciv.Constants
 import com.unciv.UncivGame
@@ -55,7 +56,7 @@ class MapEditorWesnothImporter(private val editorScreen: MapEditorScreen) : Disp
         json().fromJson(
             linkedMapOf<String,ArrayList<String>>()::class.java,
             arrayListOf<String>()::class.java,  // else we get Gdx.Array despite the class above stating ArrayList
-            UncivGame.Current.files.getLocalFile("jsons/WesnothImportMappings.json")
+            Gdx.files.internal("jsons/WesnothImportMappings.json")
         )
     }
 

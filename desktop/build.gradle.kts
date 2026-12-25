@@ -96,7 +96,8 @@ tasks.register<Jar>("dist") {
             + configurations.compileClasspath.get().resolve()
         ).map { if (it.isDirectory) it else zipTree(it) }})
     from(files(assetsDir))
-    exclude("mods", "SaveFiles", "MultiplayerFiles", "GameSettings.json", "lasterror.txt")
+    // What the game leaves in the assets folder when it is run from the sources
+    exclude("mods", "maps", "scenarios", "music", "fonts", "SaveFiles", "MultiplayerGames", "GameSettings.json", "ModListCache.json", "lasterror.txt")
     // This is for the .dll and .so files to make the Discord RPC work on all desktops
     from(files(discordDir))
     archiveFileName.set("${BuildConfig.appName}.jar")

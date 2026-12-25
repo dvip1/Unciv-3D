@@ -68,6 +68,36 @@ class SaveLocationTest {
         }
     }
 
+    /** On desktops external storage is the home folder, which may hold the saves of another Unciv */
+    @Test
+    fun leavesTheHomeFolderAloneWhenExternalStorageIsOff() {
+        val previousUse = UncivFiles.useExternalStorage
+        val previousPreference = UncivFiles.preferExternalStorage
+        try {
+            UncivFiles.useExternalStorage = false
+            for (preferExternal in listOf(false, true)) {
+                UncivFiles.preferExternalStorage = preferExternal
+                val backend = mock(Files::class.java)
+                val folder = handle("SaveFiles", exists = true)
+                val autosave = handle("SaveFiles/Autosave-1", exists = true)
+                val missing = handle("SaveFiles/game", exists = false)
+                `when`(backend.isExternalStorageAvailable).thenReturn(true)
+                `when`(folder.list()).thenReturn(arrayOf(autosave))
+                `when`(backend.local("SaveFiles")).thenReturn(folder)
+                `when`(backend.local("SaveFiles/game")).thenReturn(missing)
+                val files = UncivFiles(backend)
+
+                assertEquals(listOf(autosave), files.getSaves().toList())
+                assertSame(missing, files.getSave("game"))
+                assertSame(missing, files.pathToFileHandle("SaveFiles/game"))
+                verify(backend, never()).external(anyString())
+            }
+        } finally {
+            UncivFiles.useExternalStorage = previousUse
+            UncivFiles.preferExternalStorage = previousPreference
+        }
+    }
+
     private fun handle(path: String, exists: Boolean): FileHandle {
         val handle = mock(FileHandle::class.java)
         `when`(handle.path()).thenReturn(path)

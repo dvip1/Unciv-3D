@@ -58,6 +58,8 @@ class UncivFiles(
 
     val autosaves = Autosaves(this)
 
+    private val hasExternalStorage get() = useExternalStorage && files.isExternalStorageAvailable
+
     //region Helpers
 
     fun getLocalFile(fileName: String): FileHandle {
@@ -83,7 +85,7 @@ class UncivFiles(
             gameName, saveFolder, preferExternalStorage, files.externalStoragePath)
         val location = "${saveFolder}/$gameName"
         val localFile = getLocalFile(location)
-        val externalFile = if (files.isExternalStorageAvailable) files.external(location) else null
+        val externalFile = if (hasExternalStorage) files.external(location) else null
 
         val toReturn = if (externalFile != null && (
                 externalFile.exists() && !localFile.exists() || // external file is only valid choice
@@ -109,7 +111,7 @@ class UncivFiles(
     }
 
     fun pathToFileHandle(path: String): FileHandle {
-        return if (preferExternalStorage && files.isExternalStorageAvailable) files.external(path)
+        return if (preferExternalStorage && hasExternalStorage) files.external(path)
         else getLocalFile(path)
     }
 
@@ -132,7 +134,7 @@ class UncivFiles(
         val localFiles = Sequence { getLocalFile(saveFolder).list().iterator() }
 
         val externalFiles = when {
-            !files.isExternalStorageAvailable || !PlatformSpecific.current.hasJavaFileAccess -> emptySequence()
+            !hasExternalStorage || !PlatformSpecific.current.hasJavaFileAccess -> emptySequence()
             getDataFolder().file().absolutePath == files.external("").file().absolutePath -> emptySequence()
             else -> Sequence { files.external(saveFolder).list().iterator() }
         }
@@ -411,6 +413,10 @@ class UncivFiles(
          * otherwise uses [com.badlogic.gdx.Files.getLocalStoragePath]
          */
         var preferExternalStorage = false
+
+        /** Whether saves are also looked for - and old autosaves deleted - in [com.badlogic.gdx.Files.getExternalStoragePath].
+         *  On desktops that is the home folder, where saves would belong to some other game. */
+        var useExternalStorage = true
 
         /**
          * Platform dependent saver-loader to custom system locations

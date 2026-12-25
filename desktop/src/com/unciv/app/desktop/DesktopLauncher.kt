@@ -87,9 +87,6 @@ internal object DesktopLauncher {
             GraphicsEnvironment.getLocalGraphicsEnvironment()
         }
 
-        val customDataDirPrefix="--data-dir="
-        val customDataDir = arg.find { it.startsWith(customDataDirPrefix) }?.removePrefix(customDataDirPrefix)
-
         // Setup Desktop logging
         Log.backend = DesktopLogBackend()
 
@@ -102,14 +99,19 @@ internal object DesktopLauncher {
         // Setup Desktop saver-loader
         UncivFiles.saverLoader = if (LinuxX11SaverLoader.isRequired()) LinuxX11SaverLoader() else DesktopSaverLoader()
         UncivFiles.preferExternalStorage = false
+        UncivFiles.useExternalStorage = false
 
         // Solves a rendering problem in specific GPUs and drivers.
         // For more info see https://github.com/yairm210/Unciv/pull/3202 and https://github.com/LWJGL/lwjgl/issues/119
         System.setProperty("org.lwjgl.opengl.Display.allowSoftwareOpenGL", "true")
 
+        val isRunFromJAR = isRunFromJar(this)
+        val customDataDirPrefix = "--data-dir="
+        val customDataDir = arg.find { it.startsWith(customDataDirPrefix) }?.removePrefix(customDataDirPrefix)
+            // When run from the sources, saves and mods stay in the assets folder
+            ?: if (isRunFromJAR) DataFolder.getOrCreate() else null
         val dataDirectory = customDataDir ?: "."
 
-        val isRunFromJAR = isRunFromJar(this)
         ImagePacker.packImages(isRunFromJAR, dataDirectory)
 
         val config = Lwjgl3ApplicationConfiguration()
