@@ -38,7 +38,7 @@ A weak computer is needed as well, see step 4: about 2017 to 2019, with graphics
 - Fixed: previews of improvements that took a building out of the queue or moved citizens, rivers and fresh water in what is shown as adjacent, an air sweep naming an interceptor nobody saw, an endless search if two buildings of a mod need each other, headless tests saving settings.
 - Tests are named after what they check, commits use the owner's GitHub address, and the documents agree with each other.
 
-**Different from Unciv on purpose, for the release notes:** AI players drop from a trade offer what they meant to drop. A building can be queued behind one it needs. Messages, yields, defense and roads leave out what is out of sight. Copies of a game no longer share settings and roads. Orders for groups, trade suggestions and turn recap stay or go in step 3.
+**Different from Unciv on purpose, for the release notes:** AI players drop from a trade offer what they meant to drop. A building can be queued behind one it needs. Messages, yields, defense and roads leave out what is out of sight. Copies of a game no longer share settings and roads. There are orders for groups, and suggestions for a fair deal with the AI.
 
 **Worth offering to Unciv:** the previews, the trade offers, the interceptor.
 
@@ -56,8 +56,23 @@ A weak computer is needed as well, see step 4: about 2017 to 2019, with graphics
 
 Only first start, map, units, city, technology tree and end of turn.
 
-1. **Take away.** Go through turn recap, drawers, deal assistant, breakdowns and checklist. Keep, hide one click deeper, or remove.
+1. **Take away (done).**
+
+   | What | Decision |
+   |---|---|
+   | Turn recap | Removed. It repeated the messages at the right, and kept Unciv's popups for a new technology, wonder or golden age from showing. These are back. |
+   | List of decisions (right click on "Next turn") | Kept. It crashed whenever there was something to decide, which is fixed. |
+   | Panels for improvements and promotions beside the map | Kept, as the map stays in view. Letter keys work in there now, like in the full screen. Technologies that are far away are only on the full screen. |
+   | Suggest a fair deal | Kept, but only there when trading with the AI. |
+   | Where numbers come from | Kept, only on hover. |
+   | Orders for groups | Kept, only there with Shift and click. |
+
+   `gameHarness --turn` plays such a turn and takes pictures of all of these.
 2. **Play one full game** into the late eras. Write down every annoyance with turn and screenshot. Fix nothing while playing. Then fix the five worst.
+
+   The computer played whole games already (`gameHarness --whole-game`), with every popup and screen shown, from the first settler to a victory and from the Modern era on. Nothing crashed. What showed up:
+   - [x] The progress of what a city builds pushed its picture and the X out of the panel.
+   - [ ] With ten cities or more, messages fill the whole right side, mostly "has started working on". Is it one of the five?
 
 **Done when:** you have finished a game, and the five worst annoyances are gone.
 

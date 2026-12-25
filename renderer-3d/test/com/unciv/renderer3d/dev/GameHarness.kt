@@ -63,6 +63,8 @@ import kotlin.system.exitProcess
  * `--late` for a huge map late in the game, with counts of draw calls and the time spent outside of drawing,
  * `--city` for everything the city screen can do,
  * `--screens` for pictures of the other screens,
+ * `--turn` for everything that wants attention during an ordinary turn,
+ * `--whole-game[=300]` for a game played by the computer up to that turn, but shown like to a player,
  * `--new-player` for the first start without any settings, where the data dir is the home folder of that player - see [NewPlayerCheck],
  * `--soak[=50]` for whether memory grows over that many turns
  */
@@ -241,6 +243,7 @@ object GameHarness {
         println("HARNESS GL error before the first map: ${onGL { Gdx.gl.glGetError() }}")
         val hotseat = "hotseat" in options
         if ("late" in options) return LateGame.play(options)
+        if ("whole-game" in options) return WholeGame.play(options)
         val game = GameStarter.startNewGame(GameSetupInfo(GameParameters().apply {
             players = arrayListOf(Player("Rome", PlayerType.Human), Player("Greece", if (hotseat) PlayerType.Human else PlayerType.AI))
             numberOfCityStates = 3
@@ -269,6 +272,7 @@ object GameHarness {
         if ("screens" in options) return ScreensCheck.play()
         if ("menus" in options) return MenusCheck.play(onlyScreens = options["menus"] == "screens")
         if ("reasons" in options) return ReasonsCheck.run()
+        if ("turn" in options) return TurnCheck.play()
         if ("soak" in options) return soak(options.getValue("soak").toIntOrNull() ?: 50)
         checkMoveAndCity()
         repeat(options["turns"]?.toInt() ?: 5) { nextTurn() }
@@ -561,13 +565,13 @@ object GameHarness {
         check("undone", world.viewingCiv.units.getCivUnits().first { it.id == unit.id }.getTile().position == from.position)
     }
 
-    internal fun nextTurn() {
+    internal fun nextTurn(closePopups: Boolean = true) {
         val before = world
         val turn = before.gameInfo.turns
         onGL { before.nextTurn() }
         waitFor("next turn") { UncivGame.Current.worldScreen.let { it != null && it !== before && it.gameInfo.turns > turn } && UncivGame.Current.screen === UncivGame.Current.worldScreen }
         println("HARNESS turn ${world.gameInfo.turns}, busy right after: ${onGL { UncivGame.Current.render(); isBusy() }}")
-        closePopups()
+        if (closePopups) closePopups()
     }
 
     /** Everything explored, for an overview of all kinds of terrain */
