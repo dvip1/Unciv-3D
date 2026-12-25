@@ -257,7 +257,7 @@ class GameSettings {
         alternativeRendering ?: (Gdx.graphics?.glVersion?.rendererString == "Mali-G68")
 
     fun save() {
-        if (Gdx.app == null) return // Simulation mode from ConsoleLauncher
+        if (Gdx.app == null || Gdx.app.type == ApplicationType.HeadlessDesktop) return // Simulation mode from ConsoleLauncher, or tests
         refreshWindowSize()
         UncivGame.Current.files.setGeneralSettings(this)
     }

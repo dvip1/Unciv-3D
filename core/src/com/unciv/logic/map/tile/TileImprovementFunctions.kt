@@ -449,7 +449,7 @@ class TileImprovementFunctions(val tile: Tile) {
             "Cannot remove ${UniqueType.CreatesOneImprovement.name} marker from ${tile.position} without an improvement in progress"
         }
         tile.improvementQueue.clear()
-        if (removeConstruction)
+        if (removeConstruction && !tile.isPreview)
             tile.owningCity?.cityConstructions?.removeCreateOneImprovementConstruction(improvementInProgress)
     }
 }

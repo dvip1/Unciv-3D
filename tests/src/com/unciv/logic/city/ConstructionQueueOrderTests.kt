@@ -130,4 +130,19 @@ class ConstructionQueueOrderTests {
         constructions.removeFromQueue(0, false)
         assertEquals(listOf(PerpetualConstruction.Idle.name), queue)
     }
+
+    @Test
+    fun `buildings that need each other in a mod are no endless search`() {
+        val first = testGame.createBuilding()
+        val second = testGame.createBuilding()
+        val third = testGame.createBuilding()
+        first.requiredBuilding = second.name
+        second.requiredBuilding = third.name
+        third.requiredBuilding = first.name
+        for (building in listOf(first, second, third)) assertNull(constructions.getBuildingsToQueueBefore(building))
+        // Needed by one that isn't part of the circle
+        val outside = testGame.createBuilding()
+        outside.requiredBuilding = first.name
+        assertNull(constructions.getBuildingsToQueueBefore(outside))
+    }
 }

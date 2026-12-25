@@ -125,6 +125,12 @@ class Tile : IsPartOfGameInfoSerialization, TileInterface<Tile> {
     @Transient
     private var isCityCenterInternal = false
 
+    /** Whether this is a copy without units, made to try out a change. It still has the real [owningCity],
+     *  so nothing done to it may reach the city's queue or its citizens. */
+    @Transient
+    internal var isPreview = false
+        private set
+
     @Transient
     var owningCity: City? = null
         private set
@@ -227,8 +233,9 @@ class Tile : IsPartOfGameInfoSerialization, TileInterface<Tile> {
     //region pure functions
 
     @Readonly
-    fun clone(/** For stat diff checks, units are meaningless */ addUnits:Boolean = true): Tile {
+    fun clone(/** For stat diff checks, units are meaningless - see [isPreview] */ addUnits:Boolean = true): Tile {
         @LocalState val toReturn = Tile()
+        toReturn.isPreview = !addUnits
         toReturn.tileMap = tileMap
         toReturn.ruleset = ruleset
         toReturn.isCityCenterInternal = isCityCenterInternal
@@ -599,7 +606,9 @@ class Tile : IsPartOfGameInfoSerialization, TileInterface<Tile> {
 
     @Readonly
     fun isShownAdjacentTo(filter: String, viewingCiv: Civilization): Boolean {
-        if (filter == Constants.river && isAdjacentToRiver()) return true
+        // Same special cases as in isAdjacentTo. A river belongs to the edges of this tile, so it's never hidden.
+        if (filter == Constants.river) return isAdjacentToRiver()
+        if (filter == Constants.freshWater && isAdjacentToRiver()) return true
         return neighbors.any { it.isExplored(viewingCiv) && it.matchesShownFilter(filter, viewingCiv) }
     }
 
@@ -1254,7 +1263,7 @@ class Tile : IsPartOfGameInfoSerialization, TileInterface<Tile> {
         else
             roadIsPillaged = false
 
-        owningCity?.reassignPopulationDeferred()
+        if (!isPreview) owningCity?.reassignPopulationDeferred()
     }
 
 

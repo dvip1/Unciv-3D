@@ -1017,15 +1017,20 @@ class CityConstructions : IsPartOfGameInfoSerialization {
     /** @return The buildings that have to be queued before [building] can be, in this order - none if it can be right away,
      *  or `null` if queueing others would not help */
     @Readonly
-    fun getBuildingsToQueueBefore(building: Building, queue: List<String> = constructionQueue): List<Building>? {
+    fun getBuildingsToQueueBefore(building: Building, queue: List<String> = constructionQueue): List<Building>? =
+        getBuildingsToQueueBefore(building, queue, emptySet())
+
+    /** @param neededFor The buildings this is about, as in a mod two could need each other */
+    @Readonly
+    private fun getBuildingsToQueueBefore(building: Building, queue: List<String>, neededFor: Set<String>): List<Building>? {
         if (canAddToQueue(building, queue)) return emptyList()
         if (building.name in queue) return null
         if (building.getRejectionReasons(this, queue).any { it.type != RejectionReasonType.RequiresBuildingInThisCity }) return null
         // Instead of a building this may be a tag that several have, then it's not for us to choose
         val required = city.getRuleset().buildings[building.requiredBuilding ?: return null]
             ?.let { city.civ.getEquivalentBuilding(it) } ?: return null
-        if (required.name == building.name || required.hasCreateOneImprovementUnique()) return null
-        val before = getBuildingsToQueueBefore(required, queue) ?: return null
+        if (required.name == building.name || required.name in neededFor || required.hasCreateOneImprovementUnique()) return null
+        val before = getBuildingsToQueueBefore(required, queue, neededFor + building.name) ?: return null
         val result = before + listOf(required) // A Building is an Iterable itself
         return result.takeIf { canAddToQueue(building, queue + result.map { it.name }) }
     }

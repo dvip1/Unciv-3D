@@ -1,6 +1,8 @@
 package com.unciv.logic.map.tile
 
 import com.unciv.Constants
+import com.unciv.models.ruleset.unique.GameContext
+import com.unciv.models.ruleset.unique.Unique
 import com.unciv.testing.GdxTestRunner
 import com.unciv.testing.TestGame
 import com.unciv.ui.objectdescriptions.TileDescription
@@ -168,5 +170,28 @@ class FogOfWarDisplayTests {
         tile.setImprovement("Farm")
         assertEquals(before.toString(), tileView.getShownTileStats(gameView.civView).toString())
         assertEquals(before.food + 1f, tileView.getTileStats(gameView.civView).food, 0.001f)
+    }
+
+    @Test
+    fun `rivers and fresh water count as adjacent for what is shown, too`() {
+        val testGame = TestGame()
+        testGame.makeHexagonalMap(3)
+        val human = testGame.addCiv(isPlayer = true)
+        for (tile in testGame.tileMap.values) {
+            tile.baseTerrain = Constants.plains
+            tile.setTerrainTransients()
+            tile.setExplored(human, true)
+        }
+        val byRiver = testGame.getTile(0, 0)
+        byRiver.setConnectedByRiver(testGame.getTile(1, 0), true)
+        val dry = testGame.getTile(-2, 0)
+
+        for (filter in listOf(Constants.river, Constants.freshWater)) for (tile in listOf(byRiver, dry)) {
+            assertEquals("$filter at ${tile.position}", tile == byRiver, tile.isShownAdjacentTo(filter, human))
+            assertEquals("$filter at ${tile.position}", tile.isAdjacentTo(filter, human), tile.isShownAdjacentTo(filter, human))
+            val near = GameContext(human, tile = tile, viewerSafeFor = human)
+            assertEquals(tile == byRiver, Unique("+1 Food <in tiles adjacent to [$filter] tiles>").conditionalsApply(near))
+            assertEquals(tile != byRiver, Unique("+1 Food <in tiles not adjacent to [$filter] tiles>").conditionalsApply(near))
+        }
     }
 }

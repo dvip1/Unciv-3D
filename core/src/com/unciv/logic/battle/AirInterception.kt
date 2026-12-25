@@ -139,7 +139,8 @@ object AirInterception {
                     "Our [$attackerName] ([-${damageDealt.defenderDealt}] HP) was destroyed by an intercepting [$interceptorName] ([-${damageDealt.attackerDealt}] HP)"
                 else "Our [$attackerName] ([-${damageDealt.defenderDealt}] HP) was destroyed by an unknown interceptor"
             } else if (MapUnitCombatant(interceptor).isDefeated()) {
-                "Our [$attackerName] ([-${damageDealt.defenderDealt}] HP) destroyed an intercepting [$interceptorName] ([-${damageDealt.attackerDealt}] HP)"
+                val visibleInterceptorName = if (interceptorVisibleToAttacker) interceptorName else "Unknown"
+                "Our [$attackerName] ([-${damageDealt.defenderDealt}] HP) destroyed an intercepting [$visibleInterceptorName] ([-${damageDealt.attackerDealt}] HP)"
             } else if (interceptorVisibleToAttacker) {
                 "Our [$attackerName] ([-${damageDealt.defenderDealt}] HP) was attacked by an intercepting [$interceptorName] ([-${damageDealt.attackerDealt}] HP)"
             } else {

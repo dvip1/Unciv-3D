@@ -181,4 +181,30 @@ class CombatNotificationTests {
         assertFalse("Hidden interceptor unit icon must not leak", "Fighter" in interceptNotif.icons)
         assertTrue("Hidden interceptor icon should be Question", NotificationIcon.Question in interceptNotif.icons)
     }
+
+    @Test
+    fun `air sweep doesn't name an interceptor it destroyed out of sight`() {
+        for (visible in listOf(true, false)) {
+            val game = TestGame()
+            game.makeHexagonalMap(8)
+            val us = game.addCiv(isPlayer = true)
+            val enemy = game.addCiv()
+            us.diplomacyFunctions.makeCivilizationsMeet(enemy)
+            us.getDiplomacyManager(enemy)!!.declareWar()
+            val ourBase = game.addCity(us, game.tileMap[-4, 0])
+            val enemyBase = game.addCity(enemy, game.tileMap[4, 0])
+            val sweeper = game.addUnit("Jet Fighter", us, ourBase.getCenterTile())
+            val interceptor = game.addUnit("Fighter", enemy, enemyBase.getCenterTile())
+            interceptor.health = 1
+            us.viewableTiles = hashSetOf(ourBase.getCenterTile()).apply { if (visible) add(enemyBase.getCenterTile()) }
+            us.notifications.clear()
+
+            AirInterception.airSweep(MapUnitCombatant(sweeper), game.tileMap[1, 0])
+
+            assertTrue("The interceptor should be gone", interceptor.isDestroyed)
+            val message = us.notifications.single { "destroyed" in it.text }
+            assertEquals(message.text, visible, "[Fighter]" in message.text)
+            assertEquals(message.text, !visible, "[Unknown]" in message.text)
+        }
+    }
 }
