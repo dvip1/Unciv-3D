@@ -28,7 +28,7 @@ enum class TutorialTrigger(val value: String, val isCivilopedia: Boolean = !valu
     Workers("Workers"),
     Embarking("Embarking"),
     IdleUnits("Idle_Units"),
-    ContactMe("Contact_Me"),
+    ContactMe("Tell_us_what_you_think"),
     Pillaging("Pillaging"),
     Experience("Experience"),
     Combat("Combat"),

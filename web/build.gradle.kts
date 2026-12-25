@@ -104,7 +104,7 @@ gdxTeaVM {
 
     webDefaults {
         mainClass.set("com.unciv.app.web.WebLauncher")
-        htmlTitle.set("Unciv")
+        htmlTitle.set("NoCiv")
         logoPath.set("ExtraImages/banner.png")
         processMemory.set(providers.gradleProperty("webCompilerMemory").map(String::toInt).orElse(4096))
         outOfProcess.set(providers.gradleProperty("webCompilerInProcess")
@@ -124,7 +124,7 @@ tasks.matching { it.name == "gdx_teavm_web_js_build" }.configureEach {
         val index = layout.buildDirectory.file("dist/js/webapp/index.html").get().asFile
         if (index.exists() && !index.readText().contains("rel=\"icon\"")) {
             index.writeText(index.readText().replace("</head>",
-                "<link rel=\"icon\" type=\"image/png\" href=\"assets/ExtraImages/Icons/Unciv128.png\"></head>"))
+                "<link rel=\"icon\" type=\"image/png\" href=\"assets/ExtraImages/Icons/AppIcon128.png\"></head>"))
         }
     }
 }

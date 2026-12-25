@@ -1,5 +1,6 @@
 ﻿package com.unciv.ui.screens.mainmenuscreen
 
+import com.unciv.AppInfo
 import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.badlogic.gdx.Gdx
@@ -87,12 +88,11 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
         const val mapFadeTime = 1.3f
         const val mapFirstFadeTime = 0.3f
         const val mapReplaceDelay = 20f
-        /** Inner size of the Civilopedia+Discord+Github buttons (effective size adds 2f for the thin circle) */
+        /** Inner size of the Civilopedia and Github buttons (effective size adds 2f for the thin circle) */
         const val buttonsSize = 60f
-        /** Distance of the Civilopedia and Discord+Github buttons from the stage edges */
+        /** Distance of the Civilopedia and Github buttons from the stage edges */
         const val buttonsPosFromEdge = 30f
 
-        private const val DISCORD_URL = "https://discord.gg/bjrB4Xw"
         private const val RESUME = "Resume"
         private const val OPTIONS = "Options"
     }
@@ -185,11 +185,9 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
             Entry("Start new game", "OtherIcons/New", KeyboardBinding.StartNewGame) { game.pushScreen { NewGameScreen() } },
             Entry("Load game", "OtherIcons/Load", KeyboardBinding.MainMenuLoad) { game.pushScreen { LoadGameScreen() } },
         ),
-        listOf(
-            Entry("Multiplayer", "OtherIcons/Multiplayer", KeyboardBinding.Multiplayer) {
-                if (game.supportsOnlineMultiplayer) game.pushScreen { MultiplayerScreen() }
-                else ToastPopup("Online multiplayer is unavailable in the browser preview.", this)
-            },
+        listOfNotNull(
+            if (!game.supportsOnlineMultiplayer) null
+            else Entry("Multiplayer", "OtherIcons/Multiplayer", KeyboardBinding.Multiplayer) { game.pushScreen { MultiplayerScreen() } },
             Entry("Map editor", "OtherIcons/MapEditor", KeyboardBinding.MapEditor) { game.pushScreen { MapEditorScreen() } },
             Entry("Mods", "OtherIcons/Mods", KeyboardBinding.ModManager) { game.pushScreen { ModManagementScreen() } },
             Entry(OPTIONS, "OtherIcons/Options", KeyboardBinding.MainMenuOptions) { openOptionsPopup() },
@@ -200,7 +198,7 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
     private fun addSidePanel(entries: Pair<List<Entry>, List<Entry>>) {
         val panel = MenuFrame.createPanel()
         panel.top().pad(24f, 24f, 14f, 24f)
-        panel.add("Unciv".toLabel(Hud3D.brightGold, 52)).left().padBottom(18f).row()
+        panel.add(AppInfo.name.toLabel(Hud3D.brightGold, 52)).left().padBottom(18f).row()
 
         val buttons = Table()
         buttons.top().defaults().growX().height(44f).padBottom(5f)
@@ -236,7 +234,7 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
         panel.add(AutoScrollPane(buttons).apply { setOverscroll(false, false) }).grow().row()
 
         val footer = Table()
-        val version = "{Version} ${UncivGame.VERSION.text}".toLabel(MenuFrame.secondaryText, 15)
+        val version = "{Version} ${AppInfo.version}".toLabel(MenuFrame.secondaryText, 15)
         version.touchable = Touchable.enabled
         version.onClick(::showAbout)
         footer.add(version).left().expandX()
@@ -247,8 +245,7 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
             image.onClick { Gdx.net.openURI(uri) }
             footer.add(image).size(30f).padLeft(12f)
         }
-        addLink("OtherIcons/Discord", DISCORD_URL)
-        addLink("OtherIcons/Github", Constants.uncivRepoURL)
+        addLink("OtherIcons/Github", AppInfo.repoURL)
         panel.add(footer).growX().padTop(8f)
 
         val table = Table()
@@ -321,23 +318,17 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
         stage.addActor(civilopediaButton)
 
         val rightSideButtons = Table().apply { defaults().space(10f) }
-        val discordButton = ImageGetter.getImage("OtherIcons/Discord")
-            .surroundWithCircle(buttonsSize, color = skinStrings.skinConfig.baseColor)
-            .surroundWithThinCircle(Color.WHITE)
-            .onActivation { Gdx.net.openURI(DISCORD_URL) }
-        rightSideButtons.add(discordButton)
-
         val githubButton = ImageGetter.getImage("OtherIcons/Github")
             .surroundWithCircle(buttonsSize, color = skinStrings.skinConfig.baseColor)
             .surroundWithThinCircle(Color.WHITE)
-            .onActivation { Gdx.net.openURI(Constants.uncivRepoURL) }
+            .onActivation { Gdx.net.openURI(AppInfo.repoURL) }
         rightSideButtons.add(githubButton)
 
         rightSideButtons.pack()
         rightSideButtons.setPosition(stage.width - buttonsPosFromEdge, buttonsPosFromEdge, Align.bottomRight)
         stage.addActor(rightSideButtons)
 
-        val versionLabel = "{Version} ${UncivGame.VERSION.text}".toLabel()
+        val versionLabel = "{Version} ${AppInfo.version}".toLabel()
         versionLabel.setAlignment(Align.center)
         val versionTable = Table()
         versionTable.background = skinStrings.getUiBackground("MainMenuScreen/Version",

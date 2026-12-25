@@ -4,6 +4,7 @@ import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.files.FileHandle
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton
+import com.unciv.AppInfo
 import com.unciv.Constants
 import com.unciv.logic.MissingModsException
 import com.unciv.logic.MissingNationException
@@ -222,10 +223,9 @@ class LoadGameScreen : LoadOrSaveScreen(searchable = true) {
         if (!isUserFixable) {
             val cantLoadGamePopup = Popup(this@LoadGameScreen)
             cantLoadGamePopup.addGoodSizedLabel("It looks like your saved game can't be loaded!").row()
-            cantLoadGamePopup.addGoodSizedLabel("If you could copy your game data (\"Copy saved game to clipboard\" - ").row()
-            cantLoadGamePopup.addGoodSizedLabel("  paste into an email to yairm210@hotmail.com)").row()
-            cantLoadGamePopup.addGoodSizedLabel("I could maybe help you figure out what went wrong, since this isn't supposed to happen!").row()
+            cantLoadGamePopup.addGoodSizedLabel("This isn't supposed to happen. If you report it with your save (\"Copy saved game to clipboard\"), it can be fixed.").row()
             cantLoadGamePopup.addCloseButton()
+            cantLoadGamePopup.addButton("Open Issue Tracker") { Gdx.net.openURI(AppInfo.issuesURL) }
             cantLoadGamePopup.open()
         }
 

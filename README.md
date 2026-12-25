@@ -1,4 +1,4 @@
-# Unciv 3D
+# NoCiv
 
 A fork of [Unciv](https://github.com/yairm210/Unciv), the open source turn-based strategy game, which shows the **world map in 3D** on the desktop. It is the same game with the same rules, saves and mods; only the map looks different, and it can be switched back to 2D at any time.
 
@@ -25,7 +25,7 @@ cd Unciv-3D
 ./gradlew :desktop:run
 ```
 
-Then turn on Options > Display > "Show the world map in 3D". If 3D does not work on your computer, the game goes on in 2D. How the renderer works and how to test it is described in [renderer-3d/README.md](/renderer-3d/README.md).
+The map is in 3D unless you already had settings, then turn it on in the options under Graphics. If 3D does not work on your computer, the game goes on in 2D. How the renderer works and how to test it is described in [renderer-3d/README.md](/renderer-3d/README.md).
 
 ### Credits and license
 

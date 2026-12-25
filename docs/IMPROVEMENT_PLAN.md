@@ -1,6 +1,6 @@
 # Improvement plan
 
-All ideas for Unciv-3D, in detail. What is being done now is in the [release plan](RELEASE_PLAN.md). The order and what is being worked on are in [Phases](PHASES.md), how things should look in [Design](DESIGN.md). Written on 25 December 2026 as a draft: sections 1 and 2 are nearly done, 3 is in progress, the others have not been started.
+All ideas for NoCiv, in detail. What is being done now is in the [release plan](RELEASE_PLAN.md). The order and what is being worked on are in [Phases](PHASES.md), how things should look in [Design](DESIGN.md). Written on 25 December 2026 as a draft: sections 1 and 2 are nearly done, 3 is in progress, the others have not been started.
 
 ## Completed so far
 

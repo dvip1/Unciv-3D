@@ -7,6 +7,7 @@ import com.badlogic.gdx.graphics.glutils.HdpiMode
 import com.badlogic.gdx.utils.GdxRuntimeException
 import com.badlogic.gdx.utils.Os
 import com.badlogic.gdx.utils.SharedLibraryLoader
+import com.unciv.AppInfo
 import com.unciv.UncivGame
 import com.unciv.app.desktop.DesktopScreenMode.Companion.getMaximumWindowBounds
 import com.unciv.json.json
@@ -76,7 +77,7 @@ internal object DesktopLauncher {
         }
 
         if (arg.isNotEmpty() && arg[0] == "--version") {
-            println(UncivGame.VERSION.text)
+            println(AppInfo.fullVersion)
             exitProcess(0)
         }
 
@@ -115,9 +116,9 @@ internal object DesktopLauncher {
         ImagePacker.packImages(isRunFromJAR, dataDirectory)
 
         val config = Lwjgl3ApplicationConfiguration()
-        config.setWindowIcon("ExtraImages/Icons/Unciv32.png", "ExtraImages/Icons/Unciv128.png")
-        if (SharedLibraryLoader.os == Os.MacOsX) updateDockIconForMacOs("ExtraImages/Icons/Unciv128.png")
-        config.setTitle("Unciv")
+        config.setWindowIcon("ExtraImages/Icons/AppIcon32.png", "ExtraImages/Icons/AppIcon128.png")
+        if (SharedLibraryLoader.os == Os.MacOsX) updateDockIconForMacOs("ExtraImages/Icons/AppIcon128.png")
+        config.setTitle(AppInfo.name)
         config.setHdpiMode(HdpiMode.Logical)
         config.setWindowSizeLimits(WindowState.minimumWidth, WindowState.minimumHeight, -1, -1)
 
@@ -130,6 +131,7 @@ internal object DesktopLauncher {
         if (settings.isFreshlyCreated) {
             settings.screenSize = ScreenSize.Large // By default we guess that Desktops have larger screens
             settings.windowState = WindowState(maximumWindowBounds)
+            settings.worldMap3D = canHaveOpenGL3 // Only for new players, everybody else keeps the map they have
 
             FileHandle(dataDirectory + File.separator + SETTINGS_FILE_NAME).writeString(json().toJson(settings), false, Charsets.UTF_8.name()) // so when we later open the game we get fullscreen
         }
@@ -150,10 +152,12 @@ internal object DesktopLauncher {
 
         // HardenGdxAudio extends Lwjgl3Application, and the Lwjgl3Application constructor runs as long as the game runs
         val game = DesktopGame(config, customDataDir)
-        if (settings.worldMap3D && SharedLibraryLoader.os != Os.MacOsX) runWithOpenGL3(game, config)
+        if (settings.worldMap3D && canHaveOpenGL3) runWithOpenGL3(game, config)
         else HardenGdxAudio(game, config)
         exitProcess(0)
     }
+
+    private val canHaveOpenGL3 get() = SharedLibraryLoader.os != Os.MacOsX
 
     /** The 3D world map needs an OpenGL 3 context, while the 2D shaders need one that still supports GLSL 1.
      *  Asking for exactly 3.0 yields such a compatibility context, 3.2 and up wouldn't - and macOS never does. */

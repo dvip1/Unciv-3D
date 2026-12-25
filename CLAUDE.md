@@ -1,4 +1,4 @@
-# Unciv-3D
+# NoCiv
 
 A fork of [Unciv](https://github.com/yairm210/Unciv) with a 3D world map and a new interface for desktop. Aim for the look, depth and simplicity of Civ VI.
 
@@ -27,7 +27,7 @@ Details: [docs/DESIGN.md](docs/DESIGN.md)
 - Gold is for headings and for what is selected or important, nothing else.
 - Disabled buttons say why.
 - Look at pictures of every change, also in small and upright windows and in 2D.
-- New texts go into `template.properties`.
+- New texts go into `template.properties`. Name, version and links of the app come from `AppInfo`.
 
 ## Simplicity (depth without clutter)
 
@@ -66,6 +66,7 @@ Details: [docs/DESIGN.md](docs/DESIGN.md#checking-a-change), [renderer-3d/README
 
     ./gradlew :desktop:run
     ./gradlew :tests:test :renderer-3d:test :desktop:classes --parallel --continue
+    ./gradlew :renderer-3d:newPlayerCheck -Pharness.args="--out=/some/dir"
 
 ## Git
 

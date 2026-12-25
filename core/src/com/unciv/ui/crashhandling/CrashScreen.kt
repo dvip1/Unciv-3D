@@ -6,6 +6,7 @@ import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.utils.Align
+import com.unciv.AppInfo
 import com.unciv.Constants
 import com.unciv.UncivGame
 import com.unciv.logic.files.UncivFiles
@@ -101,7 +102,7 @@ class CrashScreen(val exception: Throwable) : BaseScreen() {
         /// The $lastScreenType substitution is the only one completely under the control of this class— Everything else can, in theory, have new lines in it due to containing strings or custom .toString behaviour with new lines (which… I think Table.toString or something actually does). So normalize indentation for basically everything.
         return """
             **Platform:** ${Gdx.app.type.toString().prependIndentToOnlyNewLines(subIndent)}
-            **Version:** ${UncivGame.VERSION.toNiceString().prependIndentToOnlyNewLines(subIndent)}
+            **Version:** ${AppInfo.fullVersion.prependIndentToOnlyNewLines(subIndent)}
             **Rulesets:** ${RulesetCache.keys.toString().prependIndentToOnlyNewLines(subIndent)}
             **Last Screen:** `$lastScreenType`
             **A-star pathing enabled:** ${UncivGame.Current.settings.useAStarPathfinding}
@@ -151,7 +152,7 @@ class CrashScreen(val exception: Throwable) : BaseScreen() {
 
     /** @return Label for title at top of screen. */
     private fun makeTitleLabel() =
-        "An unrecoverable error has occurred in Unciv:".toLabel(fontSize = Constants.headingFontSize)
+        AppInfo.translateWithOurName("An unrecoverable error has occurred in Unciv:").toLabel(fontSize = Constants.headingFontSize)
             .apply {
                 wrap = true
                 setAlignment(Align.center)
@@ -208,7 +209,7 @@ class CrashScreen(val exception: Throwable) : BaseScreen() {
         )
             .onClick {
                 if (copied) {
-                    Gdx.net.openURI("${Constants.uncivRepoURL}issues")
+                    Gdx.net.openURI(AppInfo.issuesURL)
                 } else {
                     ToastPopup(
                         "Please copy the error report first.",
@@ -216,7 +217,7 @@ class CrashScreen(val exception: Throwable) : BaseScreen() {
                     )
                 }
             }
-        val closeButton = IconTextButton("Close Unciv", fontSize = Constants.headingFontSize)
+        val closeButton = IconTextButton(AppInfo.translateWithOurName("Close Unciv"), fontSize = Constants.headingFontSize)
             .onClick { Gdx.app.exit() }
 
         val buttonsTable = Table()

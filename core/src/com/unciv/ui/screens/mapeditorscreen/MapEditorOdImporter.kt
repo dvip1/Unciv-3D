@@ -1,6 +1,7 @@
 package com.unciv.ui.screens.mapeditorscreen
 
 import com.badlogic.gdx.files.FileHandle
+import com.unciv.AppInfo
 import com.unciv.logic.UncivShowableException
 import com.unciv.logic.files.FileChooser
 import com.unciv.logic.map.OdMapExport
@@ -50,7 +51,7 @@ class MapEditorOdImporter(private val editorScreen: MapEditorScreen) : Disposabl
     private fun startExport(file: FileHandle) {
         dispose()
         val map = editorScreen.getMapCloneForSave()
-        val name = editorScreen.tileMap.mapParameters.name.ifBlank { "Unciv map" }
+        val name = editorScreen.tileMap.mapParameters.name.ifBlank { "${AppInfo.name} map" }
         importJob = Concurrency.run("Open Doctrines map export") {
             try {
                 OdMapExport.write(map, file, name)

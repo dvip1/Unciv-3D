@@ -3,6 +3,7 @@ package com.unciv.logic.map
 import com.badlogic.gdx.files.FileHandle
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.PixmapIO
+import com.unciv.AppInfo
 import com.unciv.logic.UncivShowableException
 import com.unciv.logic.map.tile.Tile
 import java.io.ByteArrayOutputStream
@@ -45,7 +46,7 @@ object OdMapExport {
     fun write(
         map: TileMap,
         file: FileHandle,
-        name: String = "Unciv map",
+        name: String = "${AppInfo.name} map",
         cellSize: Int = defaultCellSize
     ) {
         val tiles = map.values.toList()
@@ -123,7 +124,7 @@ object OdMapExport {
         }
 
         val metadata = """{"name":${quote(name)},""" +
-            """"description":"Exported from Unciv","author":"Unciv","""" +
+            """"description":"Exported from ${AppInfo.name}","author":"${AppInfo.name}","""" +
             """map_date":"January 2000 AD","license":"","has_scripts":false}"""
 
         ZipOutputStream(file.write(false)).use { zip ->

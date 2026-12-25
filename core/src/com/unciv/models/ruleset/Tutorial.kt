@@ -1,7 +1,9 @@
 package com.unciv.models.ruleset
 
+import com.unciv.AppInfo
 import com.unciv.models.ruleset.unique.UniqueTarget
 import com.unciv.ui.screens.civilopediascreen.FormattedLine
+import com.unciv.ui.screens.civilopediascreen.SimpleCivilopediaText
 import com.unciv.models.translations.tr
 
 /**
@@ -38,6 +40,12 @@ class Tutorial : RulesetObject() {
 
     override fun getCivilopediaTextLines(ruleset: Ruleset) =
         steps?.map { FormattedLine(it) }.orEmpty()
+
+    /** The texts come from Unciv and call the game by that name */
+    override fun assembleCivilopediaText(ruleset: Ruleset) =
+        SimpleCivilopediaText(super.assembleCivilopediaText(ruleset).civilopediaText.map {
+            if ("Unciv" in it.text) it.copy(text = AppInfo.translateWithOurName(it.text)) else it
+        })
 
     /**
      * Gets the subcategory of this Tutorial.

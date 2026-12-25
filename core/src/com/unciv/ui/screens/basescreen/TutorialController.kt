@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.basescreen
 
+import com.unciv.AppInfo
 import com.unciv.Constants
 import com.unciv.UncivGame
 import com.unciv.models.TutorialTrigger
@@ -77,7 +78,7 @@ class TutorialRender(private val screen: BaseScreen) {
             tutorialPopup.add(ImageGetter.getExternalImage(externalImage)).row()
         }
 
-        tutorialPopup.addGoodSizedLabel(texts[0]).row()
+        tutorialPopup.addGoodSizedLabel(AppInfo.translateWithOurName(texts[0])).row()
 
         tutorialPopup.addCloseButton(additionalKey = KeyCharAndCode.SPACE) {
             tutorialPopup.remove()

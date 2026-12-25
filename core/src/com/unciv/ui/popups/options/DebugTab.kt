@@ -3,6 +3,7 @@ package com.unciv.ui.popups.options
 import com.badlogic.gdx.Application
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton.TextButtonStyle
+import com.unciv.AppInfo
 import com.unciv.Constants
 import com.unciv.GUI
 import com.unciv.logic.GameInfo
@@ -86,7 +87,7 @@ internal class DebugTab(
         }
 
         addSeparator()
-        add("* Crash Unciv! *".toTextButton(skin.get("negative", TextButtonStyle::class.java)).onClick {
+        add("* Crash ${AppInfo.name}! *".toTextButton(skin.get("negative", TextButtonStyle::class.java)).onClick {
             throw UncivShowableException("Intentional crash")
         }).colspan(2).row()
         addSeparator()

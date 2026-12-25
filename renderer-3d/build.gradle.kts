@@ -1,3 +1,4 @@
+import com.unciv.build.BuildConfig
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -62,4 +63,24 @@ tasks.register<JavaExec>("gameHarness") {
     classpath = sourceSets.test.get().runtimeClasspath
     workingDir = file("../android/assets")
     args = ((project.findProperty("harness.args") as String?) ?: "").split(" ").filter { it.isNotEmpty() }
+}
+
+// Plays the built jar like somebody who has never started it, in a home folder made up for this:
+// ./gradlew :renderer-3d:newPlayerCheck -Pharness.args="--out=/some/dir"
+tasks.register<JavaExec>("newPlayerCheck") {
+    description = "Check the first start of the built game"
+    dependsOn(":desktop:dist", "testClasses")
+    mainClass.set("com.unciv.renderer3d.dev.GameHarness")
+    classpath = files("$rootDir/desktop/build/libs/${BuildConfig.appName}.jar") + sourceSets.test.get().output
+    val home = temporaryDir.resolve("home")
+    workingDir = temporaryDir.resolve("started-here")
+    // The game must not find the folders of whoever runs this
+    environment("XDG_DATA_HOME", home.resolve(".local/share").path)
+    environment("APPDATA", home.resolve("AppData/Roaming").path)
+    environment("ALSOFT_DRIVERS", "null") // No sound
+    args = listOf("--new-player", "--data-dir=$home") + ((project.findProperty("harness.args") as String?) ?: "").split(" ").filter { it.isNotEmpty() }
+    doFirst {
+        temporaryDir.deleteRecursively()
+        workingDir.mkdirs()
+    }
 }

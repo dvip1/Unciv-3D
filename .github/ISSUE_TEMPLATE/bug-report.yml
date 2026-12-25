@@ -1,69 +1,50 @@
-name: Bug Report
-description: Create a report to help us fix the game
+name: Bug report
+description: Something is broken, looks wrong or is slow
 labels: [bug]
 
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Thank you for filing a bug report!
-        We know that filling this form out in full takes time, but we are also busy, unpaid volunteers--the more details you can provide, the smoother things will go.
-  - type: checkboxes
-    attributes:
-      label: Is there an existing issue for this?
-      description: Please search to see if an issue already exists for the bug you encountered.
-      options:
-      - label: I have searched the existing issues
-        required: true
   - type: input
     attributes:
-      label: Game Version
-      description: What game version are you running?
-      placeholder: "4.7.5"
+      label: Version
+      description: Shown at the bottom of the main menu.
+      placeholder: "0.1.0"
     validations:
       required: true
   - type: textarea
     id: description
     attributes:
-      label: Describe the bug
-      description: Provide a clear and concise description of what the bug is.
+      label: What is wrong?
+      description: What happened, and what did you expect? If the game crashed, paste the error report here.
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
-      label: Steps to Reproduce
-      description: How can others reproduce the issue?
-      value: |
-        1. Go to '...'
-        2. Click on '...'
-        3. Scroll down to '...'
-        4. See error
+      label: How can it be repeated?
+      placeholder: |
+        1. Go to ...
+        2. Click on ...
+  - type: textarea
+    attributes:
+      label: Pictures
+      description: For anything that looks wrong, a picture is almost always needed.
+  - type: textarea
+    attributes:
+      label: Saved game
+      description: '"Load game", select the save, "Copy saved game to clipboard", and paste it into a text file to attach here.'
+  - type: input
+    attributes:
+      label: Computer
+      description: Operating system and graphics card.
+      placeholder: Windows 11, GeForce GTX 1050
     validations:
       required: true
-  - type: textarea
-    attributes:
-      label: Screenshots
-      description: |
-        If applicable, attach screenshots that may help others identify and resolve the issue.
-        (If you are reporting a visual bug, a screenshot is effectively required!)
-  - type: textarea
-    attributes:
-      label: Link to save file
-      description: You can either upload your save here, or to e.g. hastebin / GitHub Gists
-      placeholder: Load game - "copy to clipboard" - paste here 
   - type: dropdown
     attributes:
-      label: Operating System
-      description: What OS do you use?
+      label: Map
       options:
-        - Android
-        - Windows
-        - Linux
-        - MacOS
+        - 3D
+        - 2D
+        - Both
     validations:
       required: true
-  - type: textarea
-    attributes:
-      label: Additional Information
-      description: Add any other context about the problem here that didn't fit into the form inputs above.

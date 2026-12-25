@@ -4,7 +4,7 @@
 
 **In one sentence:** the game you know from Unciv, with a 3D map and a desktop interface.
 
-Written on 25 December 2026. Reviewed by Claude and by GPT 6.3 Astra. The claims about the code that the steps depend on were checked by reading it. Nothing here has been tried in a packaged app yet.
+Written on 25 December 2026. Reviewed by Claude and by GPT 6.3 Astra. The claims about the code that the steps depend on were checked by reading it.
 
 ## Scope
 
@@ -25,7 +25,7 @@ Written on 25 December 2026. Reviewed by Claude and by GPT 6.3 Astra. The claims
 | 2 | May models be made by hand? `CLAUDE.md` says to change the scripts, never the files. | Yes. Otherwise no 3D artist can contribute. | Step 5 |
 | 3 | May GitHub Actions run? `CLAUDE.md` says they stay off. | Yes, one workflow that builds and tests pull requests. | Step 6 |
 | 4 | Is work made with AI welcome from others? | Yes, if they say so, have tested it and can explain it. | Step 6 |
-| 5 | What does the app call itself? | "Unciv 3D", if Unciv's developers don't mind. | Step 2 |
+| 5 | What does the app call itself? | **NoCiv.** Look it up in the trademark registers before step 7. | Done |
 
 A weak computer is needed as well, see step 4: about 2017 to 2019, with graphics inside the processor. Borrowed or used is fine.
 
@@ -42,19 +42,15 @@ A weak computer is needed as well, see step 4: about 2017 to 2019, with graphics
 
 **Worth offering to Unciv:** the previews, the trade offers, the interceptor.
 
-## Step 2: An app of its own
+## Step 2: An app of its own (done)
 
-Before anybody else gets a build. Two things can go wrong for others here: their saves, and Unciv's developers getting our bug reports.
+- The app is called **NoCiv**, version 0.1.0. Name, version and links are in one place, `AppInfo.kt`, plus `appName` in `BuildConfig.kt`. **After renaming the repository, change `repoURL` there** and the clone address in the README. For another name, also run `extraImages/make_branding.py` for the banner and rename the files in `desktop/linuxFilesForJar`.
+- An installed game keeps everything in a folder of its own (`%APPDATA%/NoCiv`, `~/.local/share/NoCiv`, `~/Library/Application Support/NoCiv`), and never looks for saves in the home folder. Run from the sources, it still uses `android/assets`.
+- Online multiplayer and the Discord status are off, and nothing links to Unciv's Discord, issues or e-mail any more. Unciv is credited on the About page and in crash reports. Its version number stays, as it says which saves can be read.
+- 3D is on for new players. Everybody else keeps the map they had.
+- `./gradlew :renderer-3d:newPlayerCheck` plays the built jar as a new player: 20 turns, with saves of "another game" in the home folder.
 
-1. **Own folder for saves and settings**, for example `%APPDATA%/Unciv3D` and `~/.local/share/Unciv3D`. Now it is whatever folder the app is started in.
-2. **Never look for saves elsewhere.** On desktop the game also reads `SaveFiles` in the home folder, and cleaning up old autosaves deletes there too. So somebody who keeps Unciv's saves there could lose some. Test it with files put there on purpose.
-3. **Online multiplayer off:** `supportsOnlineMultiplayer = false` in `DesktopGame`, and hide its page in the options. Hiding buttons alone is not enough, as the game contacts Unciv's community server at the start.
-4. **Discord status off.** It uses Unciv's application ID.
-5. **Own name:** window title, icon, splash banner, file and executable names, version (`0.1.0, based on Unciv 5.0.9`), user agent, Linux start script (it uses Unciv's folder). Keep the number that says which saves are compatible.
-6. **Own links:** crash screen, About page, menus, issue templates, and `LoadGameScreen`, which asks players to e-mail broken saves to Unciv's developer. Unciv stays credited.
-7. **3D on for new players only**, set in `DesktopLauncher` when there are no settings yet.
-
-**Done when:** a search for "Unciv" in everything a player sees finds only what is meant as credit, and saves placed elsewhere are untouched after 20 turns.
+**Left as it is:** Unciv's texts and translations still say "Unciv" in the files, and our name is put in when they are shown. Mods are still found by Unciv's topics on GitHub. The Android version was not touched. The packaged Windows version is not tested yet, see step 6.
 
 ## Step 3: One great turn
 
@@ -65,7 +61,7 @@ Only first start, map, units, city, technology tree and end of turn.
 
 **Done when:** you have finished a game, and the five worst annoyances are gone.
 
-**Early look:** now show a 30-second clip on Unciv's Discord. Say what it is, that bugs come to you, ask whether the name is fine, offer the fixes from step 1, and ask one question: what looks confusing? This costs little and may change what comes next.
+**Early look:** now show a 30-second clip on Unciv's Discord. Say what it is, that bugs come to you, offer the fixes from step 1, and ask one question: what looks confusing? This costs little and may change what comes next.
 
 ## Step 4: Fast on weak computers
 
@@ -142,7 +138,7 @@ Mods with their own models would need safe loading, checks, memory handling and 
 
 ## Step 6: Ready for visitors
 
-1. **Download for Windows:** `./gradlew :desktop:dist :desktop:zipWindows64`, from a fresh checkout so that no saves or mods of yours get in (the exclusion in `desktop/build.gradle.kts` says `MultiplayerFiles`, but the folder is called `MultiplayerGames`). Add license, credits and a link to the source. Test on a computer without Java: start, 20 turns, save, load, a newer version over the old one.
+1. **Download for Windows:** `./gradlew :desktop:dist :desktop:zipWindows64`, from a fresh checkout so that no saves or mods of yours get in. Add license, credits and a link to the source. Test on a computer without Java: start, 20 turns, save, load, a newer version over the old one.
 2. **Automatic tests:** delete the workflows inherited from Unciv, which publish to stores and Docker and close old issues. Add one that builds and tests with read access only. Then turn Actions on.
 3. **README:** clip, download, three sentences, how to help. Unciv's README moves behind a link. Keep the line that this has nothing to do with Unciv's team, Firaxis or 2K.
 4. **`CONTRIBUTING.md`**, one page: what fits, how to build (`git clone --depth 1`, the whole history is 1.4 GB), how to test, where to change what, license and source of models and sounds, how AI was and may be used.

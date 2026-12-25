@@ -1,0 +1,13 @@
+[Desktop Entry]
+Exec=NoCiv
+Icon=nociv
+Name=NoCiv
+NoDisplay=false
+StartupNotify=true
+Terminal=false
+Type=Application
+Categories=Game;StrategyGame;
+Comment=Turn-based historical strategy game with a 3D map, based on Unciv
+Keywords=Game;History;Strategy;Turn-Based
+Keywords[ca]=Joc;Història;Estratègia;Per-torns
+Keywords[fr]=Jeu;Histoire;Stratégie;Tour-par-tour

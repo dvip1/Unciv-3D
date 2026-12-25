@@ -212,7 +212,7 @@ class NewGameScreen(
         val params = gameSetupInfo.gameParameters
 
         if (params.isOnlineMultiplayer && !UncivGame.Current.supportsOnlineMultiplayer) {
-            issues.add(SetupValidationIssue(ValidationSection.GameOptions, "Online multiplayer is unavailable in this browser preview."))
+            issues.add(SetupValidationIssue(ValidationSection.GameOptions, "Online multiplayer is not available in this version."))
         }
 
         if (params.isOnlineMultiplayer) {

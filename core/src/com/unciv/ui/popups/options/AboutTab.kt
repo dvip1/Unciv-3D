@@ -1,6 +1,7 @@
 package com.unciv.ui.popups.options
 
 import com.badlogic.gdx.scenes.scene2d.ui.Table
+import com.unciv.AppInfo
 import com.unciv.Constants
 import com.unciv.UncivGame
 import com.unciv.ui.screens.civilopediascreen.FormattedLine
@@ -12,15 +13,15 @@ internal object AboutTab {
 
     private fun renderTo(table: Table) {
         table.pad(20f)
-        // The changelog has no patches, and anchors per release tag omit the dots
-        val versionAnchor = Regex("""\.|-patch\d+$""").replace(UncivGame.VERSION.text, "")
         val lines = sequence {
             yield(FormattedLine(extraImage = "banner", imageSize = 240f, centered = true))
             yield(FormattedLine())
-            yield(FormattedLine("{Version}: ${UncivGame.VERSION.toNiceString()}", link = "${Constants.uncivRepoURL}blob/master/changelog.md#$versionAnchor"))
-            yield(FormattedLine("See online Readme", link = "${Constants.uncivRepoURL}blob/master/README.md#unciv---foss-civ-v-for-androiddesktop"))
-            yield(FormattedLine("Visit repository", link = Constants.uncivRepoURL))
-            yield(FormattedLine("Visit the wiki", link = Constants.wikiURL))
+            yield(FormattedLine("{Version}: ${AppInfo.version}", link = "${AppInfo.repoURL}releases"))
+            yield(FormattedLine("See online Readme", link = "${AppInfo.repoURL}#readme"))
+            yield(FormattedLine("Visit repository", link = AppInfo.repoURL))
+            yield(FormattedLine())
+            yield(FormattedLine("Based on Unciv [${UncivGame.VERSION.text}]", link = Constants.uncivRepoURL))
+            yield(FormattedLine("Visit Unciv's wiki", link = Constants.wikiURL))
         }
         MarkupRenderer.renderTo(table, lines.asIterable())
     }

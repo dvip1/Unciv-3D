@@ -7,8 +7,10 @@ Experimental desktop-only 3D map renderer, plus a standalone look-dev sandbox. P
     ./gradlew :renderer-3d:sandbox -Psandbox.args="--capture=/tmp/shots --width=2560 --height=1440"
     ./gradlew :renderer-3d:test
     ./gradlew :renderer-3d:gameHarness -Pharness.args="--data-dir=/tmp/unciv-data --out=/tmp/shots"
+    ./gradlew :renderer-3d:newPlayerCheck -Pharness.args="--out=/tmp/shots"
 
-The last one plays a scripted game in a window, with its own settings and saves. It overwrites the settings in `--data-dir`, so never
+`newPlayerCheck` builds the jar and starts it like somebody new would, in a home folder made up for this.
+`gameHarness` plays a scripted game in a window, with its own settings and saves. It overwrites the settings in `--data-dir`, so never
 use a real one. Its options are described in `GameHarness`. As always when running from source, the game may repack atlases in
 `android/assets`.
 

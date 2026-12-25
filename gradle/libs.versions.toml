@@ -8,7 +8,6 @@ coroutines = "1.10.2" # 1.11.0 causes IDEA profiler to break :(
 
 gdx = "1.14.2"
 gdxGltf = "2.3.0" # renderer-3d only
-discord = "v2.0.1"
 
 ktor = "3.5.2"
 jna = "5.19.1"
@@ -55,8 +54,6 @@ gdx-backend-android = { group = "com.badlogicgames.gdx", name = "gdx-backend-and
 gdx-backend-headless = { group = "com.badlogicgames.gdx", name = "gdx-backend-headless", version.ref = "gdx" }
 
 gdx-gltf = { group = "com.github.mgsx-dev.gdx-gltf", name = "gltf", version.ref = "gdxGltf" }
-
-discord = { group = "com.github.MinnDevelopment", name = "java-discord-rpc", version.ref = "discord" }
 
 ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
 ktor-client-cio = { group = "io.ktor", name = "ktor-client-cio", version.ref = "ktor" }

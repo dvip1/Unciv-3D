@@ -56,7 +56,6 @@ private enum class Platform(
 
 val mainClassName = "com.unciv.app.desktop.DesktopLauncher"
 val assetsDir = file("../android/assets")
-val discordDir = file("discord_rpc")
 val deployFolder = file("../deploy")
 
 private fun JavaExec.configureCommon() {
@@ -98,8 +97,6 @@ tasks.register<Jar>("dist") {
     from(files(assetsDir))
     // What the game leaves in the assets folder when it is run from the sources
     exclude("mods", "maps", "scenarios", "music", "fonts", "SaveFiles", "MultiplayerGames", "GameSettings.json", "ModListCache.json", "lasterror.txt")
-    // This is for the .dll and .so files to make the Discord RPC work on all desktops
-    from(files(discordDir))
     archiveFileName.set("${BuildConfig.appName}.jar")
 
     manifest {
@@ -187,7 +184,7 @@ for (platform in Platform.entries) {
                 "-jar", packrJarFile.path,
                 "--platform", platform.packrName,
                 "--jdk", jreArchiveFile.path,
-                "--executable", "Unciv",
+                "--executable", BuildConfig.appName,
                 "--classpath", jarFile.path,
                 "--mainclass", mainClassName,
                 "--vmargs", *platform.vmArgs, "Xmx4G", "Dunciv.packr=true",
@@ -199,7 +196,7 @@ for (platform in Platform.entries) {
             // - Linux needs e.g. the desktop file refer to it depending on distro, and the packr release doesn't manage one
             // - Mac: packr's --icon parameter is for mac only, but needs icns format
             // Leaving it in, to allow clever users to fix that themselves
-            Files.copy(File("$rootDir/extraImages/Icons/Unciv.ico"), File(outputDir, "Unciv.ico"))
+            Files.copy(File("$rootDir/extraImages/Icons/AppIcon.ico"), File(outputDir, "${BuildConfig.appName}.ico"))
         }
 
     }
@@ -211,8 +208,8 @@ for (platform in Platform.entries) {
         from(outputDir) {
             if (platform.unixPermissions) {
                 filesMatching(listOf(
-                    "Unciv", "jre/bin/*",
-                    "Contents/MacOS/Unciv",
+                    BuildConfig.appName, "jre/bin/*",
+                    "Contents/MacOS/${BuildConfig.appName}",
                     "Contents/Resources/jre/bin/*",
                 )) {
                     permissions { unix("rwxr-xr-x") }
@@ -227,7 +224,7 @@ tasks.register<Zip>("zipLinuxFilesForJar") {
     description = "Zip the Linux support files"
     archiveFileName.set("linuxFilesForJar.zip")
     from(file("linuxFilesForJar")) {
-        filesMatching("Unciv.sh") {
+        filesMatching("*.sh") {
             permissions { unix("rwxr-xr-x") }
         }
     }

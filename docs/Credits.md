@@ -23,7 +23,9 @@ Flag Icons made by [Freepik](https://www.flaticon.com/authors/freepik) from [www
 -   [Hindi flag] made from [wikipedia asset for India's flag](https://en.wikipedia.org/w/index.php?curid=23473510): (public domain)
 -   [Navajo flag] gimped by Sometroglodyte, inspired by [Seal of the Navajo Nation](https://en.wikipedia.org/wiki/Seal_of_the_Navajo_Nation) (public domain, [XCF available here](https://github.com/user-attachments/files/29069491/Great_Seal_of_the_Navajo_Nation.xcf.zip)
 
-Unciv logo (e.g. `extraImages/Icons/Unciv icon v6.png`, `android/assets/ExtraImages/Icons/Unciv128.png` and other files) by yairm210 and u-ndefine, licensed under CC BY 4.0. This logo includes the following icons:
+Our icon and banner (`AppIcon*` and `android/assets/ExtraImages/banner.png`) are drawn by `extraImages/make_branding.py`. The banner shows our 3D map and uses the font [Noto Serif](https://fonts.google.com/noto/specimen/Noto+Serif) (SIL Open Font License 1.1).
+
+Unciv logo (e.g. `extraImages/Icons/Unciv icon v6.png` and other files) by yairm210 and u-ndefine, licensed under CC BY 4.0. This logo includes the following icons:
 - [Gear](https://thenounproject.com/term/gear/29368) by Alex Bickov (CC BY 3.0)
 - [Apple](https://thenounproject.com/term/apple/1139396) by Pedro Gonçalves (CC BY 3.0)
 - [gold](https://thenounproject.com/term/gold/25438) by Eliricon (CC BY 3.0)
@@ -35,7 +37,6 @@ Unciv logo (e.g. `extraImages/Icons/Unciv icon v6.png`, `android/assets/ExtraIma
 The following files include the Unciv logo:
 
 - Various files in `extraImages` contain different renderings of the same logo
-- `android/assets/ExtraImages/banner.png` by letstalkaboutdune; includes work by The Bucketeer / @GeneralWadaling (tiles) and yairm210 and u-ndefine (Unciv logo), released under CC BY-SA 3.0
 
 The base tile icons for the "Fantasy Hex" tileset were created CuddlyClover at <https://cuddlyclover.itch.io/fantasy-hex-tiles> with a few additions by various contributors, licensed CC BY 4.0.
 

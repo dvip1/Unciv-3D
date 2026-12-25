@@ -1,6 +1,7 @@
 package com.unciv.ui.popups.options
 
 import com.badlogic.gdx.Gdx
+import com.unciv.UncivGame
 import com.unciv.models.metadata.BaseRuleset
 import com.unciv.models.ruleset.RulesetCache
 import com.unciv.ui.components.extensions.areSecretKeysPressed
@@ -25,7 +26,9 @@ enum class OptionsPopupPages(
             if (ImageGetter.imageExists(iconPath + language)) ImageGetter.getImage(iconPath + language)
             else ImageGetter.getImage("OtherIcons/ExclamationMark")
     },
-    Multiplayer("Multiplayer", "OtherIcons/Multiplayer", "Games against others over the internet.", getContent = { MultiplayerTab(this) }),
+    Multiplayer("Multiplayer", "OtherIcons/Multiplayer", "Games against others over the internet.", getContent = { MultiplayerTab(this) }) {
+        override fun visible(withDebug: Boolean) = UncivGame.Current.supportsOnlineMultiplayer
+    },
     Advanced("Other", "OtherIcons/Settings", "About the game, and tools for those who make mods or translations.", getContent = { OtherTab(this) }),
     ModCheck("Locate mod errors", "OtherIcons/Mods", "Checks all installed mods for mistakes.", false, { ModCheckTab(this) }) {
         override fun visible(withDebug: Boolean) = RulesetCache.size > BaseRuleset.entries.size

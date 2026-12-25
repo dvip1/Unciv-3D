@@ -63,6 +63,7 @@ import kotlin.system.exitProcess
  * `--late` for a huge map late in the game, with counts of draw calls and the time spent outside of drawing,
  * `--city` for everything the city screen can do,
  * `--screens` for pictures of the other screens,
+ * `--new-player` for the first start without any settings, where the data dir is the home folder of that player - see [NewPlayerCheck],
  * `--soak[=50]` for whether memory grows over that many turns
  */
 object GameHarness {
@@ -80,7 +81,8 @@ object GameHarness {
         dataDir.mkdirs()
         out.mkdirs()
         System.setProperty("user.home", dataDir.path) // Saves may be looked up there, too
-        writeSettings(dataDir, options)
+        val isNewPlayer = "new-player" in options
+        if (isNewPlayer) NewPlayerCheck.prepare(dataDir) else writeSettings(dataDir, options)
         thread(isDaemon = true, name = "Harness") {
             try {
                 play(options)
@@ -93,7 +95,7 @@ object GameHarness {
             onGL { Gdx.app.exit() }
         }
         val launcher = Class.forName("com.unciv.app.desktop.DesktopLauncher")
-        launcher.getMethod("main", Array<String>::class.java).invoke(null, arrayOf("--data-dir=$dataDir"))
+        launcher.getMethod("main", Array<String>::class.java).invoke(null, if (isNewPlayer) emptyArray<String>() else arrayOf("--data-dir=$dataDir"))
         exitProcess(0)
     }
 
@@ -233,6 +235,7 @@ object GameHarness {
     private fun play(options: Map<String, String>) {
         while (Gdx.app == null) Thread.sleep(100)
         onGL { Gdx.graphics.setVSync(false) } // Desktops may slow down windows covered by others to a frame per second
+        if ("new-player" in options) return NewPlayerCheck.play()
         waitFor("main menu") { UncivGame.Current.screen is MainMenuScreen }
         println("HARNESS GL ${onGL { Gdx.gl.glGetString(GL20.GL_VERSION) }}, gl30 ${Gdx.gl30 != null}")
         println("HARNESS GL error before the first map: ${onGL { Gdx.gl.glGetError() }}")

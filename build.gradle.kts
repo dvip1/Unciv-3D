@@ -109,7 +109,7 @@ allprojects {
         maven { url = uri("https://central.sonatype.com/repository/maven-snapshots/") }
         // Activate only when Central is down, or you need a super-fresh release (typically a matter of hours at most)
         // maven { url = uri("https://central.sonatype.com/repository/maven-releases/") }
-        maven { url = uri("https://jitpack.io") } // for java-discord-rpc
+        maven { url = uri("https://jitpack.io") } // for gdx-gltf
     }
 }
 
@@ -126,9 +126,6 @@ project(":desktop") {
         "implementation"(rootProject.libs.gdx.tools) {
             exclude("com.badlogicgames.gdx", "gdx-backend-lwjgl")
         }
-
-        // Needed to display "Playing Unciv" in Discord
-        "implementation"(rootProject.libs.discord)
 
         // Needed for Windows turn notifiers
         "api"(rootProject.libs.bundles.jna)

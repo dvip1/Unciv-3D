@@ -202,7 +202,7 @@ open class UncivGame(val isConsoleMode: Boolean = false) : Game(), PlatformSpeci
      */
     suspend fun loadGame(newGameInfo: GameInfo, autoPlay: AutoPlay = AutoPlay(settings.autoPlay), callFromLoadScreen: Boolean = false, skipPlayerReadyScreen: Boolean = false): WorldScreen = withThreadPoolContext toplevel@{
         if (newGameInfo.gameParameters.isOnlineMultiplayer && !supportsOnlineMultiplayer)
-            throw UncivShowableException("Online multiplayer is unavailable in this browser preview.")
+            throw UncivShowableException("Online multiplayer is not available in this version.")
 
         val prevGameInfo = gameInfo
         gameInfo = newGameInfo
@@ -533,8 +533,8 @@ private fun logRunningThreads() {
 
         @Readonly
         fun getUserAgent(fallbackStr: String = "Unknown"): String = if (isCurrentInitialized()) {
-            "Unciv/${VERSION.toNiceString()}-GNU-Terry-Pratchett"
-        } else "Unciv/$fallbackStr-GNU-Terry-Pratchett"
+            "${AppInfo.name}/${AppInfo.version} (based on Unciv ${VERSION.toNiceString()}; GNU-Terry-Pratchett)"
+        } else "${AppInfo.name}/$fallbackStr-GNU-Terry-Pratchett"
 
         /** Handles an uncaught exception or error. First attempts a platform-specific handler, and if that didn't handle the exception or error, brings the game to a [CrashScreen]. */
         fun handleUncaughtThrowable(ex: Throwable) {
