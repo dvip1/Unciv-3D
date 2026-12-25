@@ -1,5 +1,9 @@
 package com.unciv.ui.screens.newgamescreen
 
+import com.badlogic.gdx.scenes.scene2d.ui.Table
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.ui.HorizontalGroup
@@ -60,6 +64,8 @@ class NewGameScreen(
     internal val playerPickerTable: PlayerPickerTable
     private val mapOptionsTable: MapOptionsTable
     private var mapOptionsTableInitialized = false
+    /** Whether to look like the other menus, with everything in rows */
+    private val hasFrame = MenuFrame.isForNewGame(this)
 
     init {
         val isPortrait = isNarrowerThan4to3()
@@ -80,7 +86,7 @@ class NewGameScreen(
         rightSideButton.enable()  // now because PlayerPickerTable init might disable it again
         playerPickerTable = PlayerPickerTable(
             this, gameSetupInfo.gameParameters,
-            if (isPortrait) stage.width - 20f else 0f
+            if (isPortrait) stage.width - 20f else if (hasFrame) stage.width / 3 - 40f else 0f
         )
         newGameOptionsTable = GameOptionsTable(
             this, isPortrait,
@@ -95,7 +101,8 @@ class NewGameScreen(
         }
         closeButton.keyShortcuts.add(KeyCharAndCode.BACK)
 
-        if (isPortrait) initPortrait()
+        if (hasFrame) Unit // see below, needs all buttons
+        else if (isPortrait) initPortrait()
         else initLandscape()
         bottomTable.background = skinStrings.getUiBackground("NewGameScreen/BottomTable", tintColor = skinStrings.skinConfig.clearColor)
         topTable.background = skinStrings.getUiBackground("NewGameScreen/TopTable", tintColor = skinStrings.skinConfig.clearColor)
@@ -120,10 +127,13 @@ class NewGameScreen(
             horizontalGroup.addActor(resetToDefaultsButton)
         }
 
-        val startGameButton = "Start game!".toTextButton().apply { color = Color.GREEN }        
+        val startGameButton = if (hasFrame) "Start game!".toTextButton(MenuFrame.getMainButtonStyle())
+            else "Start game!".toTextButton().apply { color = Color.GREEN }
         startGameButton.onClick(this::startGameAvoidANRs)
         horizontalGroup.addActor(startGameButton)
         pickerPane.rightSideButton.remove()
+
+        if (hasFrame) initFrame(horizontalGroup.children.toList().dropLast(1), startGameButton)
     }
 
     private fun startGameAvoidANRs(){
@@ -240,6 +250,31 @@ class NewGameScreen(
     internal fun refreshExampleMap() {
         if (mapOptionsTableInitialized)
             mapOptionsTable.refreshExampleMap()
+    }
+
+    private fun initFrame(otherButtons: List<Actor>, startGameButton: Actor) {
+        pickerPane.remove()
+        val table = MenuFrame.createPanel()
+        table.setFillParent(true)
+        MenuFrame.addTitle(table, "New game") {
+            mapOptionsTable.cancelBackgroundJobs()
+            game.popScreen()
+        }
+
+        val columns = Table()
+        fun addColumn(content: Table) {
+            content.background = null // The panel has one
+            content.top()
+            if (columns.hasChildren()) columns.add(ImageGetter.getDot(Hud3D.line)).width(1f).growY()
+            columns.add(ScrollPane(content).apply { setOverscroll(false, false) }).width(stage.width / 3 - 30f).growY().pad(4f, 10f, 4f, 10f)
+        }
+        addColumn(newGameOptionsTable)
+        addColumn(mapOptionsTable)
+        addColumn(playerPickerTable)
+        table.add(columns).grow().row()
+
+        MenuFrame.addButtons(table, listOf(closeButton) + otherButtons, listOf(startGameButton))
+        stage.addActor(table)
     }
 
     private fun initLandscape() {

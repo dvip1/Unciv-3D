@@ -3,11 +3,14 @@
 package com.unciv.renderer3d.dev
 
 import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.Input
 import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.ui.CheckBox
+import com.badlogic.gdx.scenes.scene2d.ui.Label
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane
+import com.badlogic.gdx.scenes.scene2d.ui.TextButton
 import com.badlogic.gdx.scenes.scene2d.ui.TextField
 import com.unciv.UncivGame
 import com.unciv.renderer3d.dev.GameHarness.capture
@@ -16,6 +19,11 @@ import com.unciv.renderer3d.dev.GameHarness.closePopups
 import com.unciv.renderer3d.dev.GameHarness.onGL
 import com.unciv.renderer3d.dev.GameHarness.waitFor
 import com.unciv.renderer3d.dev.GameHarness.world
+import com.unciv.models.translations.tr
+import com.unciv.ui.components.widgets.ExpanderTab
+import com.unciv.ui.crashhandling.CrashScreen
+import com.unciv.ui.popups.closeAllPopups
+import com.unciv.ui.popups.hasOpenPopups
 import com.unciv.ui.popups.options.OptionRow
 import com.unciv.ui.popups.options.OptionsPopup
 import com.unciv.ui.popups.options.OptionsPopupPages
@@ -23,6 +31,7 @@ import com.unciv.ui.popups.options.collectOptionRows
 import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.ui.screens.mainmenuscreen.MainMenuScreen
 import com.unciv.ui.screens.newgamescreen.NewGameScreen
+import com.unciv.ui.screens.pickerscreens.PickerScreen
 import com.unciv.ui.screens.savescreens.LoadGameScreen
 import com.unciv.ui.screens.savescreens.SaveGameScreen
 import com.unciv.ui.screens.worldscreen.WorldScreen
@@ -56,7 +65,8 @@ internal object MenusCheck {
     private inline fun <reified T> Group.find(): List<T> = descendants().filterIsInstance<T>().toList()
     private fun open(page: OptionsPopupPages) = onGL { OptionsPopup(world, page).open(force = true) }.also { Thread.sleep(350) }
 
-    fun play() {
+    /** @param onlyScreens without the options */
+    fun play(onlyScreens: Boolean) {
         onGL {
             val civ = world.viewingCiv
             civ.units.getCivUnits().firstOrNull { it.name == "Settler" }?.let { if (civ.cities.isEmpty()) civ.addCity(it.getTile().position, it) }
@@ -69,7 +79,7 @@ internal object MenusCheck {
         Thread.sleep(400)
         capture("menu")
         closePopups()
-        for (page in OptionsPopupPages.entries) {
+        if (!onlyScreens) for (page in OptionsPopupPages.entries) {
             if (page == OptionsPopupPages.ModCheck) continue
             onGL { OptionsPopup(world, page, withDebug = true).open(force = true) }
             Thread.sleep(400)
@@ -80,12 +90,116 @@ internal object MenusCheck {
             if (hasMore) { Thread.sleep(100); capture("options-${page.name}-end") }
             closePopups()
         }
-        checkOptions()
+        if (!onlyScreens) checkOptions()
 
-        show("new-game") { NewGameScreen() }
-        show("load-game") { LoadGameScreen() }
-        show("save-game") { SaveGameScreen(world.gameInfo) }
-        show("main-menu", 2500) { MainMenuScreen() }
+        checkSaving()
+        checkNewGame()
+        checkMainMenu()
+    }
+
+    private val screen get() = UncivGame.Current.screen!!
+    private fun findButton(text: String) = screen.stage.root.find<TextButton>().first { it.text.toString() == text.tr() }
+
+    /** What a click does, without the need to know where things are */
+    private fun Actor.click() = onGL {
+        val center = localToStageCoordinates(Vector2(width / 2, height / 2))
+        val position = stage.stageToScreenCoordinates(center)
+        Gdx.input.inputProcessor.run {
+            touchDown(position.x.toInt(), position.y.toInt(), 0, 0)
+            touchUp(position.x.toInt(), position.y.toInt(), 0, 0)
+        }
+    }
+    private fun clickIconButton(text: String) =
+        onGL { screen.stage.root.find<Label>().first { it.text.toString() == text.tr() } }.click()
+    private fun click(text: String) = onGL { findButton(text) }.click()
+    private inline fun <reified T> waitForScreen() = waitFor(T::class.simpleName!!, 25) {
+        check(screen !is CrashScreen) { "The game crashed" }
+        screen is T
+    }
+
+    private fun loadButton() = (screen as PickerScreen).rightSideButton
+
+    private fun checkSaving() {
+        open("load-game-empty") { LoadGameScreen() }
+        check("loading needs a selection", onGL { loadButton().run { isDisabled || !isVisible } })
+        leave()
+
+        open("save-game") { SaveGameScreen(world.gameInfo) }
+        val nameField = onGL { screen.stage.root.find<TextField>().first { it.messageText != "Search saves" && it.messageText != "Search saves".tr() } }
+        onGL { nameField.text = "My first game" }
+        click("Save game")
+        waitForScreen<WorldScreen>()
+        onGL { for (i in 1..14) UncivGame.Current.files.saveGame(world.gameInfo, if (i == 7) "A game with quite a long name that somebody typed without thinking" else "Rome - $i turns") }
+
+        open("load-game") { LoadGameScreen() }
+        val names = onGL { screen.stage.root.find<TextButton>().map { it.text.toString() } }
+        check("the saved game is there", "My first game" in names)
+        click("Rome - 12 turns")
+        Thread.sleep(900)
+        capture("load-game-selected")
+        check("a selected game can be loaded", onGL { !loadButton().isDisabled })
+        val before = world.gameInfo
+        onGL { loadButton() }.click()
+        waitFor("loaded game", 25) { UncivGame.Current.worldScreen?.let { it.gameInfo !== before && screen === it } == true }
+        check("the game got loaded", world.gameInfo !== before)
+        Thread.sleep(500)
+    }
+
+    private fun checkNewGame() {
+        open("new-game", 1200) { NewGameScreen() }
+        val hasMore = onGL { screen.stage.root.find<ScrollPane>().filter { it.maxY > 5f }.onEach { it.scrollY = it.maxY; it.updateVisualScroll() }.isNotEmpty() }
+        if (hasMore) { Thread.sleep(200); capture("new-game-end") }
+        onGL { screen.stage.root.find<ExpanderTab>().forEach { if (!it.isOpen) it.isOpen = true } }
+        Thread.sleep(700)
+        capture("new-game-expanded")
+        val players = onGL { (screen as NewGameScreen).gameSetupInfo.gameParameters.players.size }
+        Gdx.input.inputProcessor.let { onGL { it.keyDown(Input.Keys.ESCAPE); it.keyUp(Input.Keys.ESCAPE) } }
+        waitForScreen<WorldScreen>()
+        open(null) { NewGameScreen() }
+        check("leaving with Escape keeps the $players players", onGL { (screen as NewGameScreen).gameSetupInfo.gameParameters.players.size } == players)
+        val before = world.gameInfo
+        click("Start game!")
+        Thread.sleep(500)
+        // Too small for a world wrap, which corrects the size and tells so
+        if (onGL { screen.hasOpenPopups() && screen.stage.root.find<Label>().any { it.text.toString().startsWith("World wrap requires") } }) {
+            onGL { screen.closeAllPopups() }
+            Thread.sleep(200)
+            click("Start game!")
+        }
+        Thread.sleep(700)
+        capture("new-game-starting")
+        waitFor("new game", 40) { UncivGame.Current.worldScreen?.let { it.gameInfo !== before && screen === it } == true }
+        check("a new game started", world.gameInfo.turns == 0 && world.gameInfo.gameId != before.gameId)
+        Thread.sleep(500)
+        closePopups()
+    }
+
+    private fun checkMainMenu() {
+        onGL { UncivGame.Current.goToMainMenu() }
+        waitForScreen<MainMenuScreen>()
+        Thread.sleep(2500)
+        capture("main-menu")
+        for ((text, type) in listOf("Start new game" to NewGameScreen::class, "Load game" to LoadGameScreen::class)) {
+            clickIconButton(text)
+            waitFor(text, 25) { type.isInstance(screen) }
+            leave()
+        }
+        waitForScreen<MainMenuScreen>()
+        clickIconButton("Resume")
+        waitForScreen<WorldScreen>()
+        check("the main menu works", true)
+    }
+
+    private fun open(name: String?, wait: Long = 600, create: () -> BaseScreen) {
+        onGL { UncivGame.Current.pushScreen { create() } }
+        Thread.sleep(wait)
+        check(screen !is CrashScreen) { "The game crashed" }
+        if (name != null) capture(name)
+    }
+
+    private fun leave() {
+        onGL { UncivGame.Current.popScreen() }
+        Thread.sleep(300)
     }
 
     private fun checkOptions() {
@@ -158,13 +272,5 @@ internal object MenusCheck {
             field.programmaticChangeEvents = false
         }
         Thread.sleep(200)
-    }
-
-    private fun show(name: String, wait: Long = 700, create: () -> BaseScreen) {
-        onGL { UncivGame.Current.pushScreen { create() } }
-        Thread.sleep(wait)
-        capture(name)
-        onGL { UncivGame.Current.popScreen() }
-        waitFor("world screen") { UncivGame.Current.screen is WorldScreen }
     }
 }

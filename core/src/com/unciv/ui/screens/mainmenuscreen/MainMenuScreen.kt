@@ -1,10 +1,13 @@
 ﻿package com.unciv.ui.screens.mainmenuscreen
 
 import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.actions.Actions
+import com.badlogic.gdx.scenes.scene2d.ui.Cell
 import com.badlogic.gdx.scenes.scene2d.ui.Stack
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.utils.Align
@@ -40,6 +43,8 @@ import com.unciv.ui.components.input.onClick
 import com.unciv.ui.components.input.onLongPress
 import com.unciv.ui.components.tilegroups.TileGroupMap
 import com.unciv.ui.components.widgets.AutoScrollPane
+import com.unciv.models.translations.tr
+import com.unciv.ui.images.IconTextButton
 import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.images.padTopDescent
 import com.unciv.ui.popups.Popup
@@ -86,6 +91,10 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
         const val buttonsSize = 60f
         /** Distance of the Civilopedia and Discord+Github buttons from the stage edges */
         const val buttonsPosFromEdge = 30f
+
+        private const val DISCORD_URL = "https://discord.gg/bjrB4Xw"
+        private const val RESUME = "Resume"
+        private const val OPTIONS = "Options"
     }
 
     /** Create one **Main Menu Button** including onClick/key binding
@@ -149,50 +158,135 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
         if (game.settings.tileSet in TileSetCache)
             startBackgroundMapGeneration()
 
-        val column1 = Table().apply { defaults().pad(if (Hud3D.isActive) 6f else 10f).fillX() }
-        val column2 = if (singleColumn) column1 else Table().apply { defaults().pad(if (Hud3D.isActive) 6f else 10f).fillX() }
-
-        if (game.files.autosaves.autosaveExists()) {
-            val resumeTable = getMenuButton("Resume","OtherIcons/Resume", KeyboardBinding.Resume)
-                { resumeGame() }
-            column1.add(resumeTable).row()
+        val entries = getEntries()
+        if (MenuFrame.isFor(this)) addSidePanel(entries)
+        else {
+            addMenuButtons(entries)
+            addCornerButtons()
         }
 
-        val quickstartTable = getMenuButton("Quickstart", "OtherIcons/Quickstart", KeyboardBinding.Quickstart)
-            { quickstartNewGame() }
-        column1.add(quickstartTable).row()
-
-        val newGameButton = getMenuButton("Start new game", "OtherIcons/New", KeyboardBinding.StartNewGame) {
-            game.pushScreen { NewGameScreen() } 
+        globalShortcuts.add(KeyboardBinding.QuitMainMenu) {
+            if (hasOpenPopups()) {
+                closeAllPopups()
+                return@add
+            }
+            game.popScreen()
         }
-        column1.add(newGameButton).row()
+    }
 
-        val loadGameTable = getMenuButton("Load game", "OtherIcons/Load", KeyboardBinding.MainMenuLoad) {
-            game.pushScreen { LoadGameScreen() }
+    private class Entry(val text: String, val icon: String, val binding: KeyboardBinding, val action: () -> Unit)
+
+    /** Those that start a game, and the others */
+    private fun getEntries(): Pair<List<Entry>, List<Entry>> = Pair(
+        listOfNotNull(
+            if (!game.files.autosaves.autosaveExists()) null
+            else Entry(RESUME, "OtherIcons/Resume", KeyboardBinding.Resume, ::resumeGame),
+            Entry("Quickstart", "OtherIcons/Quickstart", KeyboardBinding.Quickstart, ::quickstartNewGame),
+            Entry("Start new game", "OtherIcons/New", KeyboardBinding.StartNewGame) { game.pushScreen { NewGameScreen() } },
+            Entry("Load game", "OtherIcons/Load", KeyboardBinding.MainMenuLoad) { game.pushScreen { LoadGameScreen() } },
+        ),
+        listOf(
+            Entry("Multiplayer", "OtherIcons/Multiplayer", KeyboardBinding.Multiplayer) {
+                if (game.supportsOnlineMultiplayer) game.pushScreen { MultiplayerScreen() }
+                else ToastPopup("Online multiplayer is unavailable in the browser preview.", this)
+            },
+            Entry("Map editor", "OtherIcons/MapEditor", KeyboardBinding.MapEditor) { game.pushScreen { MapEditorScreen() } },
+            Entry("Mods", "OtherIcons/Mods", KeyboardBinding.ModManager) { game.pushScreen { ModManagementScreen() } },
+            Entry(OPTIONS, "OtherIcons/Options", KeyboardBinding.MainMenuOptions) { openOptionsPopup() },
+        )
+    )
+
+    /** Everything in one column at the left, so most of the map stays in view */
+    private fun addSidePanel(entries: Pair<List<Entry>, List<Entry>>) {
+        val panel = MenuFrame.createPanel()
+        panel.top().pad(24f, 24f, 14f, 24f)
+        panel.add("Unciv".toLabel(Hud3D.brightGold, 52)).left().padBottom(18f).row()
+
+        val buttons = Table()
+        buttons.top().defaults().growX().height(44f).padBottom(5f)
+        fun addButton(entry: Entry) {
+            // The question mark is black
+            val icon = if (entry.icon != "OtherIcons/Question") ImageGetter.getImage(entry.icon)
+                else "?".toLabel(Hud3D.ink, 18, Align.center).surroundWithCircle(24f, color = Color.WHITE)
+            val button = IconTextButton(entry.text, icon, 20)
+            button.iconCell.size(24f).padLeft(8f).padRight(14f)
+            button.labelCell.expandX().left()
+            button.onActivation(binding = entry.binding) {
+                stopBackgroundMapGeneration()
+                entry.action()
+            }
+            if (entry.text == OPTIONS) button.onLongPress { openOptionsPopup(withDebug = true) }
+            val cell = buttons.add(button)
+            if (entry.text == RESUME) {
+                button.style = MenuFrame.getMainButtonStyle()
+                cell.height(62f)
+                addResumeDetails(button)
+            }
+            buttons.row()
         }
-        column1.add(loadGameTable).row()
+        fun addLine() { buttons.add(ImageGetter.getDot(Hud3D.line)).height(1f).pad(6f, 0f, 10f, 0f).row() }
 
-        val multiplayerTable = getMenuButton("Multiplayer", "OtherIcons/Multiplayer", KeyboardBinding.Multiplayer) {
-            if (game.supportsOnlineMultiplayer) game.pushScreen { MultiplayerScreen() }
-            else ToastPopup("Online multiplayer is unavailable in the browser preview.", this)
+        entries.first.forEach(::addButton)
+        addLine()
+        entries.second.dropLast(1).forEach(::addButton)
+        addButton(Entry("Civilopedia", "OtherIcons/Question", KeyboardBinding.Civilopedia) { openCivilopedia() })
+        addLine()
+        addButton(entries.second.last())
+        addButton(Entry("Exit", "OtherIcons/Close", KeyboardBinding.None) { game.popScreen() })
+        panel.add(AutoScrollPane(buttons).apply { setOverscroll(false, false) }).grow().row()
+
+        val footer = Table()
+        val version = "{Version} ${UncivGame.VERSION.text}".toLabel(MenuFrame.secondaryText, 15)
+        version.touchable = Touchable.enabled
+        version.onClick(::showAbout)
+        footer.add(version).left().expandX()
+        fun addLink(icon: String, uri: String) {
+            val image = ImageGetter.getImage(icon)
+            image.color = MenuFrame.secondaryText
+            image.touchable = Touchable.enabled
+            image.onClick { Gdx.net.openURI(uri) }
+            footer.add(image).size(30f).padLeft(12f)
         }
-        column2.add(multiplayerTable).row()
+        addLink("OtherIcons/Discord", DISCORD_URL)
+        addLink("OtherIcons/Github", Constants.uncivRepoURL)
+        panel.add(footer).growX().padTop(8f)
 
-        val mapEditorScreenTable = getMenuButton("Map editor", "OtherIcons/MapEditor", KeyboardBinding.MapEditor) {
-            game.pushScreen { MapEditorScreen() }
+        val table = Table()
+        table.setFillParent(true)
+        table.left().add(panel).width(350f).growY()
+        stage.addActor(table)
+    }
+
+    /** Whom the last game is about and how far it got */
+    private fun addResumeDetails(button: IconTextButton) {
+        val details = "".toLabel(MenuFrame.secondaryText, 15)
+        val texts = Table()
+        texts.add(button.label).left().row()
+        texts.add(details).left()
+        button.labelCell.setActor(null)
+        @Suppress("UNCHECKED_CAST")
+        (button.labelCell as Cell<Actor>).setActor(texts).padTop(0f)
+
+        fun show(civName: String, turns: Int) = details.setText("${civName.tr(hideIcons = true)}  ·  ${Fonts.turn}${turns.tr()}")
+        if (GUI.isWorldLoaded()) return GUI.getWorldScreen().run { show(viewingCiv.civName, gameInfo.turns) }
+        Concurrency.run("ResumeDetails") {
+            val preview = try {
+                game.files.autosaves.loadAutosavePreview()
+            } catch (_: Throwable) { return@run } // Trying to resume will tell
+            val civName = preview.civilizations.firstOrNull { it.isPlayerCivilization() }?.civName ?: return@run
+            launchOnGLThread { show(civName, preview.turns) }
         }
-        column2.add(mapEditorScreenTable).row()
+    }
 
-        val modsTable = getMenuButton("Mods", "OtherIcons/Mods", KeyboardBinding.ModManager) {
-            game.pushScreen { ModManagementScreen() }
+    private fun addMenuButtons(entries: Pair<List<Entry>, List<Entry>>) {
+        fun createColumn() = Table().apply { defaults().pad(if (Hud3D.isActive) 6f else 10f).fillX() }
+        val column1 = createColumn()
+        val column2 = if (singleColumn) column1 else createColumn()
+        for ((column, columnEntries) in listOf(column1 to entries.first, column2 to entries.second)) for (entry in columnEntries) {
+            val button = getMenuButton(entry.text, entry.icon, entry.binding, entry.action)
+            if (entry.text == OPTIONS) button.onLongPress { openOptionsPopup(withDebug = true) }
+            column.add(button).row()
         }
-        column2.add(modsTable).row()
-
-        val optionsTable = getMenuButton("Options", "OtherIcons/Options", KeyboardBinding.MainMenuOptions)
-            { openOptionsPopup() }
-        optionsTable.onLongPress { openOptionsPopup(withDebug = true) }
-        column2.add(optionsTable).row()
-
 
         val table = Table().apply { defaults().pad(10f) }
         table.add(column1)
@@ -203,15 +297,16 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
         scrollPane.setFillParent(true)
         stage.addActor(scrollPane)
         table.center(scrollPane)
+    }
 
-        globalShortcuts.add(KeyboardBinding.QuitMainMenu) {
-            if (hasOpenPopups()) {
-                closeAllPopups()
-                return@add
-            }
-            game.popScreen()
-        }
+    private fun showAbout() {
+        val popup = Popup(stage)
+        popup.add(AboutTab.asTable()).row()
+        popup.addCloseButton()
+        popup.open()
+    }
 
+    private fun addCornerButtons() {
         val civilopediaButton = "?".toLabel(fontSize = 48)
             .apply { setAlignment(Align.center) }
             .surroundWithCircle(buttonsSize, color = skinStrings.skinConfig.baseColor)
@@ -229,7 +324,7 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
         val discordButton = ImageGetter.getImage("OtherIcons/Discord")
             .surroundWithCircle(buttonsSize, color = skinStrings.skinConfig.baseColor)
             .surroundWithThinCircle(Color.WHITE)
-            .onActivation { Gdx.net.openURI("https://discord.gg/bjrB4Xw") }
+            .onActivation { Gdx.net.openURI(DISCORD_URL) }
         rightSideButtons.add(discordButton)
 
         val githubButton = ImageGetter.getImage("OtherIcons/Github")
@@ -251,12 +346,7 @@ class MainMenuScreen: BaseScreen(), RecreateOnResize {
         versionTable.pack()
         versionTable.setPosition(stage.width / 2, 10f, Align.bottom)
         versionTable.touchable = Touchable.enabled
-        versionTable.onClick {
-            val popup = Popup(stage)
-            popup.add(AboutTab.asTable()).row()
-            popup.addCloseButton()
-            popup.open()
-        }
+        versionTable.onClick(::showAbout)
         stage.addActor(versionTable)
     }
 

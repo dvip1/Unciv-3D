@@ -1,5 +1,7 @@
 package com.unciv.ui.screens.savescreens
 
+import com.badlogic.gdx.scenes.scene2d.ui.TextButton
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.files.FileHandle
 import com.badlogic.gdx.scenes.scene2d.ui.Table
@@ -43,7 +45,14 @@ class SaveGameScreen(private val gameInfo: GameInfo) : LoadOrSaveScreen("Current
 
         setDefaultCloseAction()
 
-        rightSideTable.initRightSideTable()
+        initGameNameField()
+        if (hasFrame) {
+            val nameTable = Table()
+            MenuFrame.addHeader(nameTable, nameFieldLabelText)
+            nameTable.add(gameNameTextField).colspan(2).growX().height(34f).pad(4f, 6f, 0f, 8f)
+            arrangeInFrame(saveButtonText, nameTable, listOf(getCopyButton(), getSaveToCustomLocationButton()))
+            stage.keyboardFocus = gameNameTextField
+        } else rightSideTable.initRightSideTable()
 
         rightSideButton.setText(saveButtonText.tr())
         rightSideButton.onActivation {
@@ -57,31 +66,31 @@ class SaveGameScreen(private val gameInfo: GameInfo) : LoadOrSaveScreen("Current
     }
 
     private fun Table.initRightSideTable() {
-        addGameNameField()
-
-        val copyJsonButton = "Copy to clipboard".toTextButton()
-        copyJsonButton.onActivation(::copyToClipboardHandler)
-        val ctrlC = KeyCharAndCode.ctrl('c')
-        copyJsonButton.keyShortcuts.add(ctrlC)
-        copyJsonButton.addTooltip(ctrlC)
-        add(copyJsonButton).row()
-
-        addSaveToCustomLocation()
+        add(nameFieldLabelText.toLabel()).row()
+        add(gameNameTextField).width(300f).row()
+        add(getCopyButton()).row()
+        add(getSaveToCustomLocationButton()).row()
         add(errorLabel).width(stage.width / 2).center().row()
         row() // For uniformity with LoadScreen which has a load missing mods button here
         add(deleteSaveButton).row()
         add(showAutosavesCheckbox).row()
     }
 
-    private fun Table.addGameNameField() {
+    private fun getCopyButton(): TextButton {
+        val copyJsonButton = "Copy to clipboard".toTextButton()
+        copyJsonButton.onActivation(::copyToClipboardHandler)
+        val ctrlC = KeyCharAndCode.ctrl('c')
+        copyJsonButton.keyShortcuts.add(ctrlC)
+        copyJsonButton.addTooltip(ctrlC)
+        return copyJsonButton
+    }
+
+    private fun initGameNameField() {
         gameNameTextField.textFieldFilter = UncivFiles.fileNameTextFieldFilter()
         gameNameTextField.setTextFieldListener { textField, _ -> enableSaveButton(textField.text) }
         val defaultSaveName = "[${gameInfo.currentPlayer}] - [${gameInfo.turns}] turns".tr(hideIcons = true)
         gameNameTextField.text = defaultSaveName
         gameNameTextField.setSelection(0, defaultSaveName.length)
-
-        add(nameFieldLabelText.toLabel()).row()
-        add(gameNameTextField).width(300f).row()
     }
 
     private fun enableSaveButton(text: String) {
@@ -109,7 +118,7 @@ class SaveGameScreen(private val gameInfo: GameInfo) : LoadOrSaveScreen("Current
         }
     }
 
-    private fun Table.addSaveToCustomLocation() {
+    private fun getSaveToCustomLocationButton(): TextButton {
         val saveToCustomLocation = saveToCustomText.toTextButton()
         saveToCustomLocation.onClick {
             saveToCustomLocation.setText(savingText.tr())
@@ -131,7 +140,7 @@ class SaveGameScreen(private val gameInfo: GameInfo) : LoadOrSaveScreen("Current
                 )
             }
         }
-        add(saveToCustomLocation).row()
+        return saveToCustomLocation
     }
 
     private fun saveGame(saveGameFile: FileHandle) {

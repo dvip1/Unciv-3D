@@ -165,6 +165,7 @@ object GameHarness {
         val width = Gdx.graphics.backBufferWidth
         val height = Gdx.graphics.backBufferHeight
         val pixmap = Pixmap.createFromFrameBuffer(0, 0, width, height)
+        for (i in 3 until pixmap.pixels.capacity() step 4) pixmap.pixels.put(i, -1) // The window isn't transparent
         PixmapIO.writePNG(FileHandle(File(out, "%02d-%s.png".format(shot++, name))), pixmap, 1, true)
         pixmap.dispose()
         if (UncivGame.Current.screen is WorldScreen) checkBorders(name)
@@ -263,7 +264,7 @@ object GameHarness {
         if ("hud" in options) return captureHud(options.getValue("hud"))
         if ("city" in options) return CityCheck.play()
         if ("screens" in options) return ScreensCheck.play()
-        if ("menus" in options) return MenusCheck.play()
+        if ("menus" in options) return MenusCheck.play(onlyScreens = options["menus"] == "screens")
         if ("reasons" in options) return ReasonsCheck.run()
         if ("soak" in options) return soak(options.getValue("soak").toIntOrNull() ?: 50)
         checkMoveAndCity()

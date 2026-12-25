@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.newgamescreen
 
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.ui.CheckBox
@@ -48,6 +49,8 @@ class GameOptionsTable(
     private var gameParameters = previousScreen.gameSetupInfo.gameParameters
     private var ruleset = previousScreen.ruleset
     internal var locked = false
+    /** Whether to look like the options */
+    private val hasRows = MenuFrame.isForNewGame(previousScreen as BaseScreen)
 
     private var baseRulesetHash = gameParameters.baseRuleset.hashCode()
 
@@ -69,7 +72,7 @@ class GameOptionsTable(
     init {
         background = BaseScreen.skinStrings.getUiBackground("NewGameScreen/GameOptionsTable", tintColor = BaseScreen.skinStrings.skinConfig.clearColor)
         top()
-        defaults().pad(5f)
+        if (!hasRows) defaults().pad(5f)
         update()
     }
 
@@ -84,17 +87,16 @@ class GameOptionsTable(
             modCheckboxes.setBaseRuleset(gameParameters.baseRuleset)
         }
 
-        add(Table().apply {
-            defaults().pad(5f)
+        if (hasRows) MenuFrame.addHeader(this, "Game Options")
+        val mainTable = add(Table().apply {
+            if (!hasRows) defaults().pad(5f)
             addBaseRulesetSelectBox()
             addDifficultySelectBox()
             addGameSpeedSelectBox()
             addEraSelectBox()
             // align left and right edges with other SelectBoxes but allow independent dropdown width
             add(Table().apply {
-                val turnSlider = addMaxTurnsSlider()
-                if (turnSlider != null)
-                    add(turnSlider).padTop(10f).row()
+                addMaxTurnsSlider()
                 if (gameParameters.randomNumberOfPlayers) {
                     addMinMaxPlayersSliders()
                 }
@@ -104,7 +106,9 @@ class GameOptionsTable(
                     addCityStatesSlider()
                 }
             }).colspan(2).fillX().row()
-        }).row()
+        })
+        if (hasRows) mainTable.growX()
+        row()
         addVictoryTypeCheckboxes()
 
         val checkboxTable = Table().apply { defaults().left().pad(2.5f) }
@@ -117,16 +121,20 @@ class GameOptionsTable(
             selectBoxTable.addDurationSelectBox("Total time to play:", GameParameters::minutesUntilForceResign, 3, 0, 0)
             selectBoxTable.addDurationSelectBox("Time recovered per turn:", GameParameters::minutesRecoveredPerTurn, 3, 0, 0)
         }
-        add(checkboxTable).center().row()
+        if (hasRows) {
+            MenuFrame.addHeader(this, "Multiplayer")
+            add(checkboxTable).growX().row()
+        } else add(checkboxTable).center().row()
         add(selectBoxTable).center().row()
 
         val expander = ExpanderTab(
             "Advanced Settings",
             icon = ImageGetter.getImage("OtherIcons/Settings").apply { setSize(20f, 20f) },
             startsOutOpened = gameParameters.enableRandomNationsPool,
-            persistenceID = "GameOptionsTable.Advanced"
+            persistenceID = "GameOptionsTable.Advanced",
+            defaultPad = if (hasRows) 0f else 10f
         ) {
-            it.defaults().pad(5f, 0f)
+            if (!hasRows) it.defaults().pad(5f, 0f)
             it.addNoCityRazingCheckbox()
             it.addNoBarbariansCheckbox()
             it.addRagingBarbariansCheckbox()
@@ -143,19 +151,21 @@ class GameOptionsTable(
             it.addShowCivilizationStatsCheckbox()
             if (gameParameters.showCivilizationStats == true) {
                 val statsTable = Table().apply {
-                    defaults().growX().left().padLeft(30f).padBottom(10f)
+                    if (hasRows) defaults().growX() else defaults().growX().left().padLeft(30f).padBottom(10f)
                     addShowRankingsCheckbox()
                     addShowChartsCheckbox()
                     addShowDemographicsCheckbox()
                     addCensorStatsCheckbox()
                     addShowAdditionalRankingTypesCheckbox()
                 }
-                it.add(statsTable).left()
+                if (hasRows) it.add(statsTable).growX() else it.add(statsTable).left()
             }
         }
-        add(expander).pad(10f).row()
+        if (hasRows) add(expander).growX().padTop(14f).row()
+        else add(expander).pad(10f).row()
 
-        if (!isPortrait)
+        if (hasRows) add(modCheckboxes).growX().row()
+        else if (!isPortrait)
             add(modCheckboxes).padTop(0f).row()
 
         pack()
@@ -167,12 +177,24 @@ class GameOptionsTable(
         lockable: Boolean = true,
         onChange: (newValue: Boolean) -> Unit
     ): CheckBox {
-        val checkbox = text.toCheckBox(initialState) { onChange(it) }
+        val checkbox = (if (hasRows) "" else text).toCheckBox(initialState) { onChange(it) }
         checkbox.isDisabled = lockable && locked
+        if (hasRows) {
+            MenuFrame.addRow(this, text, checkbox)
+            return checkbox
+        }
         checkbox.align(Align.left)
         add(checkbox).colspan(2).row()
         return checkbox
     }
+
+    /** A name and what to change it with */
+    private fun Table.addNamed(text: String, slider: UncivSlider) {
+        if (hasRows) return MenuFrame.addRow(this, text, slider)
+        add(text.toLabel()).left().expandX()
+        add(slider).padTop(10f).row()
+    }
+    private val tipType get() = if (hasRows) MenuFrame.sliderTipType else UncivSlider.TipType.Permanent
 
     private fun Table.addNoCityRazingCheckbox() =
             addCheckbox("No City Razing", gameParameters.noCityRazing)
@@ -332,7 +354,7 @@ class GameOptionsTable(
         if (maxValue < minValue) return
 
         lateinit var maxSlider: UncivSlider  // lateinit safe because the closure won't use it until the user operates a slider
-        val minSlider = UncivSlider(minValue.toFloat(), maxValue.toFloat(), 1f, initial = minField.get().toFloat()) {
+        val minSlider = UncivSlider(minValue.toFloat(), maxValue.toFloat(), 1f, tipType = tipType, initial = minField.get().toFloat()) {
             val newMin = it.toInt()
             minField.set(newMin)
             if (newMin > maxSlider.value.toInt()) {
@@ -342,7 +364,7 @@ class GameOptionsTable(
             onChangeCallback?.invoke()
         }
         minSlider.isDisabled = locked
-        maxSlider = UncivSlider(minValue.toFloat(), maxValue.toFloat(), 1f, initial = maxField.get().toFloat()) {
+        maxSlider = UncivSlider(minValue.toFloat(), maxValue.toFloat(), 1f, tipType = tipType, initial = maxField.get().toFloat()) {
             val newMax = it.toInt()
             maxField.set(newMax)
             if (newMax < minSlider.value.toInt()) {
@@ -353,10 +375,8 @@ class GameOptionsTable(
         }
         maxSlider.isDisabled = locked
 
-        add(minText.toLabel()).left().expandX()
-        add(minSlider).padTop(10f).row()
-        add(maxText.toLabel()).left().expandX()
-        add(maxSlider).padTop(10f).row()
+        addNamed(minText, minSlider)
+        addNamed(maxText, maxSlider)
     }
 
     private fun Table.addMinMaxPlayersSliders() {
@@ -378,30 +398,28 @@ class GameOptionsTable(
         val cityStatesAvailable = numberOfCityStates()
         if (cityStatesAvailable == 0) return
 
-        add("{City-States}:".toLabel()).left().expandX()
-        val slider = UncivSlider(0f, cityStatesAvailable.toFloat(), 1f, initial = gameParameters.numberOfCityStates.toFloat()) {
+        val slider = UncivSlider(0f, cityStatesAvailable.toFloat(), 1f, tipType = tipType, initial = gameParameters.numberOfCityStates.toFloat()) {
             gameParameters.numberOfCityStates = it.toInt()
         }
         slider.isDisabled = locked
-        add(slider).padTop(10f).row()
+        addNamed("{City-States}:", slider)
     }
 
-    private fun Table.addMaxTurnsSlider(): UncivSlider? {
+    private fun Table.addMaxTurnsSlider() {
         if (gameParameters.victoryTypes.none { ruleset.victories[it]?.enablesMaxTurns() == true })
-            return null
+            return
 
-        add("{Max Turns}:".toLabel()).left().expandX()
-        val slider = UncivSlider(100f, 1500f, 5f, initial = gameParameters.maxTurns.toFloat()) {
+        val slider = UncivSlider(100f, 1500f, 5f, tipType = tipType, initial = gameParameters.maxTurns.toFloat()) {
             gameParameters.maxTurns = it.toInt()
         }
         slider.isDisabled = locked
         val snapValues = floatArrayOf(100f,150f,200f,250f,300f,350f,400f,450f,500f,550f,600f,650f,700f,750f,800f,900f,1000f,1250f,1500f)
         slider.setSnapToValues(threshold = 125f, *snapValues, editLabel = "{Max Turns}:")
-        return slider
+        addNamed("{Max Turns}:", slider)
     }
 
     private fun Table.addSelectBox(text: String, values: Collection<String>, initialState: String, onChange: (newValue: String) -> String?): TranslatedSelectBox {
-        add(text.toLabel(hideIcons = true)).left()
+        if (!hasRows) add(text.toLabel(hideIcons = true)).left()
         val selectBox = TranslatedSelectBox(values, initialState)
         selectBox.isDisabled = locked
         selectBox.onChange {
@@ -409,7 +427,8 @@ class GameOptionsTable(
             if (changedValue != null) selectBox.setSelected(changedValue)
         }
         onChange(selectBox.selected.value)
-        add(selectBox).fillX().row()
+        if (hasRows) MenuFrame.addRow(this, text, selectBox)
+        else add(selectBox).fillX().row()
         return selectBox
     }
 
@@ -527,7 +546,8 @@ class GameOptionsTable(
         }
     }
     private fun addVictoryTypeCheckboxes() {
-        add("{Victory Conditions}:".toLabel()).colspan(2).row()
+        if (hasRows) MenuFrame.addHeader(this, "Victory Conditions")
+        else add("{Victory Conditions}:".toLabel()).colspan(2).row()
 
         // Create a checkbox for each VictoryType existing
         val victoryConditionsTable = Table().apply { defaults().pad(5f) }
@@ -545,10 +565,13 @@ class GameOptionsTable(
             }
             victoryCheckbox.name = victoryType.name
             victoryCheckbox.isDisabled = locked
-            victoryConditionsTable.add(victoryCheckbox).left()
+            val cell = victoryConditionsTable.add(victoryCheckbox).left()
+            if (hasRows) cell.uniformX().expandX()
             if ((i + 1) % 2 == 0) victoryConditionsTable.row()
         }
-        add(victoryConditionsTable).colspan(2).row()
+        val cell = add(victoryConditionsTable).colspan(2)
+        if (hasRows) cell.growX().padLeft(17f)
+        row()
     }
 
     fun updateRuleset(ruleset: Ruleset) {

@@ -49,12 +49,20 @@ class LoadGameScreen : LoadOrSaveScreen(searchable = true) {
         errorLabel.wrap = true
 
         setDefaultCloseAction()
-        rightSideTable.initRightSideTable()
+        if (!hasFrame) rightSideTable.initRightSideTable()
         rightSideButton.onActivation { onLoadGame(selectedSave) }
         rightSideButton.keyShortcuts.add(KeyCharAndCode.RETURN)
         rightSideButton.isVisible = false
         pickerPane.bottomTable.background = skinStrings.getUiBackground("LoadGameScreen/BottomTable", tintColor = skinStrings.skinConfig.clearColor)
         pickerPane.topTable.background = skinStrings.getUiBackground("LoadGameScreen/TopTable", tintColor = skinStrings.skinConfig.clearColor)
+
+        if (hasFrame) {
+            arrangeInFrame(loadGame, null, listOf(getLoadFromClipboardButton(), copySavedGameToClipboardButton, getLoadFromCustomLocationButton()))
+            rightSideButton.isVisible = true
+            rightSideButton.setText(loadGame.tr())
+            rightSideButton.disable(selectSaveFirst)
+            copySavedGameToClipboardButton.disable(selectSaveFirst)
+        }
     }
 
     override fun resetWindowState() {
@@ -67,7 +75,8 @@ class LoadGameScreen : LoadOrSaveScreen(searchable = true) {
     override fun onExistingSaveSelected(saveGameFile: FileHandle) {
         copySavedGameToClipboardButton.enable()
         rightSideButton.isVisible = true
-        rightSideButton.setText("Load [${saveGameFile.name()}]".tr())
+        // In the frame it is clear which one is meant
+        if (!hasFrame) rightSideButton.setText("Load [${saveGameFile.name()}]".tr())
         rightSideButton.enable()
     }
 
@@ -77,7 +86,7 @@ class LoadGameScreen : LoadOrSaveScreen(searchable = true) {
 
     private fun Table.initRightSideTable() {
         add(getLoadFromClipboardButton()).row()
-        addLoadFromCustomLocationButton()
+        add(getLoadFromCustomLocationButton()).row()
         add(errorLabel).width(stage.width / 2).center().row()
         add(deleteSaveButton).row()
         add(copySavedGameToClipboardButton).row()
@@ -134,7 +143,7 @@ class LoadGameScreen : LoadOrSaveScreen(searchable = true) {
         return pasteButton
     }
 
-    private fun Table.addLoadFromCustomLocationButton() {
+    private fun getLoadFromCustomLocationButton(): TextButton {
         val loadFromCustomLocationButton = loadFromCustomLocation.toTextButton()
         loadFromCustomLocationButton.onActivation {
             errorLabel.isVisible = false
@@ -165,7 +174,7 @@ class LoadGameScreen : LoadOrSaveScreen(searchable = true) {
                 )
             }
         }
-        add(loadFromCustomLocationButton).row()
+        return loadFromCustomLocationButton
     }
 
     private fun getCopyExistingSaveToClipboardButton(): TextButton {

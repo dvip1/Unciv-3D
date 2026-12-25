@@ -1,5 +1,11 @@
 package com.unciv.ui.screens.savescreens
 
+import com.badlogic.gdx.utils.Align
+import com.unciv.ui.components.extensions.UncivDateFormat.formatDate
+import com.unciv.ui.components.extensions.toLabel
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
+import java.util.Date
 import com.badlogic.gdx.Input
 import com.badlogic.gdx.files.FileHandle
 import com.badlogic.gdx.graphics.Color
@@ -30,7 +36,27 @@ open class VerticalFileListScrollPane(
     protected val existingSavesTable: Table = Table()
 ) : AutoScrollPane(existingSavesTable) {
 
-    private class FileHandleButton(val file: FileHandle, val index: Int) : TextButton(file.name(), BaseScreen.skin)
+    private class FileHandleButton(val file: FileHandle, val index: Int) : TextButton(file.name(), BaseScreen.skin) {
+        private val normalStyle = style
+
+        init {
+            if (Hud3D.isActive) {
+                label.setAlignment(Align.left)
+                label.setEllipsis(true)
+                labelCell.padLeft(6f).minWidth(0f).growX()
+                val date = Date(file.lastModified()).formatDate()
+                add("".toLabel(MenuFrame.secondaryText, 14).apply { setText(date) }).padLeft(10f).padRight(6f)
+            }
+        }
+
+        fun markSelected(isSelected: Boolean) {
+            if (Hud3D.isActive) style = if (isSelected) MenuFrame.getSelectedStyle(this) else normalStyle
+            else color = if (isSelected) Color.GREEN else Color.WHITE
+        }
+    }
+
+    /** Shown instead of an empty list */
+    var emptyText = ""
 
     private val buttonIndex = ArrayList<FileHandleButton>()
 
@@ -127,21 +153,24 @@ open class VerticalFileListScrollPane(
                 onDoubleClickListener?.invoke(saveGameFile)
             }
             beforeRowCallback?.invoke(saveGameFile)
-            existingSavesTable.add(button).pad(5f).row()
+            if (Hud3D.isActive) existingSavesTable.add(button).minWidth(0f).growX().height(36f).pad(2f, 4f, 2f, 12f).row()
+            else existingSavesTable.add(button).pad(5f).row()
             if (saveGameFile == previouslySelected) { // keep the highlight, without re-firing onChange
                 selectedIndex = index
                 selectedButton = button
-                button.color = Color.GREEN
+                button.markSelected(true)
             }
         }
+        if (shownFiles.isEmpty() && emptyText.isNotEmpty())
+            existingSavesTable.add((if (allFiles.isEmpty()) emptyText else "Nothing found").toLabel(Color.LIGHT_GRAY)).pad(30f)
     }
 
     private fun selectExistingSave(index: Int) = selectExistingSave(index, buttonIndex[index])
     private fun selectExistingSave(button: FileHandleButton) = selectExistingSave(button.index, button)
     private fun selectExistingSave(index: Int, button: FileHandleButton) {
         selectedIndex = index
-        selectedButton?.color = Color.WHITE
-        button.color = Color.GREEN
+        selectedButton?.markSelected(false)
+        button.markSelected(true)
         selectedButton = button
 
         onChangeListener?.invoke(button.file)

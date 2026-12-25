@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.newgamescreen
 
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.unciv.logic.map.MapGeneratedMainType
 import com.unciv.ui.components.extensions.toLabel
@@ -41,13 +42,13 @@ class MapOptionsTable(private val newGameScreen: NewGameScreen) : Table() {
                 MapGeneratedMainType.generated -> {
                     mapParameters.name = ""
                     mapParameters.type = generatedMapOptionsTable.mapTypeSelectBox.selected.value
-                    mapTypeSpecificTable.add(generatedMapOptionsTable)
+                    mapTypeSpecificTable.add(generatedMapOptionsTable).growX()
                     newGameScreen.unlockTables()
                 }
                 MapGeneratedMainType.randomGenerated -> {
                     mapParameters.name = ""
                     randomMapOptionsTable.activateRandomMapType()
-                    mapTypeSpecificTable.add(randomMapOptionsTable)
+                    mapTypeSpecificTable.add(randomMapOptionsTable).growX()
                     newGameScreen.unlockTables()
                 }
                 MapGeneratedMainType.scenario -> {
@@ -66,6 +67,15 @@ class MapOptionsTable(private val newGameScreen: NewGameScreen) : Table() {
 
         mapTypeSelectBox.onChange { updateOnMapTypeChange() }
 
+        if (MenuFrame.isForNewGame(newGameScreen)) {
+            top()
+            MenuFrame.addHeader(this, "Map Options")
+            MenuFrame.addRow(this, "{Map Type}:", mapTypeSelectBox)
+            add(mapTypeSpecificTable).growX().row()
+        } else addCentered()
+    }
+
+    private fun addCentered() {
         val mapTypeSelectWrapper = Table()  // wrap to center-align Label and SelectBox easier
         mapTypeSelectWrapper.add("{Map Type}:".toLabel()).left().expandX()
         mapTypeSelectWrapper.add(mapTypeSelectBox).right()

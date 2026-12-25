@@ -1,5 +1,7 @@
 package com.unciv.ui.screens.newgamescreen
 
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.ui.CheckBox
 import com.badlogic.gdx.scenes.scene2d.ui.Label
@@ -85,6 +87,9 @@ class MapParametersTable(
         private const val VERY_LARGE_MAP_TILES = 16000
     }
 
+    /** Whether to look like the options. The panel of the map editor is too narrow. */
+    private val hasRows get() = previousScreen is NewGameScreen && MenuFrame.isForNewGame(previousScreen)
+
     // used only in map editor (forMapEditor == true)
     var randomizeSeed = true
 
@@ -96,7 +101,7 @@ class MapParametersTable(
         clear()
 
         skin = BaseScreen.skin
-        defaults().pad(5f, 5f)
+        if (!hasRows) defaults().pad(5f, 5f)
         if (mapGeneratedMainType == MapGeneratedMainType.randomGenerated) {
             val prompt = "Which options should be available to the random selection?"
             val width = (previousScreen as? NewGameScreen)?.getColumnWidth() ?: 200f
@@ -113,6 +118,13 @@ class MapParametersTable(
         addMirrorSelectBox()
         addAdvancedSettings()
         generateExampleMap()
+    }
+
+    /** A name and what to change it with */
+    private fun Table.addNamed(text: String, control: Actor) {
+        if (hasRows) return MenuFrame.addRow(this, text, control)
+        add(text.toLabel()).left()
+        add(control).fillX().row()
     }
 
     fun reseed() {
@@ -143,8 +155,7 @@ class MapParametersTable(
                 generateExampleMap()
             }
 
-            add ("{Map Shape}:".toLabel()).left()
-            add(mapShapeSelectBox).fillX().row()
+            addNamed("{Map Shape}:", mapShapeSelectBox)
         }
     }
 
@@ -218,8 +229,7 @@ class MapParametersTable(
                 generateExampleMap()
             }
 
-            add("{Map Generation Type}:".toLabel()).left()
-            add(mapTypeSelectBox).fillX().row()
+            addNamed("{Map Generation Type}:", mapTypeSelectBox)
             add(mapTypeExample).colspan(2).grow().row()
         }
     }
@@ -252,8 +262,7 @@ class MapParametersTable(
             addHexagonalSizeTable()
             addRectangularSizeTable()
 
-            add("{World Size}:".toLabel()).left()
-            add(worldSizeSelectBox).fillX().row()
+            addNamed("{World Size}:", worldSizeSelectBox)
             add(customWorldSizeTable).colspan(2).grow().row()
 
             updateWorldSizeTable()
@@ -268,9 +277,12 @@ class MapParametersTable(
             updateHexagonalWarnings()
         }
         hexWarningLabel = "".toLabel(Color.RED).apply { wrap = true }
-        hexagonalSizeTable.add("{Radius}:".toLabel()).grow().left()
-        hexagonalSizeTable.add(customMapSizeRadius).right().row()
-        hexagonalSizeTable.add(hexWarningLabel).fillX().colspan(hexagonalSizeTable.columns).row()
+        if (hasRows) MenuFrame.addRow(hexagonalSizeTable, "{Radius}:", customMapSizeRadius)
+        else {
+            hexagonalSizeTable.add("{Radius}:".toLabel()).grow().left()
+            hexagonalSizeTable.add(customMapSizeRadius).right().row()
+        }
+        hexagonalSizeTable.add(hexWarningLabel).growX().colspan(hexagonalSizeTable.columns).row()
         updateHexagonalWarnings()
     }
 
@@ -299,11 +311,17 @@ class MapParametersTable(
         rectWarningLabel = "".toLabel(Color.RED).apply { wrap = true }
 
         rectangularSizeTable.defaults().pad(5f)
-        rectangularSizeTable.add("{Width}:".toLabel()).grow().left()
-        rectangularSizeTable.add(customMapWidth).right().row()
-        rectangularSizeTable.add("{Height}:".toLabel()).grow().left()
-        rectangularSizeTable.add(customMapHeight).right().row()
-        rectangularSizeTable.add(rectWarningLabel).fillX().colspan(hexagonalSizeTable.columns).row()
+        if (hasRows) MenuFrame.addRow(rectangularSizeTable, "{Width}:", customMapWidth)
+        else {
+            rectangularSizeTable.add("{Width}:".toLabel()).grow().left()
+            rectangularSizeTable.add(customMapWidth).right().row()
+        }
+        if (hasRows) MenuFrame.addRow(rectangularSizeTable, "{Height}:", customMapHeight)
+        else {
+            rectangularSizeTable.add("{Height}:".toLabel()).grow().left()
+            rectangularSizeTable.add(customMapHeight).right().row()
+        }
+        rectangularSizeTable.add(rectWarningLabel).growX().colspan(rectangularSizeTable.columns).row()
         updateRectangularWarnings()
     }
 
@@ -356,8 +374,7 @@ class MapParametersTable(
                 label.wrap = true
                 add(label).colspan(2).row()
             }
-            add("{Resource Setting}:".toLabel()).left()
-            add(resourceSelectBox).fillX().row()
+            addNamed("{Resource Setting}:", resourceSelectBox)
         }
     }
 
@@ -377,43 +394,47 @@ class MapParametersTable(
             mapParameters.mirroring = mirrorSelectBox.selected.value
         }
 
-        add("{Mirroring Type}:".toLabel()).left()
-        add(mirrorSelectBox).fillX().row()
+        addNamed("{Mirroring Type}:", mirrorSelectBox)
     }
 
     private fun Table.addNoRuinsCheckbox() {
-        noRuinsCheckbox = "No Ancient Ruins".toCheckBox(mapParameters.noRuins) {
+        noRuinsCheckbox = (if (hasRows) "" else "No Ancient Ruins").toCheckBox(mapParameters.noRuins) {
             mapParameters.noRuins = it
         }
-        add(noRuinsCheckbox).row()
+        if (hasRows) MenuFrame.addRow(this, "No Ancient Ruins", noRuinsCheckbox)
+        else add(noRuinsCheckbox).row()
     }
 
     private fun Table.addNoNaturalWondersCheckbox() {
-        noNaturalWondersCheckbox = "No Natural Wonders".toCheckBox(mapParameters.noNaturalWonders) {
+        noNaturalWondersCheckbox = (if (hasRows) "" else "No Natural Wonders").toCheckBox(mapParameters.noNaturalWonders) {
             mapParameters.noNaturalWonders = it
         }
-        add(noNaturalWondersCheckbox).row()
+        if (hasRows) MenuFrame.addRow(this, "No Natural Wonders", noNaturalWondersCheckbox)
+        else add(noNaturalWondersCheckbox).row()
     }
 
     private fun Table.addWorldWrapCheckbox() {
-        worldWrapCheckbox = "World Wrap".toCheckBox(mapParameters.worldWrap) {
+        worldWrapCheckbox = (if (hasRows) "" else "World Wrap").toCheckBox(mapParameters.worldWrap) {
             mapParameters.worldWrap = it
         }
-        add(worldWrapCheckbox).row()
+        if (hasRows) MenuFrame.addRow(this, "World Wrap", worldWrapCheckbox)
+        else add(worldWrapCheckbox).row()
     }
 
     private fun Table.addStrategicBalanceCheckbox() {
-        strategicBalanceCheckbox = "Strategic Balance".toCheckBox(mapParameters.strategicBalance) {
+        strategicBalanceCheckbox = (if (hasRows) "" else "Strategic Balance").toCheckBox(mapParameters.strategicBalance) {
             mapParameters.strategicBalance = it
         }
-        add(strategicBalanceCheckbox).row()
+        if (hasRows) MenuFrame.addRow(this, "Strategic Balance", strategicBalanceCheckbox)
+        else add(strategicBalanceCheckbox).row()
     }
 
     private fun Table.addLegendaryStartCheckbox() {
-        legendaryStartCheckbox = "Legendary Start".toCheckBox(mapParameters.legendaryStart) {
+        legendaryStartCheckbox = (if (hasRows) "" else "Legendary Start").toCheckBox(mapParameters.legendaryStart) {
             mapParameters.legendaryStart = it
         }
-        add(legendaryStartCheckbox).row()
+        if (hasRows) MenuFrame.addRow(this, "Legendary Start", legendaryStartCheckbox)
+        else add(legendaryStartCheckbox).row()
     }
 
     private fun addWrappedCheckBoxes() {
@@ -431,15 +452,18 @@ class MapParametersTable(
                 it.add(worldWrapWarning.toLabel(fontSize = 14).apply { wrap=true }).colspan(2).fillX().row()
             }).pad(10f).padTop(10f).colspan(2).growX().row()
         } else {
-            add(Table(skin).apply {
-                defaults().left().pad(2.5f)
+            val cell = add(Table(skin).apply {
+                if (!hasRows) defaults().left().pad(2.5f)
                 addStrategicBalanceCheckbox()
                 addLegendaryStartCheckbox()
                 addNoRuinsCheckbox()
                 addNoNaturalWondersCheckbox()
                 addWorldWrapCheckbox()
-            }).colspan(2).center().row()
-            add(worldWrapWarning.toLabel(fontSize = 14).apply { wrap=true }).colspan(2).fillX().row()
+            }).colspan(2)
+            if (hasRows) cell.growX() else cell.center()
+            row()
+            if (!hasRows) // Which means desktop
+                add(worldWrapWarning.toLabel(fontSize = 14).apply { wrap=true }).colspan(2).fillX().row()
         }
     }
 
@@ -453,7 +477,7 @@ class MapParametersTable(
     }
 
     private fun addAdvancedControls(table: Table) {
-        table.defaults().pad(2f).padTop(10f)
+        if (!hasRows) table.defaults().pad(2f).padTop(10f)
 
         seedTextField = UncivTextField.Numeric("RNG Seed", mapParameters.seed, integerOnly = true)
 
@@ -461,13 +485,11 @@ class MapParametersTable(
             mapParameters.seed = seedTextField.value?.toLong() ?: 0L
         }
 
-        table.add("RNG Seed".toLabel()).left()
-        table.add(seedTextField).fillX().padBottom(10f).row()
+        table.addNamed("RNG Seed", seedTextField)
 
         fun addSlider(text: String, getValue:()->Float, min: Float, max: Float, step: Float, onChange: (value: Float)->Unit): UncivSlider {
-            val slider = UncivSlider(min, max, step, onChange = {onChange(it); generateExampleMap()}, initial = getValue())
-            table.add(text.toLabel()).left()
-            table.add(slider).fillX().row()
+            val slider = UncivSlider(min, max, step, tipType = if (hasRows) MenuFrame.sliderTipType else UncivSlider.TipType.Permanent, onChange = {onChange(it); generateExampleMap()}, initial = getValue())
+            table.addNamed(text, slider)
             advancedSliders[slider] = getValue
             return slider
         }

@@ -1,5 +1,8 @@
 package com.unciv.ui.screens.newgamescreen
 
+import com.unciv.ui.components.widgets.IconCircleButton
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
+import com.unciv.ui.screens.worldscreen.hud3d.PanelShape
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.Touchable
@@ -69,13 +72,20 @@ class PlayerPickerTable(
 
     private val friendList = FriendList()
 
+    /** Whether to look like the options */
+    private val hasRows = MenuFrame.isForNewGame(previousScreen as BaseScreen)
+
     init {
         for (player in gameParameters.players)
             player.playerId = "" // This is to stop people from getting other users' IDs and cheating with them in multiplayer games
 
         top()
         gameParameters.shufflePlayerOrder = false
-        add("Shuffle Civ Order at Start".toCheckBox(false) { gameParameters.shufflePlayerOrder = it }).padTop(5f).padBottom(5f).row()
+        if (hasRows) {
+            MenuFrame.addHeader(this, "Civilizations")
+            MenuFrame.addRow(this, "Shuffle Civ Order at Start", "".toCheckBox(false) { gameParameters.shufflePlayerOrder = it })
+        } else
+            add("Shuffle Civ Order at Start".toCheckBox(false) { gameParameters.shufflePlayerOrder = it }).padTop(5f).padBottom(5f).row()
         add(ScrollPane(playerListTable).apply { setOverscroll(false, false) }).width(civBlocksWidth)
         update()
         background = BaseScreen.skinStrings.getUiBackground("NewGameScreen/PlayerPickerTable", tintColor = BaseScreen.skinStrings.skinConfig.clearColor)
@@ -101,7 +111,7 @@ class PlayerPickerTable(
         if (desiredCiv.isNotEmpty()) assignDesiredCiv(desiredCiv)
 
         for (player in gameParameters.players) {
-            playerListTable.add(getPlayerTable(player)).width(civBlocksWidth).padBottom(10f).row()
+            playerListTable.add(getPlayerTable(player)).width(civBlocksWidth).padBottom(if (hasRows) 5f else 10f).row()
         }
 
         val isRandomNumberOfPlayers = gameParameters.randomNumberOfPlayers
@@ -112,9 +122,10 @@ class PlayerPickerTable(
         }
 
         if (!locked && gameParameters.players.size < newRulesetPlayableCivs) {
-            val addPlayerButton = "+".toLabel(ImageGetter.CHARCOAL, 30)
-                .apply { this.setAlignment(Align.center) }
-                .surroundWithCircle(50f)
+            val addPlayerButton = (if (hasRows) "Add a civilization".toTextButton()
+                else "+".toLabel(ImageGetter.CHARCOAL, 30)
+                    .apply { this.setAlignment(Align.center) }
+                    .surroundWithCircle(50f))
                 .onClick {
                     // no random mode - add first not spectator civ if still available
                     val player = if (noRandom || isRandomNumberOfPlayers) {
@@ -194,13 +205,14 @@ class PlayerPickerTable(
     private fun getPlayerTable(player: Player): Table {
         val playerTable = Table()
         playerTable.pad(5f)
-        playerTable.background = BaseScreen.skinStrings.getUiBackground(
+        playerTable.background = if (hasRows) PanelShape.Header.create() else BaseScreen.skinStrings.getUiBackground(
             "NewGameScreen/PlayerPickerTable/PlayerTable",
             tintColor = BaseScreen.skinStrings.skinConfig.baseColor.darken(0.8f)
         )
 
         val nationTable = getNationTable(player)
-        playerTable.add(nationTable).left()
+        if (hasRows) playerTable.add(nationTable.left()).growX()
+        else playerTable.add(nationTable).left()
 
         val playerTypeTextButton = player.playerType.name.toTextButton()
         playerTable.add(playerTypeTextButton).width(100f).pad(5f).right()
@@ -231,8 +243,8 @@ class PlayerPickerTable(
         }
 
         if (!locked) {
-            playerTable.add("-".toLabel(ImageGetter.CHARCOAL, 30, Align.center)
-                .surroundWithCircle(40f)
+            playerTable.add((if (hasRows) IconCircleButton("OtherIcons/Close", 12f, 30f, BaseScreen.skinStrings.skinConfig.baseColor, Color.RED)
+                else "-".toLabel(ImageGetter.CHARCOAL, 30, Align.center).surroundWithCircle(40f))
                 .onClick {
                     gameParameters.players.remove(player)
                     update()

@@ -80,7 +80,8 @@ internal class InterfaceTab(
             "The buttons for what a unit can do slide in.", defaultSettings.unitActionsTableAnimation)
         addSlider("Size of Unitset art in Civilopedia", settings::pediaUnitArtSize, 0f, 360f,
             explanation = "Shows pictures of units in the Civilopedia. 0 leaves them out.", default = defaultSettings.pediaUnitArtSize)
-            .setSnapToValues(60f, 0f, 32f, 48f, 64f, 96f, 120f, 180f, 240f, 360f)
+            .setSnapToValues(60f, 0f, 32f, 48f, 64f, 96f, 120f, 180f, 240f, 360f,
+                editLabel = "{Size of Unitset art in Civilopedia}:")
 
         super.lateInitialize()
     }

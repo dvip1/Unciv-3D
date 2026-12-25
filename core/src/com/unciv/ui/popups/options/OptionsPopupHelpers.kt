@@ -9,19 +9,16 @@ import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.utils.Array
 import com.unciv.GUI
 import com.unciv.UncivGame
-import com.unciv.models.translations.tr
-import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.input.onChange
 import com.unciv.ui.components.widgets.TranslatedSelectBox
 import com.unciv.ui.components.widgets.UncivSlider
-import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.popups.activePopup
 import com.unciv.ui.popups.hasOpenPopups
 import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.ui.screens.basescreen.RecreateOnResize
 import com.unciv.ui.screens.mainmenuscreen.MainMenuScreen
 import com.unciv.ui.screens.worldscreen.WorldScreen
-import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.unciv.utils.Concurrency
 import com.unciv.utils.launchOnGLThread
 import com.unciv.utils.toGdxArray
@@ -66,13 +63,7 @@ internal interface OptionsPopupHelpers {
     val RELOADS get() = "Reloads the screen."
 
     /** Adds the title of a section with a line below. */
-    fun Table.addHeader(text: String) {
-        val isFirst = !hasChildren()
-        val header = Table()
-        header.add(text.tr().uppercase().toLabel(Hud3D.gold, 15)).left().padRight(10f)
-        header.add(ImageGetter.getDot(Hud3D.line)).height(1f).growX()
-        add(header).colspan(2).growX().pad(if (isFirst) 2f else 16f, 6f, 4f, 8f).row()
-    }
+    fun Table.addHeader(text: String) = MenuFrame.addHeader(this, text)
 
     /** Adds a row with any kind of [control] */
     fun Table.addControl(

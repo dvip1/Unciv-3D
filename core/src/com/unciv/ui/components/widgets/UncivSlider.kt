@@ -395,25 +395,34 @@ class UncivSlider (
         tipContainer.clearActivationActions(ActivationTypes.Tap)
         if (!onOff || editLabel == null) return
         tipContainer.touchable = Touchable.enabled
-        tipContainer.onActivation(sound = UncivSound.Silent) {
-            AskNumberPopup(
-                stage,
-                editLabel!!,
-                defaultValue = value.roundToInt(),
-                bounds = minValue.toInt() .. maxValue.toInt()
-            ) {
-                setValueExact(it.toFloat())
-            }.open(true)
-        }
+        tipContainer.onActivation(sound = UncivSound.Silent) { askForValue() }
         setTipText()
     }
+
+    /** Whether [askForValue] can be used */
+    val canAskForValue get() = editLabel != null && !isDisabled
+
+    /** Lets the user type a value, as when clicking the tip */
+    fun askForValue() {
+        AskNumberPopup(
+            stage,
+            editLabel ?: return,
+            defaultValue = value.roundToInt(),
+            bounds = minValue.toInt() .. maxValue.toInt()
+        ) {
+            setValueExact(it.toFloat())
+            onChange?.invoke(value)
+        }.open(true)
+    }
+
     private fun isEditable() = tipContainer.touchable == Touchable.enabled
 
     /** This is for the pedants out there - [slider] would snap the new value to a multiple of [stepSize],
      *  and the user would see the rounded value not the one they entered. [snapToValues] are irrelevant too. */
     private fun setValueExact(newValue: Float) {
+        val normalStepSize = slider.stepSize
         slider.stepSize = 0.001f
-        try { value = newValue } finally { slider.stepSize = this.stepSize }
+        try { value = newValue } finally { slider.stepSize = normalStepSize }
     }
 
     /** Try to translate 4dp (Android's touch slop is about 8dp) into stage coordinates. */

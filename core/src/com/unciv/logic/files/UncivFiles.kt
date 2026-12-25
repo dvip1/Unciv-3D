@@ -621,6 +621,9 @@ class Autosaves(val files: UncivFiles) {
         }
     }
 
+    /** Much faster than loading the entire game */
+    fun loadAutosavePreview(): GameInfoPreview = files.loadGamePreviewFromFile(files.getSave(AUTOSAVE_FILE_NAME))
+
     fun autosaveExists(): Boolean = files.getSave(AUTOSAVE_FILE_NAME).exists()
 }
 

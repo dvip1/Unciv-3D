@@ -13,6 +13,7 @@ import com.badlogic.gdx.scenes.scene2d.utils.Disableable
 import com.unciv.models.translations.tr
 import com.unciv.ui.components.extensions.setFontColor
 import com.unciv.ui.components.extensions.toLabel
+import com.unciv.ui.components.input.onClick
 import com.unciv.ui.components.widgets.UncivSlider
 import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.screens.basescreen.BaseScreen
@@ -70,6 +71,7 @@ class OptionRow internal constructor(
             valueLabel = "".toLabel()
             right.add(control).growX()
             right.add(valueLabel).width(48f).padLeft(4f)
+            valueLabel.onClick { if (control.canAskForValue) control.askForValue() }
         } else {
             valueLabel = null
             // Those with long entries would otherwise not keep to the column

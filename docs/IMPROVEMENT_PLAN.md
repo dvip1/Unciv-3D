@@ -62,8 +62,10 @@ In order of how often they are used:
 - [ ] Improvement, promotion and other pickers: colors and buttons done, layout not
 - [ ] Diplomacy and trade: colors and buttons done, layout not
 - [ ] Overview (cities, units, resources) and victory screen: colors and buttons done, layout not
-- [x] New game, saving and loading, options, menus
-- [ ] Main menu with a 3D backdrop: new buttons, but the old flat map behind them
+- [x] Options: pages at the left, aligned rows with explanations, search, reset per page; everything sorted anew
+- [x] Pause menu, saving and loading, new game and main menu in the same frame: close at the top right, main button at the bottom right. Small windows, upright ones and the 2D mode keep the old arrangement.
+- [ ] Game screen: small commands in the top bar, everything else in one place at the left, nothing floating
+- [ ] Main menu with a 3D backdrop: the menu is new, but the old flat map is still behind it
 - [ ] Civilopedia, showing the 3D models: only the look is done
 
 - [x] Shared colors, panels, buttons, check boxes, lists and sliders
@@ -72,7 +74,7 @@ In order of how often they are used:
 
 ## 3. Easier to understand
 
-- [x] Greyed-out buttons say why. For improvements there is a button right there to research what is missing, or to remove the forest first. Some rarely used ones are left: options, map editor, mod manager.
+- [x] Greyed-out buttons say why. For improvements there is a button right there to research what is missing, or to remove the forest first. Some rarely used ones are left: map editor, mod manager.
 - [ ] Better tooltips: where a number comes from, in one hover.
 - [ ] A short guided start for new players.
 - [ ] Orders for a group of units: move together, keep formation.

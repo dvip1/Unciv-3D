@@ -1,5 +1,9 @@
 package com.unciv.ui.screens.savescreens
 
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.unciv.ui.images.ImageGetter
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 import com.badlogic.gdx.Application
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.files.FileHandle
@@ -57,6 +61,8 @@ abstract class LoadOrSaveScreen(
 
     private val savesScrollPane = VerticalFileListScrollPane()
     private val searchSavesTextField = UncivTextField("Search saves")
+    /** Whether to call [arrangeInFrame] instead of using [rightSideTable] */
+    protected val hasFrame = MenuFrame.isFor(this)
     protected val rightSideTable = Table()
     protected val deleteSaveButton = "Delete save".toTextButton(skin.get("negative", TextButton.TextButtonStyle::class.java))
     protected val showAutosavesCheckbox = CheckBox("Show autosaves".tr(), skin)
@@ -64,11 +70,14 @@ abstract class LoadOrSaveScreen(
 
     companion object : Helpers {
         private const val searchMinSaves = 10
+        private const val PANEL_WIDTH = 1140f
+        private const val PANEL_HEIGHT = 690f
         internal const val selectSaveFirst = "Select a saved game first"
         internal const val saveToClipboardErrorMessage = "Could not save game to clipboard!"
     }
 
     init {
+        savesScrollPane.emptyText = "No saved games yet"
         savesScrollPane.onChange(::selectExistingSave)
         savesScrollPane.onDoubleClick(::doubleClickAction)
 
@@ -120,6 +129,59 @@ abstract class LoadOrSaveScreen(
         topTable.add(savesColumn).growY()
         topTable.add(rightSideTable)
         topTable.pack()
+    }
+
+    /** Saved games at the left, everything about the selected one at the right
+     *  @param above Shown at the top of the right side
+     *  @param actions What is needed less often */
+    protected fun arrangeInFrame(title: String, above: Actor?, actions: List<TextButton>) {
+        pickerPane.remove()
+        val panel = MenuFrame.createPanel()
+        MenuFrame.addTitle(panel, title, searchSavesTextField) { game.popScreen() }
+        searchSavesTextField.onChange { savesScrollPane.setNameFilter(searchSavesTextField.text) }
+        savesScrollPane.onFilesLoaded = null
+        savesScrollPane.setOverscroll(false, false)
+        savesScrollPane.setScrollingDisabled(true, false)
+        (descriptionLabel.parent as Table).getCell(descriptionLabel).top()
+        descriptionLabel.setAlignment(Align.topLeft)
+        (savesScrollPane.actor as Table).top()
+
+        val left = Table()
+        left.add(savesScrollPane).grow().row()
+        left.add(showAutosavesCheckbox).left().pad(8f, 4f, 0f, 0f)
+
+        val right = Table()
+        right.top()
+        if (above != null) right.add(above).growX().padBottom(12f).row()
+        MenuFrame.addHeader(right, "Selected game")
+        right.add(descriptionScroll).colspan(2).grow().row()
+        right.add(errorLabel).colspan(2).growX().row()
+        MenuFrame.addHeader(right, "More")
+        val actionsTable = Table()
+        actionsTable.defaults().height(32f).growX().uniformX().pad(4f)
+        val perRow = if (stage.width < 1250f) 1 else 2 // The texts are long
+        for ((index, button) in actions.withIndex()) {
+            actionsTable.add(button).minWidth(0f)
+            if ((index + 1) % perRow == 0) actionsTable.row()
+        }
+        if (actions.size % perRow != 0) actionsTable.add()
+        right.add(actionsTable).colspan(2).growX()
+
+        val content = Table()
+        content.add(left).width(PANEL_WIDTH * 0.45f).growY()
+        content.add(ImageGetter.getDot(Hud3D.line)).width(1f).growY().pad(0f, 12f, 0f, 12f)
+        content.add(right).minWidth(0f).grow()
+        panel.add(content).grow().pad(10f, 14f, 10f, 14f).row()
+
+        rightSideButton.style = MenuFrame.getMainButtonStyle()
+        MenuFrame.addButtons(panel, listOf(deleteSaveButton), listOf(closeButton, rightSideButton))
+
+        val table = Table()
+        table.setFillParent(true)
+        table.add(panel).width(minOf(PANEL_WIDTH, stage.width - 30f)).height(minOf(PANEL_HEIGHT, stage.height - 30f))
+        stage.addActor(table)
+        table.validate()
+        if (Gdx.app.type == Application.ApplicationType.Desktop) stage.scrollFocus = savesScrollPane
     }
 
     open fun resetWindowState() {

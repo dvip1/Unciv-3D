@@ -25,6 +25,7 @@ import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.ui.screens.mainmenuscreen.MainMenuScreen
 import com.unciv.ui.screens.worldscreen.WorldScreen
 import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
+import com.unciv.ui.screens.worldscreen.hud3d.MenuFrame
 
 /**
  * The Options (Settings) Popup
@@ -133,12 +134,7 @@ class OptionsPopup(
         // Not one of the pages to choose, but shown like one
         tabs.addPage("Search", searchResults)
 
-        val title = Table()
-        title.add("Options".toLabel(Hud3D.brightGold, 24)).expandX().left().padLeft(10f)
-        title.add(searchField).width(260f).padRight(16f)
-        title.add(getCloseButton { close() })
-        add(title).growX().pad(8f, 14f, 6f, 10f).row()
-        addSeparator(Hud3D.line, height = 1f).pad(0f)
+        MenuFrame.addTitle(innerTable, "Options", searchField) { close() }
 
         val sideList = Table()
         sideList.top().defaults().growX().padBottom(4f)
@@ -170,12 +166,8 @@ class OptionsPopup(
         }
         add(main).pad(8f, 10f, 8f, 10f).row()
 
-        addSeparator(Hud3D.line, height = 1f).pad(0f)
-        val buttons = Table()
         resetButton.onClick(::askToReset)
-        buttons.add(resetButton).height(36f).minWidth(160f).expandX().left()
-        buttons.add("Done".toTextButton().onClick { close() }).height(36f).minWidth(160f)
-        add(buttons).growX().pad(8f, 14f, 10f, 14f)
+        MenuFrame.addButtons(innerTable, listOf(resetButton), listOf("Done".toTextButton().onClick { close() }))
 
         tabs.onSelection { index, _, _ -> onPageSelected(index) }
         searchField.onChange { onSearchChanged() }
