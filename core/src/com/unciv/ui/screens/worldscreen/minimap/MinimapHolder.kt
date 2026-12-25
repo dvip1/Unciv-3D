@@ -56,8 +56,16 @@ class MinimapHolder(val mapHolder: WorldMapHolder) : Table() {
     /** Button, next to the minimap, to toggle the resource icons map overlay. */
     val resourceImageButton = MapOverlayToggleButton(
         "TileIcons/MapOverlayToggleResources",
-        getter = { UncivGame.Current.settings.showResourcesAndImprovements },
-        setter = { UncivGame.Current.settings.showResourcesAndImprovements = it }
+        getter = { UncivGame.Current.settings.run { showResourcesAndImprovements && (showResourceOverlay3D || mapHolder.projection3D == null) } },
+        setter = {
+            val settings = UncivGame.Current.settings
+            // In 3D, there still are small icons without the overlay
+            if (mapHolder.projection3D == null) settings.showResourcesAndImprovements = it
+            else {
+                settings.showResourceOverlay3D = it
+                if (it) settings.showResourcesAndImprovements = true
+            }
+        }
     )
     /** Button, next to the minimap, to toggle the pixel improvements map overlay. */
     val improvementsImageButton = MapOverlayToggleButton(

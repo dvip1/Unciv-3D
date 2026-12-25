@@ -3,11 +3,13 @@ package com.unciv.ui.screens.worldscreen.worldmap
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.math.Matrix4
+import com.badlogic.gdx.math.Rectangle
 import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.math.Vector3
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.Touchable
+import com.unciv.UncivGame
 import com.unciv.logic.map.HexCoord
 import com.unciv.logic.map.HexMath
 import com.unciv.ui.components.tilegroups.TileGroup
@@ -22,6 +24,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
@@ -88,6 +91,8 @@ internal class WorldMapProjection3D(
     private val wrapWidth = if (mapHolder.continuousScrollingX) tileGroupMap.width / HEX_RADIUS else 0f
 
     /** A unit flag floats so far above its tile that it may cover another one, but clicking it should still mean the unit */
+    private class PlacedFlag(val actor: Actor, val tile: ProjectedTile, x: Float, y: Float, radius: Float) : MapLabels.Flag(x, y, radius)
+    private val placedFlags = ArrayList<PlacedFlag>()
     private class DrawnFlag(val tile: ProjectedTile, val x: Float, val y: Float, val radius: Float)
     private val drawnFlags = ArrayList<DrawnFlag>()
 
@@ -98,6 +103,8 @@ internal class WorldMapProjection3D(
     /** Before the first update there is nothing we may show */
     private var hasMap = false
     private var uprightScale = 1f
+    /** How far icons of resources that have models are reduced, from 0 to 1 when zoomed in */
+    private var iconReduction = 0f
 
     private val point = Vector3()
     private val savedProjection = Matrix4()
@@ -253,6 +260,9 @@ internal class WorldMapProjection3D(
         val stage = mapHolder.stage
         // Icons should grow less than the landscape when zooming in, there's more than enough space
         uprightScale = max(MIN_UPRIGHT_SCALE, sqrt(mapHolder.scaleX))
+        val scales = getScaleRange()
+        val closeness = ln(mapHolder.scaleX / scales.start) / ln(scales.endInclusive / scales.start)
+        iconReduction = if (UncivGame.Current.settings.showResourceOverlay3D) 0f else ((closeness - 0.22f) / 0.2f).coerceIn(0f, 1f)
         val margin = HEX_RADIUS * mapHolder.scaleX * 2
         for (tile in tiles) {
             val shiftX = getShiftX(tile.worldX)
@@ -294,6 +304,7 @@ internal class WorldMapProjection3D(
         savedProjection.set(batch.projectionMatrix)
         savedTransform.set(batch.transformMatrix)
         drawLyingLayers(batch, parentAlpha)
+        placeCityButtons()
         batch.projectionMatrix = savedProjection
         batch.transformMatrix = matrix.setToScaling(uprightScale, uprightScale, 1f)
         drawUpright(batch, parentAlpha)
@@ -330,18 +341,46 @@ internal class WorldMapProjection3D(
         `val`[Matrix4.M23] = originY / HEX_RADIUS
     }
 
+    private fun isReduced(tile: ProjectedTile): Boolean {
+        val view = tile.group.tileView
+        return iconReduction > 0f && !view.isCityCenter() && view.naturalWonder == null && view.resource?.let { renderer.hasResourceModel(it) } == true
+    }
+
+    /** Icons that only have to tell what the model next to them is */
+    private fun drawReducedIcons(batch: Batch, parentAlpha: Float) {
+        if (iconReduction == 0f) return
+        val size = 1 - 0.42f * iconReduction
+        val alpha = parentAlpha * (1 - 0.38f * iconReduction)
+        batch.transformMatrix = matrix.setToScaling(uprightScale * size, uprightScale * size, 1f)
+        for (tile in tiles) if (tile.isVisible && isReduced(tile)) tile.group.layerResource.forEachOwnedActor {
+            // Keeps its distance from the center of the tile
+            val x = tile.onStage.x + (it.x + it.width / 2 - tile.group.x - centerX) * uprightScale
+            val y = tile.onStage.y + (it.y + it.height / 2 - tile.group.y - centerY) * uprightScale
+            drawAt(it, x / (uprightScale * size) - it.width / 2, y / (uprightScale * size) - it.height / 2, batch, alpha)
+        }
+        batch.transformMatrix = matrix.setToScaling(uprightScale, uprightScale, 1f)
+    }
+
     private fun drawUpright(batch: Batch, parentAlpha: Float) {
         drawnFlags.clear()
+        drawReducedIcons(batch, parentAlpha)
         for (tile in tiles) {
             if (!tile.isVisible) continue
             for (layer in tile.uprightLayers) {
                 // The city is there as a model already
                 if (layer === tile.group.layerImprovement && tile.group.tileView.isCityCenter()) continue
                 if (layer === tile.group.layerUnitFlag) continue // After all others
+                if (layer === tile.group.layerResource && isReduced(tile)) continue
                 layer.forEachOwnedActor { drawUpright(it, tile, batch, parentAlpha) }
             }
         }
-        for (tile in tiles) if (tile.isVisible) tile.group.layerUnitFlag.forEachOwnedActor { drawFlag(it, tile, batch, parentAlpha) }
+        placedFlags.clear()
+        for (tile in tiles) if (tile.isVisible) tile.group.layerUnitFlag.forEachOwnedActor { placeFlag(it, tile, batch, parentAlpha) }
+        MapLabels.spread(placedFlags, cityButtons)
+        for (flag in placedFlags) {
+            drawnFlags += DrawnFlag(flag.tile, flag.x, flag.y, flag.radius)
+            drawAt(flag.actor, flag.x / uprightScale - flag.actor.width / 2, (flag.y - flag.radius) / uprightScale, batch, parentAlpha)
+        }
         // Whatever was added to the map directly - moving units and effects
         for (actor in tileGroupMap.children) {
             if (actor is Anchor || tileGroupMap.isMapLayer(actor)) continue
@@ -359,13 +398,14 @@ internal class WorldMapProjection3D(
         actor.x - tile.group.x + tile.onStage.x / uprightScale - centerX,
         actor.y - tile.group.y + tile.onStage.y / uprightScale - centerY, batch, parentAlpha)
 
-    private fun drawFlag(flag: Actor, tile: ProjectedTile, batch: Batch, parentAlpha: Float) {
+    private fun placeFlag(flag: Actor, tile: ProjectedTile, batch: Batch, parentAlpha: Float) {
         val unit = (flag as? UnitIconGroup)?.unitView
         val model = unit?.let { tile.group.layerUnitArt.getSpriteSlot(it)?.model3D }
         if (model == null) return drawUpright(flag, tile, batch, parentAlpha)
         project(tile.worldX + tile.shiftX + model.spot.x, tile.worldY + model.spot.y, tile.height + FLAG_HEIGHT * model.spot.scale)
-        drawnFlags += DrawnFlag(tile, point.x, point.y + flag.height / 2 * uprightScale, flag.height / 2 * uprightScale)
-        drawAt(flag, point.x / uprightScale - flag.width / 2, point.y / uprightScale, batch, parentAlpha)
+        if (!flag.isVisible) return
+        val radius = flag.height / 2 * uprightScale
+        placedFlags += PlacedFlag(flag, tile, point.x, point.y + radius, radius)
     }
 
     /** Moving the actor instead of the batch allows drawing all of them in one go */
@@ -391,7 +431,11 @@ internal class WorldMapProjection3D(
         return anchor
     }
 
-    private fun drawAnchors(batch: Batch, parentAlpha: Float) {
+    /** What they cover, which flags have to avoid */
+    private val cityButtons = ArrayList<Rectangle>()
+
+    private fun placeCityButtons() {
+        cityButtons.clear()
         for (tile in tiles) {
             val layer = tile.group.layerCityButton
             val anchor = layer.anchor ?: continue
@@ -400,9 +444,14 @@ internal class WorldMapProjection3D(
                 val target = projectToVector(tile, 0f, CITY_BUTTON_HEIGHT)
                     .lerp(projectToVector(tile, -CITY_BUTTON_DISTANCE, 0f), layer.getMovedDownFraction())
                 place(anchor, target, 0f)
-                if (anchor.isVisible) anchor.draw(batch, parentAlpha)
+                val bounds = Rectangle()
+                if (anchor.isVisible && layer.getButtonBounds(bounds)) cityButtons += bounds
             } else anchor.setPosition(-FAR_AWAY, -FAR_AWAY)
         }
+    }
+
+    private fun drawAnchors(batch: Batch, parentAlpha: Float) {
+        for (tile in tiles) if (tile.isVisible) tile.group.layerCityButton.anchor?.let { if (it.isVisible) it.draw(batch, parentAlpha) }
         overlayAnchors.removeAll { it.parent == null }
         for (anchor in overlayAnchors) {
             val tile = tilesByGroup[anchor.tileGroup] ?: continue

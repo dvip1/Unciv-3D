@@ -117,6 +117,8 @@ class GameSettings {
     var worldMap3DQuality = MapQuality3D.High
     /** Idle movement, birds, smoke and water. Independent of [continuousRendering]. */
     var animateWorldMap3D = true
+    /** Whether icons of resources stay large even where there are models. In 3D, the button at the minimap is for this. */
+    var showResourceOverlay3D = false
     /** Also for those that can be seen as models */
     var showImprovementIcons3D = false
 

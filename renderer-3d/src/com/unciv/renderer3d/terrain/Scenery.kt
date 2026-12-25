@@ -841,7 +841,9 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
         add(cos(angle)); add(sin(angle)); add(tint); add(fog)
     }
 
-    private companion object {
+    companion object {
+        fun hasModel(resource: String) = Resource.of(resource).let { it != null && (it in herds || it in ores || it in crops || it in swimmers) }
+
         const val ROAD_WIDTH = 0.075f
         const val REACH_STEPS = 48
         const val BRIDGE_HEIGHT = 0.085f

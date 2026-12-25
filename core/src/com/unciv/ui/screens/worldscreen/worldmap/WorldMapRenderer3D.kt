@@ -57,6 +57,9 @@ interface WorldMapRenderer3D : Disposable {
      *  Not the case for most of what mods add. */
     fun hasModel(name: String): Boolean
 
+    /** The same for a resource, whose icon can be smaller then */
+    fun hasResourceModel(name: String): Boolean
+
     /** @param has2DImage Whether there is an image of this very unit, which is then better than a model of a similar one
      *  @return What to use for [UnitOnMap3D], or `null` to show the 2D image */
     fun getUnitModel(unit: ForeignMapUnitView, has2DImage: Boolean): String?

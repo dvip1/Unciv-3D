@@ -8,6 +8,7 @@
 
 **Status:** FINISHED 2026-12-25 04:15 IST
 - **2. Less uniform cities**: every city has an outline of its own, main streets that meet its roads and harbour, a paved square in the middle, houses of different sizes along winding lanes (modern ones: a grid that lies differently in every city, with suburbs), and gardens, small fields and trees around. Walls consist of parts now, so they follow the outline and have gates where the main streets are, and make way for wonders. All lots are laid out for the largest size, so growing only adds. Coast, rivers and slopes limit the outline. Pictures: `docs/polish/cities.jpg`. Tests: closed walls, clear streets, outlines that are no circles, houses stay when a town grows. At most 36,000 triangles per city (limit in the test: 48,000).
+- **3. Clearer map**: icons of resources that have a model shrink to 58% and get fainter when zoomed in, full size when zoomed out. The resource button at the minimap turns full size on in 3D, off by default; in 2D it does what it always did. Unit flags move apart and out from under city labels, by at most 1.7 radii so they stay with their units (`MapLabels`). Checked at three zoom levels with `--late`: `docs/polish/late-game.jpg`, before on the left.
 
 ## Morning report
 

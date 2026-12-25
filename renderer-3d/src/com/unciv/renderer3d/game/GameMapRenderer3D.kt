@@ -19,6 +19,7 @@ import com.unciv.renderer3d.render.ShaderLibrary
 import com.unciv.renderer3d.render.StrategyCamera
 import com.unciv.renderer3d.terrain.ChunkData
 import com.unciv.renderer3d.terrain.ChunkKey
+import com.unciv.renderer3d.terrain.Scenery
 import com.unciv.renderer3d.terrain.TerrainField
 import com.unciv.renderer3d.units.Fight
 import com.unciv.renderer3d.units.PlacedUnit
@@ -283,6 +284,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
     }
 
     override fun hasModel(name: String) = MapSnapshot.isShown(name)
+    override fun hasResourceModel(name: String) = Scenery.hasModel(name)
 
     override fun getHeight(position: HexCoord): Float {
         val field = field ?: return DEFAULT_HEIGHT

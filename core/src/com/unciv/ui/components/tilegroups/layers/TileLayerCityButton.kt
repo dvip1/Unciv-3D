@@ -1,5 +1,7 @@
 package com.unciv.ui.components.tilegroups.layers
 
+import com.badlogic.gdx.math.Rectangle
+import com.badlogic.gdx.math.Vector2
 import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.unciv.view.CivView
@@ -25,6 +27,16 @@ class TileLayerCityButton(tileGroup: TileGroup, size: Float) : TileLayer(tileGro
     internal fun getMovedDownFraction(): Float {
         val height = cityButton?.height ?: return 0f
         return if (height == 0f) 0f else (tileY - cityButtonWrapper!!.y) / height
+    }
+
+    /** What the button covers, in stage coordinates
+     *  @return `false` if there is none */
+    internal fun getButtonBounds(bounds: Rectangle): Boolean {
+        val button = cityButton ?: return false
+        val low = button.localToStageCoordinates(Vector2(0f, 0f))
+        val high = button.localToStageCoordinates(Vector2(button.width, button.height))
+        bounds.set(low.x, low.y, high.x - low.x, high.y - low.y)
+        return true
     }
 
     fun moveUp() {
