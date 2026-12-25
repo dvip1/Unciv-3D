@@ -7,13 +7,13 @@ Where the project stands. What each phase contains in detail is in the [improvem
 | 1 | 3D world map: terrain, water, fog, borders, camera | Done |
 | 2 | Models: units, cities, improvements, resources, wonders | Done |
 | 3 | Combat animations, sounds, music | Done, small things left ([4](IMPROVEMENT_PLAN.md#4-feel)) |
-| **4** | **Design: one look for all screens** | **In progress** |
-| 5 | Easier to understand: tooltips, group orders, end of turn | Started ([rules](SIMPLICITY.md), [plan](IMPROVEMENT_PLAN.md#3-easier-to-understand), [detailed plan](DEPTH_AND_SIMPLICITY_PLAN.md)) |
-| 6 | Late-game test, other computers, a packaged download | Not started ([6](IMPROVEMENT_PLAN.md#6-still-to-be-tested)) |
-| 7 | Sea and trade, beginning with trade routes | Idea ([7](IMPROVEMENT_PLAN.md#7-sea-and-trade-idea-optional-rules), [stages 5–6](DEPTH_AND_SIMPLICITY_PLAN.md#stage-5-optional-expansion--slice-1-spatial-adjacency--curated-tech-boosts)) |
-| 8 | AI | Needs its own plan ([5](IMPROVEMENT_PLAN.md#5-ai-and-depth-of-play-biggest-effort-needs-its-own-plan), [track AI](DEPTH_AND_SIMPLICITY_PLAN.md#parallel-track-ai-optional-ai-workstream--runs-alongside-stages-24-once-stage-1-baselines-exist)) |
+| **4** | **Design: one look for all screens** | **Nearly done, see below** |
+| **5** | **A first release others can build on** | **In progress, see the [release plan](RELEASE_PLAN.md)** |
+| 6 | Easier to understand: tooltips, guided start | Partly done ([rules](SIMPLICITY.md), [plan](IMPROVEMENT_PLAN.md#3-easier-to-understand)) |
+| 7 | Sea and trade, beginning with trade routes | Idea ([7](IMPROVEMENT_PLAN.md#7-sea-and-trade-idea-optional-rules)) |
+| 8 | AI | Needs its own plan ([5](IMPROVEMENT_PLAN.md#5-ai-and-depth-of-play-biggest-effort-needs-its-own-plan)) |
 
-The order from phase 5 on is a proposal. For the concrete six-stage execution sequence spanning phases 4–8 (correctness baselines, HUD/explanations, turn flow, pickers/screens, and optional depth slices), see [DEPTH_AND_SIMPLICITY_PLAN.md](DEPTH_AND_SIMPLICITY_PLAN.md).
+What comes after phase 5 depends on what players ask for. First work on the AI and on optional rules is parked on the branch `experimental`.
 
 ## Phase 4: design
 

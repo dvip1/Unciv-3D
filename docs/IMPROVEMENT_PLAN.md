@@ -1,6 +1,6 @@
 # Improvement plan
 
-What to improve next in Unciv-3D, in detail. The order and what is being worked on are in [Phases](PHASES.md), how things should look in [Design](DESIGN.md). Written on 25 December 2026 as a draft: sections 1 to 3 are in progress, the others have not been started.
+All ideas for Unciv-3D, in detail. What is being done now is in the [release plan](RELEASE_PLAN.md). The order and what is being worked on are in [Phases](PHASES.md), how things should look in [Design](DESIGN.md). Written on 25 December 2026 as a draft: sections 1 and 2 are nearly done, 3 is in progress, the others have not been started.
 
 ## Completed so far
 
@@ -33,8 +33,7 @@ What to improve next in Unciv-3D, in detail. The order and what is being worked 
 - [x] 91 tests of the renderer besides Unciv's 1114, and scripted games in 3D, 2D and hotseat
 
 **Not done yet**
-- Screens other than the map and the city share the new colors and buttons, but their layout is still original Unciv.
-- Rules and AI are unchanged from Unciv.
+- Rules and AI are Unciv's, except for this: AI players drop from a trade offer what they meant to drop, buildings can be queued behind one they need, and messages, yields and defense shown to a player leave out what is out of sight.
 
 ## Rules for all of this
 
@@ -58,15 +57,15 @@ What to improve next in Unciv-3D, in detail. The order and what is being worked 
 
 In order of how often they are used:
 
-- [ ] Technology tree and policies: colors and buttons done, layout not
-- [ ] Improvement, promotion and other pickers: colors and buttons done, layout not
-- [ ] Diplomacy and trade: colors and buttons done, layout not
-- [ ] Overview (cities, units, resources) and victory screen: colors and buttons done, layout not
+- [x] Technology tree and policies
+- [x] Improvement, promotion and other pickers
+- [x] Diplomacy and trade
+- [x] Overview (cities, units, resources) and victory screen
 - [x] Options: pages at the left, aligned rows with explanations, search, reset per page; everything sorted anew
 - [x] Pause menu, saving and loading, new game and main menu in the same frame: close at the top right, main button at the bottom right. Small windows, upright ones and the 2D mode keep the old arrangement.
-- [ ] Game screen: small commands in the top bar, everything else in one place at the left, nothing floating
+- [x] Game screen: small commands in the top bar, panels at both sides, nothing floating
 - [ ] Main menu with a 3D backdrop: the menu is new, but the old flat map is still behind it
-- [ ] Civilopedia, showing the 3D models: only the look is done
+- [ ] Civilopedia, showing the 3D models: the layout is done, the models are not in it
 
 - [x] Shared colors, panels, buttons, check boxes, lists and sliders
 
@@ -75,12 +74,12 @@ In order of how often they are used:
 ## 3. Easier to understand
 
 - [x] Greyed-out buttons say why. For improvements there is a button right there to research what is missing, or to remove the forest first. Some rarely used ones are left: map editor, mod manager.
-- [ ] Better tooltips: where a number comes from, in one hover.
+- [ ] Better tooltips: where a number comes from, in one hover. Done for the top bar and tiles.
 - [ ] A short guided start for new players.
-- [ ] Orders for a group of units: move together, keep formation.
+- [x] Orders for a group of units: move together, keep formation (Shift and click).
 - [ ] Show why other leaders like or hate you, and what led to a war.
 - [ ] Replay what the others did during their turn, on the 3D map ([proposed for Unciv](https://github.com/yairm210/Unciv/discussions/15951)).
-- [ ] Clearer end of turn: what still needs a decision, and jump to it.
+- [x] Clearer end of turn: what still needs a decision, and jump to it. Also a recap at the start of a turn.
 
 ## 4. Feel
 
@@ -104,11 +103,12 @@ Measure each change by letting AI players play many games against the old versio
 
 ## 6. Still to be tested
 
-- [ ] RTX 5060 Ti at 1440p, target 60 frames per second or more
-- [ ] Windows
+- [x] RTX 5060 Ti on Fedora: played without trouble, not measured yet
+- [ ] Weak computers and Windows ([release plan, step 4](RELEASE_PLAN.md#step-4-fast-on-weak-computers))
 - [ ] A full game into the late eras: speed, readability, memory
 - [ ] Battery use with the animated map
-- [ ] Sounds of horses, ships, vehicles and explosions in a real game
+- [ ] Sounds of horses, ships, vehicles and explosions in a real game, and whether piano music fits
+- [ ] Is it clear that the resource button at the minimap looks switched off in 3D, as the icons are small there?
 - [ ] Mods with their own units and nations, online multiplayer
 - [ ] A packaged download that runs without the source code
 

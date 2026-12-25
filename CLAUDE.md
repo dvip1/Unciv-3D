@@ -2,7 +2,7 @@
 
 A fork of [Unciv](https://github.com/yairm210/Unciv) with a 3D world map and a new interface for desktop. Aim for the look, depth and simplicity of Civ VI.
 
-**Current focus: design**, phase 4 in [docs/PHASES.md](docs/PHASES.md).
+**Current focus: a first release**, step by step in [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md). Nothing that isn't in there.
 
 ## About this file
 
@@ -31,7 +31,7 @@ Details: [docs/DESIGN.md](docs/DESIGN.md)
 
 ## Simplicity (depth without clutter)
 
-Details: [docs/SIMPLICITY.md](docs/SIMPLICITY.md), [docs/DEPTH_AND_SIMPLICITY_PLAN.md](docs/DEPTH_AND_SIMPLICITY_PLAN.md), [plan, section 3](docs/IMPROVEMENT_PLAN.md#3-easier-to-understand)
+Details: [docs/SIMPLICITY.md](docs/SIMPLICITY.md), [plan, section 3](docs/IMPROVEMENT_PLAN.md#3-easier-to-understand)
 
 - Depth comes from meaningful choices, not from extra clicks, hidden math or busywork.
 - Show only what matters right now; put detail in a hover tooltip or one click deeper.
@@ -46,7 +46,7 @@ Details: [renderer-3d/README.md](renderer-3d/README.md)
 - No bloom, no glossy materials, calm colors.
 - Models and textures are generated: change the scripts in `renderer-3d/assets-src`, not the files.
 - Only use assets with an open license, and list them in [docs/Credits.md](docs/Credits.md).
-- Target: 60 frames per second at 1440p. Compare the cost before and after larger changes.
+- Target: 60 frames per second, also on weak computers ([release plan, step 4](docs/RELEASE_PLAN.md#step-4-fast-on-weak-computers)). Compare the cost before and after larger changes.
 
 ## Sound and music
 
@@ -56,7 +56,7 @@ Details: [plan, section 4](docs/IMPROVEMENT_PLAN.md#4-feel)
 
 ## Gameplay and AI (later)
 
-Details: [docs/DEPTH_AND_SIMPLICITY_PLAN.md](docs/DEPTH_AND_SIMPLICITY_PLAN.md), [plan, sections 5 and 7](docs/IMPROVEMENT_PLAN.md#5-ai-and-depth-of-play-biggest-effort-needs-its-own-plan)
+Details: [plan, sections 5 and 7](docs/IMPROVEMENT_PLAN.md#5-ai-and-depth-of-play-biggest-effort-needs-its-own-plan)
 
 - Needs its own plan before any code. Changes to the rules are optional or a mod, and the AI must be able to use them.
 

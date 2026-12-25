@@ -64,6 +64,13 @@ Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--qual
   sand_01. Props (color only): bark_brown_02, white_plaster_02, clay_roof_tiles_02, stone_wall, brown_planks_03, thatch_roof_angled,
   brown_mud_dry, cobblestone_floor_04, rustic_stone_wall_02, rock_face_03.
 
+## Decisions
+
+- Cities show their population, defense and era, which everybody can see in 2D as well. Other buildings are not public, so every coastal city from size 2 has a small harbour whether or not it built one.
+- What sounds different from 2D only plays in 3D. For the ancient to medieval eras no fitting music with an open license was found, so these keep Unciv's.
+- The result of an attack is known at once, but the map shows the units as they were until the blow. Shots at a city only show if the player knows it.
+- Unciv leaves an old font atlas in graphics memory for every loaded game (`Fonts.resetFont`). That is the same in 2D, and left alone.
+
 ## Rules to keep
 
 - **Fog of war:** `RenderMap.get` returns `null` for unexplored tiles *and* for coordinates outside the map. All geometry derives from

@@ -25,5 +25,3 @@ Before adding a new mechanic (see [plan, sections 5 and 7](IMPROVEMENT_PLAN.md#5
 
 - Never strip out strategic depth, rules, or moddability to make a screen look cleaner — hide complexity until needed rather than deleting it.
 - Keep 2D mode, existing saves, and mods working unchanged.
-
-For the concrete harshness audit and six-stage execution plan, see [DEPTH_AND_SIMPLICITY_PLAN.md](DEPTH_AND_SIMPLICITY_PLAN.md).

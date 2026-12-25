@@ -2,7 +2,7 @@
 
 A fork of [Unciv](https://github.com/yairm210/Unciv), the open source turn-based strategy game, which shows the **world map in 3D** on the desktop. It is the same game with the same rules, saves and mods; only the map looks different, and it can be switched back to 2D at any time.
 
-![Cities, improvements and resources around a capital](/docs/overnight/readme-map.jpg)
+![Cities, improvements and resources around a capital](/docs/images/readme-map.jpg)
 
 - Terrain with hills, mountains, rivers, forests and water, and fog of war that hides exactly what it hides in 2D
 - Cities that grow with their population, change with their era and region, and show walls and wonders
@@ -12,12 +12,12 @@ A fork of [Unciv](https://github.com/yairm210/Unciv), the open source turn-based
 
 | | |
 |---|---|
-| ![City styles](/docs/overnight/city-styles.jpg) | ![Unique units](/docs/overnight/unique-units.jpg) |
-| ![World wonders](/docs/overnight/wonders-0.jpg) | ![Units attacking](/docs/overnight/battle-b.jpg) |
+| ![City styles](/docs/images/city-styles.jpg) | ![Unique units](/docs/images/unique-units.jpg) |
+| ![World wonders](/docs/images/wonders-0.jpg) | ![Units attacking](/docs/images/battle-b.jpg) |
 
 ### Build and run
 
-You need a JDK (21 or newer; 25 is known to work) and a graphics card with OpenGL 3. There are no ready-made downloads of this fork.
+You need a JDK (21 or newer; 25 is known to work) and a graphics card with OpenGL 3.3. There are no ready-made downloads of this fork.
 
 ```bash
 git clone https://github.com/dvip1/Unciv-3D.git
