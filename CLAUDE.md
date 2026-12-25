@@ -1,6 +1,6 @@
 # Unciv-3D
 
-A fork of [Unciv](https://github.com/yairm210/Unciv) with a 3D world map and a new interface for desktop. The look to aim for is Civ VI.
+A fork of [Unciv](https://github.com/yairm210/Unciv) with a 3D world map and a new interface for desktop. Aim for the look, depth and simplicity of Civ VI.
 
 **Current focus: design**, phase 4 in [docs/PHASES.md](docs/PHASES.md).
 
@@ -29,6 +29,16 @@ Details: [docs/DESIGN.md](docs/DESIGN.md)
 - Look at pictures of every change, also in small and upright windows and in 2D.
 - New texts go into `template.properties`.
 
+## Simplicity (depth without clutter)
+
+Details: [docs/SIMPLICITY.md](docs/SIMPLICITY.md), [docs/DEPTH_AND_SIMPLICITY_PLAN.md](docs/DEPTH_AND_SIMPLICITY_PLAN.md), [plan, section 3](docs/IMPROVEMENT_PLAN.md#3-easier-to-understand)
+
+- Depth comes from meaningful choices, not from extra clicks, hidden math or busywork.
+- Show only what matters right now; put detail in a hover tooltip or one click deeper.
+- Remove or merge clutter before adding new buttons, popups or options.
+- Every number, modifier and disabled control should explain itself in plain words.
+- Keep new mechanics easy to grasp in one turn, with automation or group orders for repetitive chores.
+
 ## 3D map and models
 
 Details: [renderer-3d/README.md](renderer-3d/README.md)
@@ -46,7 +56,7 @@ Details: [plan, section 4](docs/IMPROVEMENT_PLAN.md#4-feel)
 
 ## Gameplay and AI (later)
 
-Details: [plan, sections 5 and 7](docs/IMPROVEMENT_PLAN.md#5-ai-and-depth-of-play-biggest-effort-needs-its-own-plan)
+Details: [docs/DEPTH_AND_SIMPLICITY_PLAN.md](docs/DEPTH_AND_SIMPLICITY_PLAN.md), [plan, sections 5 and 7](docs/IMPROVEMENT_PLAN.md#5-ai-and-depth-of-play-biggest-effort-needs-its-own-plan)
 
 - Needs its own plan before any code. Changes to the rules are optional or a mod, and the AI must be able to use them.
 
