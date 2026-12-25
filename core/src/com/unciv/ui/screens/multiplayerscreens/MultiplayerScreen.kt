@@ -9,6 +9,7 @@ import com.unciv.logic.multiplayer.MultiplayerGamePreview
 import com.unciv.logic.multiplayer.storage.MultiplayerAuthException
 import com.unciv.models.ruleset.RulesetCache
 import com.unciv.models.translations.tr
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.components.widgets.UncivTextField
 import com.unciv.ui.components.extensions.disable
 import com.unciv.ui.components.extensions.enable
@@ -138,7 +139,7 @@ class MultiplayerScreen : PickerScreen() {
 
     private fun createResignButton(): TextButton {
         val negativeButtonStyle = skin.get("negative", TextButton.TextButtonStyle::class.java)
-        val resignButton = "Resign".toTextButton(negativeButtonStyle).apply { disable() }
+        val resignButton = "Resign".toTextButton(negativeButtonStyle).apply { disable(selectGameFirst) }
         resignButton.onClick {
             val civName = selectedGame!!.preview!!.currentPlayer
             val askPopup = ConfirmPopup(
@@ -287,7 +288,7 @@ class MultiplayerScreen : PickerScreen() {
 
     private fun createDeleteButton(): TextButton {
         val negativeButtonStyle = skin.get("negative", TextButton.TextButtonStyle::class.java)
-        val deleteButton = "Delete save".toTextButton(negativeButtonStyle).apply { disable() }
+        val deleteButton = "Delete save".toTextButton(negativeButtonStyle).apply { disable(selectGameFirst) }
         deleteButton.onClick {
             val askPopup = ConfirmPopup(
                     this,
@@ -308,7 +309,7 @@ class MultiplayerScreen : PickerScreen() {
     }
 
     private fun createRenameButton(): TextButton {
-        val btn = "Rename".toTextButton().apply { disable() }
+        val btn = "Rename".toTextButton().apply { disable(selectGameFirst) }
         btn.onClick {
             Popup(this).apply {
                 val textField = UncivTextField("Game name", selectedGame!!.name)
@@ -339,7 +340,7 @@ class MultiplayerScreen : PickerScreen() {
     }
 
     private fun createCopyGameIdButton(): TextButton {
-        val btn = "Copy game ID".toTextButton().apply { disable() }
+        val btn = "Copy game ID".toTextButton().apply { disable(selectGameFirst) }
         btn.onClick {
             val gameInfo = selectedGame?.preview
             if (gameInfo != null) {
@@ -400,11 +401,14 @@ class MultiplayerScreen : PickerScreen() {
         stage.addActor(tab)
     }
 
+    private val selectGameFirst get() = "Select a game first"
+    private val noPreview get() = "This game could not be read - try refreshing the list"
+
     private fun unselectGame() {
         selectedGame = null
-        rightSideButton.disable()
+        rightSideButton.disable(selectGameFirst)
         for (button in gameSpecificButtons)
-            button.disable()
+            button.disable(selectGameFirst)
         skipTurnButton.isVisible = false
         forceResignButton.isVisible = false
 
@@ -429,12 +433,16 @@ class MultiplayerScreen : PickerScreen() {
             copyGameIdButton.enable()
             rightSideButton.enable()
         } else {
-            copyGameIdButton.disable()
-            rightSideButton.disable()
+            copyGameIdButton.disable(noPreview)
+            rightSideButton.disable(noPreview)
         }
 
         // is it our turn?
-        resignButton.isEnabled = preview?.getCurrentPlayerCiv()?.playerId == game.settings.multiplayer.getUserId()
+        resignButton.enableUnless(when {
+            preview == null -> noPreview
+            preview.getCurrentPlayerCiv().playerId == game.settings.multiplayer.getUserId() -> null
+            else -> "You can only resign if it's your turn"
+        })
         
         if (resignButton.isEnabled || preview == null){
             skipTurnButton.isVisible = false

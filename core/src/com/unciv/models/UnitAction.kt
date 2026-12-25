@@ -32,9 +32,15 @@ open class UnitAction(
     /** Distinguishes between several actions of the same [type] - `null` for types that yield at most one action.
      *  Stable between calls, so the view API can look the action up again by ([type], [id]) to invoke it. */
     val id: String? = null,
+    /** Explains why [action] is null, see [getBlockedReason] */
+    private val blockedReason: (() -> String?)? = null,
     /** Action is Null if this unit *can* execute the action but *not right now* - it's embarked, out of moves, etc */
     val action: (() -> Unit)? = null
 ) {
+    /** What keeps the unit from performing this right now, worded for the player - `null` if nothing does or we can't tell.
+     *  Only determined when asked for, as automation has no use for it. */
+    fun getBlockedReason(): String? = if (action != null) null else blockedReason?.invoke()
+
     //TODO remove once sure they're unused
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -62,8 +68,9 @@ open class UnitAction(
 class UpgradeUnitAction(
     title: String,
     val upgrade: PossibleUpgrade,
+    blockedReason: (() -> String?)? = null,
     action: (() -> Unit)?,
-) : UnitAction(UnitActionType.Upgrade, title, associatedUnique = upgrade.unique, id = upgrade.upgradedUnit.name, action = action) {
+) : UnitAction(UnitActionType.Upgrade, title, associatedUnique = upgrade.unique, id = upgrade.upgradedUnit.name, blockedReason = blockedReason, action = action) {
     val unitToUpgradeTo: BaseUnit get() = upgrade.upgradedUnit
 }
 

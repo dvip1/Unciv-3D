@@ -12,7 +12,7 @@ import com.unciv.ui.images.IconTextButton
 import com.unciv.ui.components.widgets.AutoScrollPane
 import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.ui.components.extensions.disable
-import com.unciv.ui.components.extensions.enable
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.components.extensions.isEnabled
 import com.unciv.ui.components.extensions.toTextButton
 
@@ -55,7 +55,7 @@ class PickerPane(
         descriptionScroll = AutoScrollPane(descriptionWithPad, BaseScreen.skin)
         bottomTable.add(descriptionScroll).grow()
 
-        rightSideButton.disable()
+        rightSideButton.disable("Select something first")
         rightSideGroup.addActor(rightSideButton)
 
         bottomTable.add(rightSideGroup).pad(10f).right()
@@ -78,7 +78,7 @@ class PickerPane(
 
     /** Sets the text of the [rightSideButton] (does not autotranslate) and enables it if it's the player's turn */
     fun pick(rightButtonText: String) {
-        if (GUI.isMyTurn()) rightSideButton.enable()
+        rightSideButton.enableUnless(if (GUI.isMyTurn()) null else GUI.notYourTurn)
         rightSideButton.setText(rightButtonText)
     }
 

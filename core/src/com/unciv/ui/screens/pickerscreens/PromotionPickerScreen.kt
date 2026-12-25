@@ -1,5 +1,9 @@
 package com.unciv.ui.screens.pickerscreens
 
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
+import com.unciv.models.ruleset.unique.UniqueType
+import com.unciv.ui.components.extensions.disable
+import com.unciv.ui.components.extensions.enable
 import com.unciv.view.hasMovement
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.math.Vector2
@@ -216,6 +220,16 @@ class PromotionPickerScreen private constructor(
         unit.trySaveDefaultPromotions()
     }
     
+    /** Why the promotion of [node] can't be picked, assuming [canPromoteNow] */
+    private fun getPromotionProblem(node: PromotionTree.PromotionNode): String {
+        if (node.isAdopted) return "This unit already has this promotion"
+        if (node.pathIsAmbiguous && node.distanceToAdopted != 1)
+            return "Pick one of the promotions leading to this first"
+        val count = tree.getPathTo(node.promotion).count { !it.hasUnique(UniqueType.FreePromotion) }
+        if (count == 0 || unit.canAffordPromotions(count)) return "Not available to this unit"
+        return UnitActionProblems.notEnough(unit.xpForNextNPromotions(count), "XP", unit.xp)
+    }
+
     private fun getButton(tree: PromotionTree, node: PromotionTree.PromotionNode) : PromotionButton {
         val isPickable = canPromoteNow &&
             (!node.pathIsAmbiguous || node.distanceToAdopted == 1) &&
@@ -233,7 +247,8 @@ class PromotionPickerScreen private constructor(
             for (btn in promotionToButton.values)
                 btn.updateColor(btn == selectedPromotion, pathAsSet, prerequisites)
 
-            rightSideButton.isEnabled = isPickable
+            if (isPickable) rightSideButton.enable()
+            else rightSideButton.disable(getPromotionProblem(node))
             rightSideButton.setText(node.promotion.name.tr())
             updateDescriptionLabel(isPickable, tree, node, path)
 

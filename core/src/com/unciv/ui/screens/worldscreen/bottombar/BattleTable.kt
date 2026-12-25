@@ -1,6 +1,8 @@
 package com.unciv.ui.screens.worldscreen.bottombar
 
 import com.badlogic.gdx.scenes.scene2d.ui.TextButton.TextButtonStyle
+import com.unciv.GUI
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
 import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.unciv.view.getNukeBlastRadius
 import com.unciv.view.isCivilian
@@ -335,7 +337,7 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
             }
 
             if (!worldScreen.isPlayersTurn || attackableTileView == null) {
-                attackButton.disable()
+                attackButton.disable(getAttackProblem(attacker))
                 attackButton.label.color = Color.GRAY
             } else {
                 attackButton.onClick(UncivSound.Silent) {  // onAttackButtonClicked will do the sound
@@ -344,6 +346,25 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
             }
 
             add(attackButton).colspan(2)
+        }
+    }
+
+    /** Why [attacker] can't attack the current target */
+    private fun getAttackProblem(attacker: CombatantView): String {
+        val turnProblem = GUI.getChangeStateProblem()
+        if (turnProblem != null) return turnProblem
+        return when (attacker) {
+            is MapUnitCombatantView -> attacker.getUnitView().tryGetMapUnitView()?.getAttackProblem()
+                ?: "No tile to attack this target from is in reach this turn"
+            is CityCombatantView -> {
+                val city = attacker.getCityView()
+                when {
+                    city.isInResistance() -> "Not possible while the city is in resistance"
+                    city.getBombardRange() <= 0 -> "This city can't bombard"
+                    !attacker.canAttack() -> "Has already attacked this turn"
+                    else -> "This target is out of range or out of sight"
+                }
+            }
         }
     }
 
@@ -404,7 +425,8 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
         val attackButton = "NUKE".toAttackButton()
 
         if (!worldScreen.isPlayersTurn || !attackerView.canAttack() || !canNuke) {
-            attackButton.disable()
+            val reason = GUI.getChangeStateProblem() ?: attackerView.getAttackProblem() ?: attackerView.getNukeProblem(targetTileView)
+            if (reason == null) attackButton.disable() else attackButton.disable(reason)
             attackButton.label.color = Color.GRAY
         } else {
             attackButton.onClick(attacker.getAttackSound()) {
@@ -471,7 +493,8 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
         val canReach = attackerView.getTilesInAttackRange().contains(targetTileView)
 
         if (!worldScreen.isPlayersTurn || !attackerView.canAttack() || !canReach || !canAttack) {
-            attackButton.disable()
+            attackButton.disable(GUI.getChangeStateProblem() ?: attackerView.getAttackProblem()
+                ?: UnitActionProblems.outOfRange(attackerView.getTile().aerialDistanceTo(targetTileView), attackerView.getRange()))
             attackButton.label.color = Color.GRAY
         }
         else {

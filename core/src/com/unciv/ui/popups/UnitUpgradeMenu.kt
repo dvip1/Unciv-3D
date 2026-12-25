@@ -7,10 +7,12 @@ import com.badlogic.gdx.scenes.scene2d.Stage
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.unciv.models.Counter
 import com.unciv.logic.map.mapunit.PossibleUpgrade
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
 import com.unciv.ui.screens.worldscreen.unit.actions.UiUnitActionType
 import com.unciv.models.translations.tr
 import com.unciv.ui.audio.SoundPlayer
 import com.unciv.ui.components.input.KeyboardBinding
+import com.unciv.ui.components.extensions.setBlockedReason
 import com.unciv.ui.components.widgets.ColorMarkupLabel
 import com.unciv.ui.objectdescriptions.BaseUnitDescriptions
 import com.unciv.logic.map.mapunit.actions.UnitActionsUpgrade
@@ -73,6 +75,7 @@ class UnitUpgradeMenu(
         val singleButton = getButton("Upgrade", KeyboardBinding.Upgrade, ::doUpgrade)
         // Using Gdx standard here, not our extension `isEnabled`: These have full styling
         singleButton.isDisabled = !enable
+        if (!enable) unit.getUpgradeProblem(upgrade)?.let { singleButton.setBlockedReason(it) }
         add(singleButton).growX().row()
 
         val allCount = allUpgradableUnits.count()
@@ -87,6 +90,7 @@ class UnitUpgradeMenu(
         val insufficientGold = unit.civ().gold < allCost
         val insufficientResources = getInsufficientResourcesMessage(allResources, unit.civ())
         upgradeAllButton.isDisabled = insufficientGold || insufficientResources.isNotEmpty()
+        if (insufficientGold) upgradeAllButton.setBlockedReason(UnitActionProblems.notEnough(allCost, "Gold", unit.civ().gold))
         add(upgradeAllButton).padTop(7f).growX().row()
         if (insufficientResources.isEmpty()) return@apply
         val label = ColorMarkupLabel(insufficientResources, Color.SCARLET)

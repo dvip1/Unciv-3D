@@ -125,7 +125,7 @@ class OffersListScroll(
                         onOfferClicked(offer.copy(amount = amountTransferred))
                     }
                 }
-                else tradeButton.disable()  // for instance, we have negative gold
+                else tradeButton.disable(getProblem(offer, ourCiv, theirCiv))
 
 
                 if (expanderTabs.containsKey(offerType))
@@ -135,5 +135,11 @@ class OffersListScroll(
             }
         }
         actor = table
+    }
+
+    private fun getProblem(offer: TradeOffer, ourCiv: ForeignCivView, theirCiv: ForeignCivView): String = when {
+        !offer.isTradable() -> "There is none left to trade" // for instance, we have negative gold
+        offer.name == Constants.peaceTreaty -> "A peace treaty can't be separated from peace negotiations"
+        else -> "Both civilizations together need more than [${ourCiv.getResearchAgreementCost(theirCiv) * 2}] gold, but have [${ourCiv.gold + theirCiv.gold}]"
     }
 }

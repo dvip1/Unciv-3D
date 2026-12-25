@@ -59,9 +59,9 @@ class LoadGameScreen : LoadOrSaveScreen(searchable = true) {
 
     override fun resetWindowState() {
         super.resetWindowState()
-        copySavedGameToClipboardButton.disable()
+        copySavedGameToClipboardButton.disable(selectSaveFirst)
         rightSideButton.setText(loadGame.tr())
-        rightSideButton.disable()
+        rightSideButton.disable(selectSaveFirst)
     }
 
     override fun onExistingSaveSelected(saveGameFile: FileHandle) {

@@ -165,7 +165,8 @@ object UnitActions {
                     UnitActionType.FortifyUntilHealed else
                     UnitActionType.Fortify,
                 isCurrentAction = true,
-                title = "${"Fortification".tr()} ${unit.getFortificationTurns() * 20}%"
+                title = "${"Fortification".tr()} ${unit.getFortificationTurns() * 20}%",
+                blockedReason = { "Already doing this" }
             ))
             return
         }
@@ -178,6 +179,7 @@ object UnitActions {
 
         if (unit.health == 100) return
         yield(UnitAction(UnitActionType.FortifyUntilHealed,
+            blockedReason = { if (unit.isFortifyingUntilHealed()) "Already doing this" else "This unit can't heal here" },
             action = { unit.fortifyUntilHealed() }
                 .takeIf { !unit.isFortifyingUntilHealed() && unit.healingAmountForTile(tile) > 0 },
         ))
@@ -188,11 +190,13 @@ object UnitActions {
         if (tile.hasImprovementInProgress() && unit.canBuildImprovement(tile.getTileImprovementInProgress()!!)) return
 
         yield(UnitAction(UnitActionType.Sleep,
+            blockedReason = { "Already doing this" },
             action = { unit.action = UnitActionType.Sleep.value }.takeIf { !unit.isSleeping() || unit.isSleepingUntilHealed() }
         ))
 
         if (unit.health == 100) return
         yield(UnitAction(UnitActionType.SleepUntilHealed,
+            blockedReason = { if (unit.isSleepingUntilHealed()) "Already doing this" else "This unit can't heal here" },
             action = { unit.action = UnitActionType.SleepUntilHealed.value }
                 .takeIf { !unit.isSleepingUntilHealed() && unit.healingAmountForTile(tile) > 0 }
         ))
@@ -221,7 +225,9 @@ object UnitActions {
         if (unit.isTransported) return null
 
         if (!unit.hasMovement()) {
-            return UnitAction(UnitActionType.GiftUnit, action = null)
+            return UnitAction(UnitActionType.GiftUnit,
+                blockedReason = { UnitActionProblems.noMovement },
+                action = null)
         }
 
         val giftAction = {
@@ -253,6 +259,7 @@ object UnitActions {
         if (unit.isAutomated()) return
         yield(UnitAction(UnitActionType.Automate,
             isCurrentAction = unit.isAutomated(),
+            blockedReason = { UnitActionProblems.getMovementProblem(unit) },
             action = {
                 unit.automated = true
                 UnitAutomation.automateUnitMoves(GameView(unit.civ.gameInfo, unit.civ).getMapUnitView(unit))
@@ -264,6 +271,7 @@ object UnitActions {
     private suspend fun SequenceScope<UnitAction>.addSkipAction(unit: MapUnit) {
         yield(UnitAction(
             type = UnitActionType.Skip,
+            blockedReason = { UnitActionProblems.getMovementProblem(unit) },
             action = {
                 unit.due = !unit.due
             }.takeIf { unit.hasMovement() },

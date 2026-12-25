@@ -58,6 +58,7 @@ import kotlin.system.exitProcess
  *
  * Options: `--data-dir=` (required, gets its own settings and saves), `--out=` (required), `--2d`, `--radius=12`, `--hotseat`, `--turns=5`,
  * `--sound` with sounds at their usual volumes, `--hud[=language]` for just the user interface in several window sizes,
+ * `--reasons` for what the user interface tells about buttons that are disabled,
  * `--late` for a huge map late in the game, with counts of draw calls and the time spent outside of drawing,
  * `--city` for everything the city screen can do,
  * `--screens` for pictures of the other screens,
@@ -260,6 +261,7 @@ object GameHarness {
         if ("hud" in options) return captureHud(options.getValue("hud"))
         if ("city" in options) return CityCheck.play()
         if ("screens" in options) return ScreensCheck.play()
+        if ("reasons" in options) return ReasonsCheck.run()
         if ("soak" in options) return soak(options.getValue("soak").toIntOrNull() ?: 50)
         checkMoveAndCity()
         repeat(options["turns"]?.toInt() ?: 5) { nextTurn() }

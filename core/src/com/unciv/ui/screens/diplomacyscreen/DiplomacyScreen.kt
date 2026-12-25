@@ -84,6 +84,8 @@ class DiplomacyScreen(
     private val closeButton = getCloseButton(closeButtonSize) { game.popScreen() }
 
     internal fun isNotPlayersTurn() = !GUI.isAllowedChangeState()
+    /** For when [isNotPlayersTurn] */
+    internal fun getChangeStateProblem() = GUI.getChangeStateProblem() ?: GUI.notYourTurn
 
     init {
         // In cramped conditions, start the left side with enough width for nation icon and padding, but allow it to get squeezed until just the icon fits.
@@ -320,7 +322,7 @@ class DiplomacyScreen(
         val declareWarButton = "Declare war".toTextButton(skin.get("negative", TextButton.TextButtonStyle::class.java))
         val turnsToPeaceTreaty = diplomacyManager.turnsToPeaceTreaty()
         if (turnsToPeaceTreaty > 0) {
-            declareWarButton.disable()
+            declareWarButton.disable("The peace treaty lasts for another [$turnsToPeaceTreaty] turns")
             declareWarButton.setText(declareWarButton.text.toString() + " (${turnsToPeaceTreaty.tr()}${Fonts.turn})")
         }
         declareWarButton.onClick {
@@ -333,7 +335,7 @@ class DiplomacyScreen(
                 music.playVoice("${otherCiv.civName}.attacked")
             }.open()
         }
-        if (isNotPlayersTurn()) declareWarButton.disable()
+        if (isNotPlayersTurn()) declareWarButton.disable(getChangeStateProblem())
         return declareWarButton
     }
 

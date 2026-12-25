@@ -4,6 +4,7 @@ import com.unciv.logic.city.City
 import com.unciv.logic.civilization.*
 import com.unciv.logic.civilization.diplomacy.DiplomaticModifiers
 import com.unciv.logic.civilization.diplomacy.DiplomaticStatus
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
 import com.unciv.logic.map.tile.RoadStatus
 import com.unciv.logic.map.tile.Tile
 import com.unciv.models.ruleset.unique.GameContext
@@ -56,6 +57,19 @@ object Nuke {
             checkDefenderCiv(Battle.getMapCombatantOfTile(tile)?.getCivInfo())
         }
         return canNuke
+    }
+
+    /** Tells the player why [mayUseNuke] is `false`, `null` if it isn't */
+    @Readonly
+    fun getNukeProblem(nuke: MapUnitCombatant, targetTile: Tile): String? {
+        if (mayUseNuke(nuke, targetTile)) return null
+        val distance = nuke.getTile().aerialDistanceTo(targetTile)
+        return when {
+            distance == 0 -> "Can't target the tile it is on"
+            !targetTile.isExplored(nuke.getCivInfo()) -> "Explore this tile first"
+            distance > nuke.unit.getRange() -> UnitActionProblems.outOfRange(distance, nuke.unit.getRange())
+            else -> "This would hit a civilization you can't be at war with"
+        }
     }
 
     @Suppress("FunctionName")   // Yes we want this name to stand out

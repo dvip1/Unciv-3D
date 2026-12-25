@@ -1,5 +1,7 @@
 package com.unciv.ui.screens.worldscreen.status
 
+import com.unciv.GUI
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.scenes.scene2d.ui.Cell
 import com.badlogic.gdx.scenes.scene2d.ui.Label
@@ -42,6 +44,10 @@ class NextTurnButton(
         unitsDueCell = add(unitsDueLabel).padTop(if (Hud3D.isActive) 1f else 6f).colspan(2).center()
     }
 
+    /** Why this is disabled, `null` if it isn't */
+    internal var problem: String? = null
+        private set
+
     fun update() {
         nextTurnAction = getNextTurnAction(worldScreen)
         updateButton(nextTurnAction)
@@ -55,9 +61,15 @@ class NextTurnButton(
             }
         }
 
-        isEnabled = nextTurnAction.getText(worldScreen) == "AutoPlay"
-            || ((worldScreen.isPlayersTurn || worldScreen.failedUpload) && !worldScreen.waitingForAutosave && !worldScreen.isNextTurnUpdateRunning())
-        if (isEnabled) {
+        problem = when {
+            nextTurnAction.getText(worldScreen) == "AutoPlay" -> null
+            worldScreen.isNextTurnUpdateRunning() -> "The next turn is being prepared"
+            !worldScreen.isPlayersTurn && !worldScreen.failedUpload -> GUI.notYourTurn
+            worldScreen.waitingForAutosave -> "The game is being saved"
+            else -> null
+        }
+        enableUnless(problem)
+        if (problem == null) {
             addTooltip(KeyboardBinding.NextTurn)
         } else {
             removeTooltips()

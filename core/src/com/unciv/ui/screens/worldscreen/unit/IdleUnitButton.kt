@@ -5,6 +5,7 @@ import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.utils.Align
 import com.unciv.ui.components.extensions.pad
+import com.unciv.ui.components.extensions.setBlockedReason
 import com.unciv.ui.components.input.KeyboardBinding
 import com.unciv.ui.components.input.keyShortcuts
 import com.unciv.ui.components.input.onActivation
@@ -28,6 +29,7 @@ class IdleUnitButton (
             image.setOrigin(Align.center)
             image.rotateBy(180f)
         }
+        touchable = Touchable.enabled
         add(image).size(imageSize).pad(10f,20f)
         enable()
         keyShortcuts.add(keyShortcutBind)
@@ -56,11 +58,11 @@ class IdleUnitButton (
 
     fun enable() {
         image.color= Color.WHITE
-        touchable=Touchable.enabled
+        setBlockedReason(null)
     }
 
     fun disable() {
         image.color= Color.GRAY
-        touchable=Touchable.disabled
+        setBlockedReason("No unit is waiting for orders")
     }
 }

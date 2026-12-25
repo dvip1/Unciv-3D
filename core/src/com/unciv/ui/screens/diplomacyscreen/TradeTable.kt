@@ -4,6 +4,8 @@ import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.unciv.Constants
 import com.unciv.logic.trade.TradeOfferType
 import com.unciv.models.translations.tr
+import com.unciv.ui.components.extensions.disable
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.components.extensions.isEnabled
 import com.unciv.ui.components.extensions.toTextButton
 import com.unciv.ui.components.input.onClick
@@ -24,6 +26,8 @@ class TradeTable(
     val offerTradeText = "{Offer trade}\n({They'll decide on their turn})"
     private val offerButton = offerTradeText.toTextButton()
 
+    private val nothingToOffer get() = "Add something to the trade first"
+
     private fun retractOffer() {
         tradeView.tryRetractOffer()
         offerButton.setText(offerTradeText.tr())
@@ -39,7 +43,7 @@ class TradeTable(
             offerColumnsTable.update()
 
         if (tradeView.hasPendingOfferFromUs()) offerButton.setText("Retract offer".tr())
-        else offerButton.apply { isEnabled = false }.setText(offerTradeText.tr())
+        else offerButton.apply { disable(nothingToOffer) }.setText(offerTradeText.tr())
 
         offerButton.onClick {
             if (tradeView.hasPendingOfferFromUs()) {
@@ -82,7 +86,8 @@ class TradeTable(
     private fun onChange() {
         offerColumnsTable.update()
         retractOffer()
-        offerButton.isEnabled = !(tradeView.theirStagedOffers().size == 0 && tradeView.ourStagedOffers().size == 0)
+        val isEmpty = tradeView.theirStagedOffers().size == 0 && tradeView.ourStagedOffers().size == 0
+        offerButton.enableUnless(if (isEmpty) nothingToOffer else null)
     }
 
     fun enableOfferButton(isEnabled: Boolean) {

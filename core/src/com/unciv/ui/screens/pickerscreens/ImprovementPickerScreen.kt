@@ -8,7 +8,11 @@ import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.utils.ClickListener
 import com.badlogic.gdx.utils.Align
 import com.unciv.Constants
+import com.unciv.GUI
+import com.unciv.logic.map.mapunit.actions.UnitActionProblems
 import com.unciv.logic.map.tile.ImprovementBuildingProblem
+import com.unciv.models.UncivSound
+import com.unciv.models.ruleset.tech.Technology
 import com.unciv.models.ruleset.tile.TileImprovement
 import com.unciv.models.ruleset.unique.UniqueType
 import com.unciv.models.stats.Stats
@@ -43,6 +47,7 @@ class ImprovementPickerScreen(
     }
 
     private var selectedImprovement: TileImprovement? = null
+    private val regularImprovements = Table()
     private val ruleset = tile.getRuleset()
     private val currentPlayerCiv = unit.civ()
     // Support for UniqueType.CreatesOneImprovement
@@ -84,18 +89,8 @@ class ImprovementPickerScreen(
         }
         descriptionLabel.keyShortcuts.add(KeyboardBinding.Civilopedia)
 
-        val regularImprovements = Table()
         regularImprovements.defaults().pad(5f)
-
-        for (improvement in ruleset.tileImprovements.values) {
-            // canBuildImprovement() would allow e.g. great improvements thus we need to exclude them - except cancel
-            if (improvement.turnsToBuild == -1 && improvement.name != Constants.cancelImprovementOrder) continue
-            if (improvement.name == tile.improvement) continue // also checked by canImprovementBeBuiltHere, but after more expensive tests
-            if (!unit.canBuildImprovement(improvement)) continue
-            val problemReport = getProblemReport(improvement) ?: continue
-
-            regularImprovements.addImprovementRow(improvement, problemReport)
-        }
+        fillRegularImprovements()
 
         val ownerTable = Table()
         if (tile.getOwner() == null) {
@@ -120,6 +115,19 @@ class ImprovementPickerScreen(
         topTable.add(ownerTable)
         topTable.row()
         topTable.add(regularImprovements)
+    }
+
+    private fun fillRegularImprovements() {
+        regularImprovements.clearChildren()
+        for (improvement in ruleset.tileImprovements.values) {
+            // canBuildImprovement() would allow e.g. great improvements thus we need to exclude them - except cancel
+            if (improvement.turnsToBuild == -1 && improvement.name != Constants.cancelImprovementOrder) continue
+            if (improvement.name == tile.improvement) continue // also checked by canImprovementBeBuiltHere, but after more expensive tests
+            if (!unit.canBuildImprovement(improvement)) continue
+            val problemReport = getProblemReport(improvement) ?: continue
+
+            regularImprovements.addImprovementRow(improvement, problemReport)
+        }
     }
 
     private fun Table.addImprovementRow(improvement: TileImprovement, problemReport: ProblemReport) {
@@ -196,14 +204,17 @@ class ImprovementPickerScreen(
         }
 
         if (!problemReport.isEmpty() || tileMarkedForCreatesOneImprovement) {
-            improvementButton.disable()
+            val reason = if (problemReport.isEmpty()) UnitActionProblems.getMarkedTileProblem(tile.improvementInProgress!!)
+                else problemReport.proposedSolutions.joinToString("\n") { "{${it.text}}" }
+            // The reasons why we can't build this are already in plain sight, except for the marked tile
+            if (problemReport.isEmpty()) improvementButton.disable(reason) else improvementButton.disable()
             // Now a little backhanded trick: We want to allow access to information on a disabled improvement
             // isDisabled still prevents the Button class from firing its event, but our own ClickListener bypasses that and is fired from Actor code
             improvementButton.touchable = Touchable.enabled
             improvementButton.addListener(object : ClickListener() {
                 override fun clicked(event: InputEvent?, x: Float, y: Float) {
                     setDescription(improvement, Color.LIGHT_GRAY)
-                    rightSideButton.disable()
+                    rightSideButton.disable(reason)
                 }
             })
         } else {
@@ -265,11 +276,20 @@ class ImprovementPickerScreen(
         return statsTable
     }
 
+    /** @property link to Civilopedia
+     *  @property tech is missing
+     *  @property removal is an improvement that needs to be "built" first, and can be right now */
+    private data class ProposedSolution(
+        val text: String,
+        val link: String? = null,
+        val tech: Technology? = null,
+        val removal: TileImprovement? = null
+    )
+
     private class ProblemReport {
         var suggestRemoval = false
         var removalImprovement: TileImprovement? = null
-        /** `first` is the text, `second` the Civilopedia link */
-        val proposedSolutions = mutableSetOf<Pair<String, String?>>()
+        val proposedSolutions = mutableSetOf<ProposedSolution>()
         fun isEmpty() = proposedSolutions.isEmpty()
         fun isQueueable() = removalImprovement != null && proposedSolutions.size == 1
     }
@@ -293,7 +313,9 @@ class ImprovementPickerScreen(
                     // Check for removals that need a tech that's not yet researched
                     val cannotRemoveReport = getProblemReport(removalImprovement!!, mayRemoveLastTerrain = false)
                     if (cannotRemoveReport != null) proposedSolutions.addAll(cannotRemoveReport.proposedSolutions)
-                    proposedSolutions.add("${Constants.remove}[${lastTerrainName}] first" to removalImprovement!!.makeLink())
+                    val canRemoveNow = cannotRemoveReport?.isEmpty() == true && unit.canBuildImprovement(removalImprovement!!)
+                    proposedSolutions.add(ProposedSolution("${Constants.remove}[${lastTerrainName}] first", removalImprovement!!.makeLink(),
+                        removal = removalImprovement.takeIf { canRemoveNow }))
                 }
             }
 
@@ -303,17 +325,17 @@ class ImprovementPickerScreen(
                     val techEra = tech?.era(ruleset) ?: continue
                     if (currentPlayerCiv.isResearched(tech.name)) continue
                     if (techEra.eraNumber > maxEraNumber) return null
-                    proposedSolutions.add("Research [${tech.name}] first" to tech.makeLink())
+                    proposedSolutions.add(ProposedSolution("Research [${tech.name}] first", tech.makeLink(), tech = tech))
                 }
             }
             if (ImprovementBuildingProblem.NotJustOutsideBorders in unbuildableBecause)
-                proposedSolutions.add("Have this tile close to your borders" to null)
+                proposedSolutions.add(ProposedSolution("Have this tile close to your borders"))
             if (ImprovementBuildingProblem.OutsideBorders in unbuildableBecause)
-                proposedSolutions.add("Have this tile inside your empire" to null)
+                proposedSolutions.add(ProposedSolution(UnitActionProblems.insideEmpire))
             if (ImprovementBuildingProblem.MissingResources in unbuildableBecause) {
                 fun proposeMissingResource(name: String, amount: Int) {
                     if (currentPlayerCiv.getResourceAmount(name) >= amount) return
-                    proposedSolutions.add("Acquire more [$name]" to ruleset.tileResources[name]?.makeLink())
+                    proposedSolutions.add(ProposedSolution("Acquire more [$name]", ruleset.tileResources[name]?.makeLink()))
                 }
                 for (unique in improvement.getMatchingUniques(UniqueType.ConsumesResources))
                     proposeMissingResource(unique.params[1], unique.params[0].toInt())
@@ -341,13 +363,43 @@ class ImprovementPickerScreen(
 
         return Table().apply {
             defaults().center()
-            for ((text, link) in report.proposedSolutions) {
-                val label = text.toLabel()
-                if (!link.isNullOrEmpty()) label.onClick { openCivilopedia(link) }
-                add(label).padBottom(5f).row()
-            }
+            for (solution in report.proposedSolutions)
+                add(getSolutionActor(solution)).padBottom(5f).row()
             if (report.isQueueable())
                 add(getPickNowButton { accept(report.removalImprovement, improvement) }).padTop(5f)
         }
+    }
+
+    /** Offers to do what is needed if that's possible from here, otherwise just tells it */
+    private fun getSolutionActor(solution: ProposedSolution): Actor {
+        val tech = solution.tech
+        val removal = solution.removal
+        if (tech != null && currentPlayerCiv.isPlannedToBeResearched(tech.name)) {
+            val label = "Researching [${tech.name}]: [${currentPlayerCiv.turnsToTechWithPrerequisites(tech.name)}] turns".toLabel()
+            label.onClick { openCivilopedia(tech.makeLink()) }
+            return label
+        }
+        if (tech != null && GUI.isAllowedChangeState() && currentPlayerCiv.canResearch(tech.name)) {
+            // Includes missing prerequisites
+            val turns = currentPlayerCiv.turnsToTechWithPrerequisites(tech.name)
+            return ("Research [${tech.name}]".tr() + " - $turns${Fonts.turn}").toTextButton(SmallButtonStyle()).apply {
+                onActivation(UncivSound.Paper) { research(tech) }
+            }
+        }
+        if (removal != null && GUI.isAllowedChangeState() && !tileMarkedForCreatesOneImprovement && tile.improvementInProgress != removal.name)
+            return solution.text.toTextButton(SmallButtonStyle()).apply {
+                onActivation { accept(removal) }
+            }
+
+        val label = solution.text.toLabel()
+        if (!solution.link.isNullOrEmpty()) label.onClick { openCivilopedia(solution.link) }
+        return label
+    }
+
+    private fun research(tech: Technology) {
+        if (!currentPlayerCiv.tryResearch(tech.name)) return
+        game.settings.addCompletedTutorialTask("Pick technology")
+        GUI.setUpdateWorldOnNextRender()
+        fillRegularImprovements()
     }
 }

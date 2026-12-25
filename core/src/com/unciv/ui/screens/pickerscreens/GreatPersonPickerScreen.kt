@@ -5,6 +5,7 @@ import com.unciv.logic.civilization.Civilization
 import com.unciv.models.UncivSound
 import com.unciv.models.ruleset.unit.BaseUnit
 import com.unciv.models.translations.tr
+import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.images.ImageGetter
 import com.unciv.ui.components.extensions.isEnabled
 import com.unciv.ui.components.input.KeyboardBinding
@@ -33,7 +34,11 @@ class GreatPersonPickerScreen(val worldScreen: WorldScreen, val civInfo: Civiliz
             val button =
                 PickerPane.getPickerOptionButton(ImageGetter.getUnitIcon(unit), unit.name)
             button.pack()
-            button.isEnabled = unit in availableGreatPeople
+            button.enableUnless(when {
+                unit in availableGreatPeople -> null
+                availableGreatPeople.isEmpty() -> "There is no free great person to choose right now"
+                else -> "Already chosen before - you get another one once you had each of them"
+            })
             if (button.isEnabled) {
                 button.onClick {
                     theChosenOne = unit

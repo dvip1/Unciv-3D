@@ -271,8 +271,7 @@ class CityScreen(
     /** Why nothing about this city can be changed right now, or `null` if it can */
     internal fun getProblemWithChanges(): String? = when {
         isSpying -> "This city belongs to somebody else"
-        viewingCiv.isSpectator() -> "You are only watching"
-        !canChangeState -> "Not possible until it's your turn"
+        !canChangeState -> GUI.getChangeStateProblem() ?: GUI.notYourTurn
         cityView.isPuppet() -> "This city is a puppet and decides for itself. Annex it to take over."
         else -> null
     }

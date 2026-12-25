@@ -93,7 +93,7 @@ class MajorCivDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
             diplomacyScreen.rightSideTable.add(getDemandsTable(viewingCiv, otherCiv))
         }
         diplomacyTable.add(demandsButton).row()
-        if (diplomacyScreen.isNotPlayersTurn()) demandsButton.disable()
+        if (diplomacyScreen.isNotPlayersTurn()) demandsButton.disable(diplomacyScreen.getChangeStateProblem())
 
         if (otherCiv.getCapital() != null && viewingCiv.hasExplored(otherCiv.getCapital()!!.getCenterTile()))
             diplomacyTable.add(diplomacyScreen.getGoToOnMapButton(otherCiv)).row()
@@ -114,6 +114,8 @@ class MajorCivDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
     }
 
 
+    private val waitingForAnswer get() = "Waiting for their answer"
+
     private fun getNegotiatePeaceMajorCivButton(
         otherCiv: Civilization,
         otherCivDiplomacyManager: DiplomacyManager
@@ -128,11 +130,11 @@ class MajorCivDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
             tradeTable.enableOfferButton(true)
         }
 
-        if (diplomacyScreen.isNotPlayersTurn()) negotiatePeaceButton.disable()
+        if (diplomacyScreen.isNotPlayersTurn()) negotiatePeaceButton.disable(diplomacyScreen.getChangeStateProblem())
 
         if (otherCivDiplomacyManager.hasFlag(DiplomacyFlags.DeclaredWar)) {
-            negotiatePeaceButton.disable() // Can't trade for 10 turns after war was declared
             val turnsLeft = otherCivDiplomacyManager.getFlag(DiplomacyFlags.DeclaredWar)
+            negotiatePeaceButton.disable("War was declared recently - peace can be negotiated in [$turnsLeft] turns") // Can't trade for 10 turns after war was declared
             negotiatePeaceButton.setText(negotiatePeaceButton.text.toString() + "\n${turnsLeft.tr()}" + Fonts.turn)
         }
         return negotiatePeaceButton
@@ -157,7 +159,7 @@ class MajorCivDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
                 music.playVoice("${otherCiv.nation.name}.denounced")
             }.open()
         }
-        if (diplomacyScreen.isNotPlayersTurn()) denounceButton.disable()
+        if (diplomacyScreen.isNotPlayersTurn()) denounceButton.disable(diplomacyScreen.getChangeStateProblem())
         return denounceButton
     }
 
@@ -171,12 +173,12 @@ class MajorCivDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
                     viewingCiv.civID
                 )
             )
-            declareFriendshipButton.disable()
+            declareFriendshipButton.disable(waitingForAnswer)
         }
-        if (diplomacyScreen.isNotPlayersTurn() || otherCiv.popupAlerts
-                .any { it.type == AlertType.DeclarationOfFriendship && it.value == viewingCiv.civID }
-        )
-            declareFriendshipButton.disable()
+        if (diplomacyScreen.isNotPlayersTurn())
+            declareFriendshipButton.disable(diplomacyScreen.getChangeStateProblem())
+        else if (otherCiv.popupAlerts.any { it.type == AlertType.DeclarationOfFriendship && it.value == viewingCiv.civID })
+            declareFriendshipButton.disable(waitingForAnswer)
         return declareFriendshipButton
     }
 
@@ -187,7 +189,7 @@ class MajorCivDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
                 offerColumnsTable.update()
             }
         }
-        if (diplomacyScreen.isNotPlayersTurn()) tradeButton.disable()
+        if (diplomacyScreen.isNotPlayersTurn()) tradeButton.disable(diplomacyScreen.getChangeStateProblem())
         return tradeButton
     }
 
@@ -246,13 +248,14 @@ class MajorCivDiplomacyTable(private val diplomacyScreen: DiplomacyScreen) {
 
             val button = demand.demandText.toTextButton()
 
-            if (otherCiv.popupAlerts.any { it.type == demand.demandAlert && it.value == viewingCiv.civID } // Already demanded
-                || diplomacyManager.hasFlag(demand.agreedToDemand)) { // already agreed
-                button.disable()
+            if (diplomacyManager.hasFlag(demand.agreedToDemand)) {
+                button.disable("They have already promised this")
+            } else if (otherCiv.popupAlerts.any { it.type == demand.demandAlert && it.value == viewingCiv.civID }) { // Already demanded
+                button.disable(waitingForAnswer)
             } else {
                 button.onClick {
                     otherCiv.popupAlerts.add(PopupAlert(demand.demandAlert, viewingCiv.civID))
-                    button.disable()
+                    button.disable(waitingForAnswer)
                 }
             }
             demandsTable.add(button).row()
