@@ -230,6 +230,13 @@ class TileView internal constructor(private val tile: Tile, val tileMapView: Til
         val city = cityView?.unwrap() ?: tile.getCity()
         return tile.stats.getShownTileStatsBreakdown(city, viewingCiv?.unwrap(), forceVisible = isForceVisible())
     }
+    @Readonly fun getTilePercentageStats(
+        viewingCiv: CivView?,
+        cityView: CityView? = null,
+    ): Map<com.unciv.logic.map.tile.TileStatFunctions.TilePercentageCategory, Stats> {
+        val city = cityView?.unwrap() ?: tile.getCity()
+        return tile.stats.getShownTilePercentageStats(viewingCiv?.unwrap(), city, forceVisible = isForceVisible())
+    }
     /** Base terrain, natural wonder (if any), then terrain features, in order - the last one is the "top" terrain */
     @Readonly fun getAllTerrains(): List<Terrain> = tile.allTerrains.toList()
     /** [pretendLastTerrainRemoved] checks against a copy of this tile with its top terrain feature removed */

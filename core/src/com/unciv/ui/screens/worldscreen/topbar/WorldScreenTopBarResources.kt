@@ -10,6 +10,8 @@ import com.unciv.models.ruleset.tile.ResourceType
 import com.unciv.models.ruleset.tile.TileResource
 import com.unciv.models.ruleset.unique.UniqueType
 import com.unciv.models.translations.tr
+import com.badlogic.gdx.utils.Align
+import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
 import com.unciv.ui.components.MayaCalendar
 import com.unciv.ui.components.YearTextUtil
 import com.unciv.ui.components.extensions.toLabel
@@ -50,6 +52,7 @@ internal class WorldScreenTopBarResources(topbar: WorldScreenTopBar) : ScalingTa
         resourcesWrapper.defaults().space(defaultPad)
         resourcesWrapper.touchable = Touchable.enabled
 
+        turnsLabel.addTooltip("Victory status", 26f, always = true, targetAlign = Align.bottom, tipAlign = Align.top, hideIcons = true)
         turnsLabel.onClick {
             if (worldScreen.selectedCiv.isLongCountDisplay()) {
                 val gameInfo = worldScreen.selectedCiv.gameInfo
@@ -70,6 +73,9 @@ internal class WorldScreenTopBarResources(topbar: WorldScreenTopBar) : ScalingTa
         for (resource in strategicResources) {
             val resourceImage = ImageGetter.getResourcePortrait(resource.name, iconSize)
             val resourceLabel = "0".toLabel()
+            val tip = { formatResourceBreakdown(resource) }
+            resourceImage.addTooltip(" ", 26f, always = true, targetAlign = Align.bottom, tipAlign = Align.top, hideIcons = true, dynamicTextProvider = tip)
+            resourceLabel.addTooltip(" ", 26f, always = true, targetAlign = Align.bottom, tipAlign = Align.top, hideIcons = true, dynamicTextProvider = tip)
             resourceActors += ResourceActors(resource, resourceLabel, resourceImage)
         }
 
@@ -118,5 +124,17 @@ internal class WorldScreenTopBarResources(topbar: WorldScreenTopBar) : ScalingTa
         }
 
         scaleToWidth(worldScreen.stage.width)
+    }
+
+    private fun formatResourceBreakdown(resource: TileResource): String {
+        val civ = worldScreen.selectedCiv
+        val entries = civ.detailedCivResources.filter { it.resource == resource && it.amount != 0 }
+        val total = civ.getCivResourcesByName()[resource.name] ?: 0
+        val lines = ArrayList<String>()
+        lines += "${resource.name.tr()}: $total"
+        for (entry in entries) {
+            lines += "${entry.origin.tr()}: ${entry.amount.toStringSigned()}"
+        }
+        return lines.joinToString("\n")
     }
 }

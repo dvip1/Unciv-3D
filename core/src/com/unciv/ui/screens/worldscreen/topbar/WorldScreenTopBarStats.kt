@@ -7,6 +7,9 @@ import com.unciv.Constants
 import com.unciv.logic.civilization.Civilization
 import com.unciv.models.stats.Stats
 import com.unciv.models.translations.tr
+import com.badlogic.gdx.utils.Align
+import com.unciv.models.stats.Stat
+import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
 import com.unciv.ui.components.extensions.colorFromRGB
 import com.unciv.ui.components.extensions.setFontColor
 import com.unciv.ui.components.extensions.toLabel
@@ -68,6 +71,7 @@ internal class WorldScreenTopBarStats(topbar: WorldScreenTopBar) : ScalingTableW
             icon: String,
             label: Label,
             noPad: Boolean = false,
+            tooltipProvider: (() -> String)? = null,
             screenFactory: () -> BaseScreen?
         ) {
             val image = ImageGetter.getStatIcon(icon)
@@ -82,6 +86,10 @@ internal class WorldScreenTopBarStats(topbar: WorldScreenTopBar) : ScalingTableW
             }
             label.onClick(action)
             image.onClick(action)
+            if (tooltipProvider != null) {
+                label.addTooltip(" ", 26f, always = true, targetAlign = Align.bottom, tipAlign = Align.top, hideIcons = true, dynamicTextProvider = tooltipProvider)
+                image.addTooltip(" ", 26f, always = true, targetAlign = Align.bottom, tipAlign = Align.top, hideIcons = true, dynamicTextProvider = tooltipProvider)
+            }
             add(image).padBottom(defaultImageBottomPad).size(defaultImageSize)
             add(label).padRight(if (noPad) 0f else padRightBetweenStats)
         }
@@ -90,38 +98,48 @@ internal class WorldScreenTopBarStats(topbar: WorldScreenTopBar) : ScalingTableW
             icon: String,
             label: Label,
             overviewPage: EmpireOverviewCategories,
-            noPad: Boolean = false
-        ) = addStat(icon, label, noPad) {
+            noPad: Boolean = false,
+            tooltipProvider: (() -> String)? = null
+        ) = addStat(icon, label, noPad, tooltipProvider) {
             EmpireOverviewScreen(worldScreen.selectedGameView.civView, overviewPage)
         }
 
-        fun addPerTurnLabel(label: Label) {
+        fun addPerTurnLabel(label: Label, tooltipProvider: (() -> String)? = null) {
+            if (tooltipProvider != null) {
+                label.addTooltip(" ", 26f, always = true, targetAlign = Align.bottom, tipAlign = Align.top, hideIcons = true, dynamicTextProvider = tooltipProvider)
+            }
             add(label).padRight(padRightBetweenStats)
                 .height(Constants.defaultFontSize.toFloat()).top()
         }
 
+        val goldTip = { formatStatBreakdown(Stat.Gold) }
+        addStat("Gold", goldLabel, EmpireOverviewCategories.Stats, true, goldTip)
+        addPerTurnLabel(goldPerTurnLabel, goldTip)
 
-        addStat("Gold", goldLabel, EmpireOverviewCategories.Stats, true)
-        addPerTurnLabel(goldPerTurnLabel)
-
-        addStat("Science", scienceLabel) { TechPickerScreen(worldScreen.selectedGameView.civView.getCiv()) }
-
-        val invokeResourcesPage = {
-            worldScreen.openEmpireOverview(EmpireOverviewCategories.Resources)
+        addStat("Science", scienceLabel, tooltipProvider = { formatStatBreakdown(Stat.Science) }) {
+            TechPickerScreen(worldScreen.selectedGameView.civView.getCiv())
         }
-        happinessContainer.onClick(invokeResourcesPage)
-        happinessLabel.onClick(invokeResourcesPage)
+
+        val invokeHappinessPage = {
+            worldScreen.openEmpireOverview(EmpireOverviewCategories.Stats)
+        }
+        val happinessTip = { formatHappinessBreakdown() }
+        happinessContainer.onClick(invokeHappinessPage)
+        happinessLabel.onClick(invokeHappinessPage)
+        happinessContainer.addTooltip(" ", 26f, always = true, targetAlign = Align.bottom, tipAlign = Align.top, hideIcons = true, dynamicTextProvider = happinessTip)
+        happinessLabel.addTooltip(" ", 26f, always = true, targetAlign = Align.bottom, tipAlign = Align.top, hideIcons = true, dynamicTextProvider = happinessTip)
         add(happinessContainer).padBottom(defaultImageBottomPad).size(defaultImageSize)
         add(happinessLabel).padRight(padRightBetweenStats)
 
-        addStat("Culture", cultureLabel) {
+        addStat("Culture", cultureLabel, tooltipProvider = { formatStatBreakdown(Stat.Culture) }) {
             if (worldScreen.gameInfo.ruleset.policyBranches.isEmpty()) null
             else PolicyPickerScreen(worldScreen.selectedCiv, worldScreen.canChangeState)
         }
 
         if (worldScreen.gameInfo.isReligionEnabled()) {
-            addStat("Faith", faithLabel, EmpireOverviewCategories.Religion, true)
-            addPerTurnLabel(faithPerTurnLabel)
+            val faithTip = { formatStatBreakdown(Stat.Faith) }
+            addStat("Faith", faithLabel, EmpireOverviewCategories.Religion, true, faithTip)
+            addPerTurnLabel(faithPerTurnLabel, faithTip)
         } else add("Religion: Off".toLabel())
 
 
@@ -183,5 +201,43 @@ internal class WorldScreenTopBarStats(topbar: WorldScreenTopBar) : ScalingTableW
 
     private fun rateLabel(value: Float): String {
         return if (value.roundToInt() == 0) "±0" else value.roundToInt().toStringSigned()
+    }
+
+    private fun formatStatBreakdown(stat: Stat): String {
+        val civ = worldScreen.selectedCiv
+        val statMap = civ.stats.getStatMapForNextTurn()
+        val lines = ArrayList<String>()
+        val total = civ.stats.statsForNextTurn[stat]
+        lines += "${stat.name.tr()}: ${rateLabel(total)}"
+        for ((source, stats) in statMap) {
+            val amount = stats[stat]
+            if (kotlin.math.abs(amount) < 0.05f) continue
+            val formatted = if (kotlin.math.abs(amount - amount.roundToInt()) < 0.05f)
+                amount.roundToInt().toStringSigned()
+            else "%+.1f".format(amount)
+            lines += "${source.tr()}: $formatted"
+        }
+        if (stat == Stat.Culture) {
+            lines += "${"Next policy".tr()}: ${civ.policies.storedCulture}/${civ.policies.getCultureNeededForNextPolicy()}"
+        }
+        return lines.joinToString("\n")
+    }
+
+    private fun formatHappinessBreakdown(): String {
+        val civ = worldScreen.selectedCiv
+        val breakdown = civ.stats.getHappinessBreakdown()
+        val lines = ArrayList<String>()
+        lines += "${"Happiness".tr()}: ${civ.getHappiness().tr()}"
+        for ((source, amount) in breakdown) {
+            val rounded = amount.roundToInt()
+            if (rounded == 0) continue
+            lines += "${source.tr()}: ${rounded.toStringSigned()}"
+        }
+        val goldenAges = civ.goldenAges
+        lines += if (goldenAges.isGoldenAge())
+            "${"Golden Age".tr()}: ${goldenAges.turnsLeftForCurrentGoldenAge}${Fonts.turn}"
+        else
+            "${"Golden Age".tr()}: ${goldenAges.storedHappiness}/${goldenAges.happinessRequiredForNextGoldenAge()}"
+        return lines.joinToString("\n")
     }
 }

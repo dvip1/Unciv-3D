@@ -175,17 +175,12 @@ class UnitActionsTable(val worldScreen: WorldScreen) : Table() {
             unit.getPossibleUpgrades().firstOrNull { it.upgradedUnit.name == upgradeActionView.id }
         } else null
         if (upgrade != null) {
-            // This is bound even when the button is disabled, but Actor.activate in ActivationExtensions will block any activation for disabled actors...
-            // But the menu is built to be useful even when you can't upgrade - so **hack** it to get the handler through.
-            // For the same reason, the tooltip is all that remains of a blocked reason.
-            // Works because our disable() extension also changes style, and because the normal click is ignored due to unitAction.action being null.
-            button.isDisabled = false
-            button.touchable = Touchable.enabled
+            // Keep button properly disabled (preserving disabled style & reason tooltip) while allowing context menu access
             if (unitAction.action == null) {
-                button.setBlockedReason(null)
+                button.touchable = Touchable.enabled
                 button.showReasonTooltip(getBlockedText(unitAction))
             }
-            button.addContextMenu {
+            button.addContextMenu(allowWhenDisabled = true) {
                 UnitUpgradeMenu(worldScreen.stage, button, unit, upgrade, enable = unitAction.action != null, callbackAfterAnimation = true) {
                     worldScreen.shouldUpdate = true
                 }
@@ -203,23 +198,35 @@ class UnitActionsTable(val worldScreen: WorldScreen) : Table() {
         addActor(icon)
     }
 
-    /** Everything at once in rows of icons, the names are in the tooltips */
+    /** Grouped rows of icons: secondary/manage actions on top, primary tactical actions on bottom right above the unit card. */
     private fun showAsIcons(unit: MapUnitView) {
         numPages = 1
         val actions = UiUnitActions.getUnitActions(unit)
             .sortedWith(compareBy({ UiUnitActions.getActionDefaultPage(unit, it.uiType) }, { -it.useFrequency })).toList()
         if (actions.isEmpty()) return pack()
-        val columns = ceil(actions.size / ceil(actions.size / iconsPerRow.toFloat())).toInt()
-        // Incomplete rows go to the top, as the table is above the unit
-        for (rowActions in actions.reversed().chunked(columns).reversed().map { it.reversed() }) {
-            val row = Table()
-            for (unitAction in rowActions) {
-                val button = getUnitActionButton(unit, unitAction)
-                addUpgradeMenu(button, unit, unitAction)
-                row.add(button).size(iconButtonSize).padLeft(padBetweenIcons)
+        val primary = actions.filter { UiUnitActions.getActionDefaultPage(unit, it.uiType) == 0 }
+        val secondary = actions.filter { UiUnitActions.getActionDefaultPage(unit, it.uiType) > 0 }
+
+        fun addGroupRows(groupActions: List<UiUnitAction>) {
+            if (groupActions.isEmpty()) return
+            val columns = ceil(groupActions.size / ceil(groupActions.size / iconsPerRow.toFloat())).toInt()
+            // Incomplete rows go to the top, as the table sits above the unit card
+            for (rowActions in groupActions.reversed().chunked(columns).reversed().map { it.reversed() }) {
+                val row = Table()
+                for (unitAction in rowActions) {
+                    val button = getUnitActionButton(unit, unitAction)
+                    addUpgradeMenu(button, unit, unitAction)
+                    row.add(button).size(iconButtonSize).padLeft(padBetweenIcons)
+                }
+                add(row).right().padBottom(padBetweenIcons).padLeft(0f).row()
             }
-            add(row).right().padBottom(padBetweenIcons).padLeft(0f).row()
         }
+
+        addGroupRows(secondary)
+        if (secondary.isNotEmpty() && primary.isNotEmpty()) {
+            add(com.unciv.ui.images.ImageGetter.getDot(Hud3D.line)).height(1f).growX().pad(1f, padBetweenIcons, padBetweenIcons + 1f, 0f).row()
+        }
+        addGroupRows(primary)
         pack()
     }
 

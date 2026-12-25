@@ -469,8 +469,10 @@ class CityStatsTable(private val cityScreen: CityScreen) : Table() {
                 if (stat == Stat.Faith && !cityView.viewingCiv().isReligionEnabled()) continue
                 val amount = cityView.getCurrentCityStats()[stat]
                 val icon = Table()
+                val selected = if (Hud3D.isActive) Hud3D.gold else BaseScreen.skin.getColor("selection")
                 val focus = CityFocus.safeValueOf(stat)
-                val toggledFocus = if (focus == cityView.getCityFocus()) {
+                val isActiveFocus = focus == cityView.getCityFocus()
+                val toggledFocus = if (isActiveFocus) {
                     icon.add(ImageGetter.getStatIcon(stat.name).surroundWithCircle(27f, false, color = selected))
                     CityFocus.NoFocus
                 } else {
@@ -482,6 +484,9 @@ class CityStatsTable(private val cityScreen: CityScreen) : Table() {
                         cityView.trySetCityFocus(toggledFocus)
                         cityScreen.updateAsync()
                     }
+                    // Register descriptive tooltip AFTER onActivation so binding tooltip doesn't replace it
+                    val tip = if (isActiveFocus) "City focus: [${stat.name}] (Click to reset)" else "Click to focus on [${stat.name}]"
+                    icon.addTooltip(tip, 24f, always = true, hideIcons = true)
                 }
                 add(icon).size(27f).padRight(3f)
                 val valueToDisplay = if (stat == Stat.Happiness) cityView.getHappinessList().values.sum() else amount

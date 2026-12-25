@@ -59,11 +59,33 @@ open class AnimatedMenuPopup private constructor (stage: Stage) : Popup(stage, S
 
         private fun Actor.getAlignedPosition(align: Int) = localToStageCoordinates(getEdgePoint(align))
 
-        fun Group.addContextMenu(indicatorMinSizeRelative: Float = 0.5f, factory: () -> AnimatedMenuPopup) {
+        fun Group.addContextMenu(
+            indicatorMinSizeRelative: Float = 0.5f,
+            allowWhenDisabled: Boolean = false,
+            factory: () -> AnimatedMenuPopup
+        ) {
             Helpers.addIndicator(this, indicatorMinSizeRelative)
+            // Keep standard onRightClick (desktop right-click + Android long-press) for enabled actors
             onRightClick {
                 if (isActive())
                     factory()
+            }
+            if (allowWhenDisabled) {
+                // Disabled actors are filtered out by ActivationExtensions; add fallback right-click & long-press listeners only when inactive
+                addListener(object : com.badlogic.gdx.scenes.scene2d.utils.ClickListener(com.badlogic.gdx.Input.Buttons.RIGHT) {
+                    override fun clicked(event: com.badlogic.gdx.scenes.scene2d.InputEvent?, x: Float, y: Float) {
+                        if (!isActive()) factory()
+                    }
+                })
+                addListener(object : com.badlogic.gdx.scenes.scene2d.utils.ActorGestureListener() {
+                    override fun longPress(actor: Actor?, x: Float, y: Float): Boolean {
+                        if (!isActive()) {
+                            factory()
+                            return true
+                        }
+                        return false
+                    }
+                })
             }
         }
 

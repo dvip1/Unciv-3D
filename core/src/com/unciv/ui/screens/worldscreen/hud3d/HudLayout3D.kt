@@ -52,20 +52,28 @@ internal class HudLayout3D(private val worldScreen: WorldScreen) {
     }
 
     /** In the middle of the free room, or above the widgets on the right */
-    private fun placeBattleTable(leftEnd: Float) = with(worldScreen) {
-        if (!battleTable.isVisible) return
-        val rightWidgets = listOf(bottomUnitTable, unitActionsTable, statusButtons).filter { it.isVisible && it.width > 0f }
-        val rightEnd = rightWidgets.filter { it.y < battleTable.height + GAP }.minOfOrNull { it.x - GAP } ?: stage.width
-        val free = rightEnd - leftEnd
-        if (free >= battleTable.width) return battleTable.setPosition(leftEnd + (free - battleTable.width) / 2, GAP)
-        // The middle of the screen usually shows the units about to fight
-        val y = rightWidgets.maxOfOrNull { it.topEnd() } ?: GAP
-        battleTable.setPosition(stage.width - GAP, y.coerceAtMost(max(GAP, topBar.y - battleTable.height - GAP)), Align.bottomRight)
+    private fun placeBattleTable(leftEnd: Float) {
+        with(worldScreen) {
+            if (!battleTable.isVisible) return
+            val rightWidgets = listOf(bottomUnitTable, unitActionsTable, statusButtons).filter { it.isVisible && it.width > 0f }
+            val rightEnd = rightWidgets.filter { it.y < battleTable.height + GAP }.minOfOrNull { it.x - GAP } ?: stage.width
+            val free = rightEnd - leftEnd
+            if (free >= battleTable.width) {
+                battleTable.setPosition(leftEnd + (free - battleTable.width) / 2, GAP)
+                return
+            }
+            // The middle of the screen usually shows the units about to fight
+            val y = rightWidgets.maxOfOrNull { it.topEnd() } ?: GAP
+            battleTable.setPosition(stage.width - GAP, y.coerceAtMost(max(GAP, topBar.y - battleTable.height - GAP)), Align.bottomRight)
+        }
     }
 
     fun getCoveredNotificationsTop() = stage.height - worldScreen.topBar.y
 
     fun getCoveredNotificationsBottom() = with(worldScreen) {
-        max(statusButtons.topEnd(), max(bottomUnitTable.topEnd(), if (unitActionsTable.hasChildren()) unitActionsTable.topEnd() else 0f))
+        var bottom = max(statusButtons.topEnd(), max(bottomUnitTable.topEnd(), if (unitActionsTable.hasChildren()) unitActionsTable.topEnd() else 0f))
+        if (battleTable.isVisible && battleTable.x + battleTable.width > stage.width * 0.65f)
+            bottom = max(bottom, battleTable.topEnd())
+        bottom
     }
 }

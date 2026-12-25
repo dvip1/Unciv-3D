@@ -72,6 +72,25 @@ class CityScreenTileTable(
             else -> null
         })
         add(buyTileButton).padTop(5f).row()
+        if (cityScreen.canChangeState && getBuyableTilesInWorkRange().size >= 2) {
+            val buyRingButton = "Buy multiple tiles...".toTextButton()
+            buyRingButton.onClick { TileBuyMenu(buyRingButton) }
+            add(buyRingButton).padTop(4f).row()
+        }
+    }
+
+    @Readonly
+    private fun getBuyableTilesInWorkRange(): Collection<TileView> {
+        val candidates = cityView.getCenterTile().getExploredTilesInDistance(cityView.getWorkRange())
+            .filter { it.getOwner() == null }.toSet()
+        @LocalState val result = candidates.filterTo(LinkedHashSet()) { cityView.canBuyTile(it) }
+        @LocalState val queue = ArrayDeque(result)
+        while (true) {
+            val tile = queue.removeFirstOrNull() ?: break
+            for (neighbor in tile.getNeighbors())
+                if (neighbor in candidates && result.add(neighbor)) queue.add(neighbor)
+        }
+        return result
     }
 
     private fun Table.addLockOrUnlockButton(tileView: TileView, label: String, action: CityView.(TileView) -> Boolean) {
@@ -147,10 +166,12 @@ class CityScreenTileTable(
 
         private fun buyRing(ring: Int) {
             val tiles = getBuyableTiles(ring)
+            var bought = 0
             try {
                 for (tileView in tiles) {
                     if (!cityView.tryBuyTile(tileView))
                         break
+                    bought++
                 }
             } catch (ex: Exception) { // Can't catch NotEnoughGoldToBuyTileException directly: declared inside method and thus invisible
                 if (ex::class.simpleName != "NotEnoughGoldToBuyTileException") throw ex
@@ -161,8 +182,12 @@ class CityScreenTileTable(
                     loggableTiles, unbought, civView.gold
                 )
             } finally {
-                SoundPlayer.playRepeated(Stat.Gold.purchaseSound, tiles.size.coerceAtMost(3))
-                cityScreen.game.replaceCurrentScreen { CityScreen(cityView) } // update doesn't redo the tiles
+                SoundPlayer.playRepeated(Stat.Gold.purchaseSound, bought.coerceIn(1, 3))
+                val newScreen = CityScreen(cityView)
+                cityScreen.game.replaceCurrentScreen { newScreen } // update doesn't redo the tiles
+                if (bought < tiles.size) {
+                    com.unciv.ui.popups.ToastPopup("Bought [$bought] of [${tiles.size}] tiles", newScreen)
+                }
             }
         }
     }

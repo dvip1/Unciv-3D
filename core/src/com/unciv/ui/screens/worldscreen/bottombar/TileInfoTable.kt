@@ -10,12 +10,15 @@ import com.badlogic.gdx.scenes.scene2d.utils.DragListener
 import com.badlogic.gdx.utils.Align
 import com.unciv.GUI
 import com.unciv.models.metadata.GameSettings
+import com.unciv.models.translations.tr
 import com.unciv.ui.components.extensions.toLabel
+import com.unciv.ui.components.fonts.Fonts
 import com.unciv.ui.components.widgets.BasicTileInfo
 import com.unciv.ui.screens.worldscreen.WorldScreen
 import com.unciv.utils.DebugUtils
 import com.unciv.view.CivView
 import com.unciv.view.TileView
+import kotlin.math.roundToInt
 
 class TileInfoTable(
     private val worldScreen: WorldScreen,
@@ -36,12 +39,36 @@ class TileInfoTable(
 
     init {
         touchable = Touchable.enabled
-        addListener(MoveDragListener())
+        if (!Hud3D.isActive) addListener(MoveDragListener())
     }
 
     override fun shouldBeVisible(tileView: TileView) = DebugUtils.VISIBLE_MAP || civView.hasExplored(tileView)
 
     override fun Table.addAdditionalContent(tileView: TileView) {
+        val selectedUnit = worldScreen.bottomUnitTable.selectedUnit
+        // Pure terrain/road/river movement preview on visible tiles (never inspects live unit occupancy or enemy ZoC, so invisible units cannot leak)
+        if (selectedUnit != null && tileView.isShownVisible() && selectedUnit.getTile() != tileView && selectedUnit.getTile().aerialDistanceTo(tileView) == 1) {
+            val isImpassableTerrain = tileView.isImpassible()
+                || (selectedUnit.getBaseUnit().isWaterUnit && tileView.isLand && !tileView.isCityCenter())
+            val costText = if (isImpassableTerrain) "Impassable for [${selectedUnit.name}]".tr()
+            else {
+                val fromTile = selectedUnit.getTile()
+                val bothRoads = fromTile.getShownRoadStatus() != com.unciv.logic.map.tile.RoadStatus.None
+                    && !fromTile.isShownRoadPillaged()
+                    && tileView.getShownRoadStatus() != com.unciv.logic.map.tile.RoadStatus.None
+                    && !tileView.isShownRoadPillaged()
+                val cost = if (bothRoads) {
+                    if (fromTile.getShownRoadStatus() == com.unciv.logic.map.tile.RoadStatus.Railroad
+                        && tileView.getShownRoadStatus() == com.unciv.logic.map.tile.RoadStatus.Railroad) 1f / 3f
+                    else 0.5f
+                } else {
+                    (tileView.getAllTerrains().maxOfOrNull { it.movementCost } ?: 1).toFloat()
+                }
+                val formatted = if (kotlin.math.abs(cost - cost.roundToInt()) < 0.05f) cost.roundToInt().toString() else "%.1f".format(cost)
+                "${"Movement cost".tr()}: $formatted${Fonts.movement}"
+            }
+            add(costText.toLabel(fontSize = 15, hideIcons = true)).colspan(2).padTop(3f).row()
+        }
         if (DebugUtils.VISIBLE_MAP)
             add(tileView.position().toPrettyString().toLabel()).colspan(2).pad(5f)
         if (DebugUtils.SHOW_TILE_IMAGE_LOCATIONS){

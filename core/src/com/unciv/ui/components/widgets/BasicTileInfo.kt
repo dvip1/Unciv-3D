@@ -4,8 +4,11 @@ import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.scenes.scene2d.Touchable
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.utils.Align
+import com.unciv.models.translations.tr
+import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
 import com.unciv.ui.components.extensions.darken
 import com.unciv.ui.components.extensions.toLabel
+import com.unciv.ui.components.extensions.toStringSigned
 import com.unciv.ui.components.input.onClick
 import com.unciv.ui.objectdescriptions.TileDescription
 import com.unciv.ui.popups.Popup
@@ -83,6 +86,20 @@ open class BasicTileInfo(
             parentScreen.openCivilopedia(it)
         }
 
+    private fun formatBreakdownText(tileView: TileView): String {
+        val lines = ArrayList<String>()
+        for ((name, stats) in tileView.getTileStatsBreakdown(civView, cityView))
+            lines += "{${name}}: {${stats.clone()}}".tr()
+        val percentages = tileView.getTilePercentageStats(civView, cityView)
+        for ((category, pctStats) in percentages) {
+            if (pctStats.isEmpty()) continue
+            val parts = pctStats.filter { it.value != 0f }
+                .joinToString(", ") { "${it.value.roundToInt().toStringSigned()}% ${it.key.name.tr()}" }
+            if (parts.isNotEmpty()) lines += "[${category.name}] bonus: [$parts]".tr()
+        }
+        return lines.joinToString("\n")
+    }
+
     private fun getStatsTable(tileView: TileView) = Table().apply {
         defaults().pad(2f)
         for ((key, value) in tileView.getTileStats(civView, cityView)) {
@@ -90,6 +107,10 @@ open class BasicTileInfo(
                 .align(Align.left).padRight(5f)
         }
         touchable = Touchable.enabled
+        val breakdownText = formatBreakdownText(tileView)
+        if (breakdownText.isNotEmpty()) {
+            addTooltip(breakdownText, 24f, always = true, targetAlign = Align.topLeft, tipAlign = Align.bottomLeft, hideIcons = true)
+        }
         onClick { StatBreakdownPopup(tileView) }
     }
 
@@ -97,6 +118,12 @@ open class BasicTileInfo(
         init {
             for ((name, stats) in tileView.getTileStatsBreakdown(civView, cityView))
                 add("{$name}: {${stats.clone()}}".toLabel()).row()
+            for ((category, pctStats) in tileView.getTilePercentageStats(civView, cityView)) {
+                if (pctStats.isEmpty()) continue
+                val parts = pctStats.filter { it.value != 0f }
+                    .joinToString(", ") { "${it.value.roundToInt().toStringSigned()}% ${it.key.name.tr()}" }
+                if (parts.isNotEmpty()) add("[${category.name}] bonus: [$parts]".toLabel()).row()
+            }
             addCloseButton()
             open()
         }

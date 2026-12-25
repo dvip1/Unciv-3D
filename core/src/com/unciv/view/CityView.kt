@@ -128,6 +128,7 @@ class CityView(city: City,
     @Readonly fun getGreatPersonPointsBreakdown(): GreatPersonPointsBreakdown = GreatPersonPointsBreakdown(city)
     @Readonly fun getRuleset(): Ruleset = city.getRuleset()
     @Readonly fun getBuildingStats(building: Building): Stats = building.getStats(city)
+    @Readonly fun getBuildingStatPercentageBonuses(building: Building): Stats = building.getStatPercentageBonuses(city)
 
     @Readonly fun getStatReserve(stat: Stat): Int = city.getStatReserve(stat)
     @Readonly fun canBePurchasedWithAnyStat(construction: INonPerpetualConstruction): Boolean =
@@ -210,7 +211,27 @@ class CityView(city: City,
     }
     fun tryAddToQueueWithTile(construction: IConstruction, tileView: TileView): Boolean {
         if (!canChangeState()) return false
-        city.cityConstructions.addToQueue(construction, tile = tileView.unwrap())
+        val tile = tileView.unwrap()
+        val constructions = city.cityConstructions
+        if (construction is Building && !constructions.canAddToQueue(construction)) {
+            // Atomically queue prerequisite buildings and mark the tile for this tile-creating building
+            val before = constructions.getBuildingsToQueueBefore(construction) ?: return false
+            val improvement = construction.getImprovementToCreate(city.getRuleset(), city.civ) ?: return false
+            if (constructions.constructionQueue.size + before.size + 1 > com.unciv.logic.city.CityConstructions.queueMaxSize) return false
+            if (!constructions.canPlaceCreateOneImprovementOn(improvement, tile)) return false
+            val snapshot = constructions.constructionQueue.toList()
+            for (needed in before) constructions.addToQueue(needed)
+            constructions.addToQueue(construction, tile = tile)
+            if (construction.name !in constructions.constructionQueue) {
+                // Restore exact queue snapshot (preserving any perpetual construction) and remove marker
+                constructions.restoreQueueSnapshot(snapshot)
+                if (tile.isMarkedForCreatesOneImprovement(improvement.name))
+                    tile.improvementFunctions.removeCreatesOneImprovementMarker(removeConstruction = false)
+                return false
+            }
+            return true
+        }
+        constructions.addToQueue(construction, tile = tile)
         return true
     }
     fun trySetUnitShouldUseSavedPromotion(baseUnit: String, value: Boolean): Boolean {

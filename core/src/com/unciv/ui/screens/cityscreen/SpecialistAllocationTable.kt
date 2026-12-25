@@ -9,6 +9,8 @@ import com.unciv.models.translations.tr
 import com.unciv.ui.components.SmallButtonStyle
 import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
 import com.unciv.ui.components.extensions.addSeparatorVertical
+import com.unciv.GUI
+import com.unciv.ui.components.extensions.disable
 import com.unciv.ui.components.extensions.darken
 import com.unciv.ui.components.extensions.surroundWithCircle
 import com.unciv.ui.components.extensions.toLabel
@@ -53,9 +55,9 @@ class SpecialistAllocationTable(private val cityScreen: CityScreen) : Table(Base
             val newSpecialists = cityView.getNewSpecialists()
             val assignedSpecialists = newSpecialists[specialistName]
 
-            if (cityScreen.canChangeState) add(getUnassignButton(assignedSpecialists, specialistName))
+            add(getUnassignButton(assignedSpecialists, specialistName))
             add(getAllocationTable(assignedSpecialists, maxSpecialists, specialistName)).pad(10f)
-            if (cityScreen.canChangeState) add(getAssignButton(assignedSpecialists, maxSpecialists, specialistName))
+            add(getAssignButton(assignedSpecialists, maxSpecialists, specialistName))
 
             addSeparatorVertical().pad(10f)
             add(getSpecialistStatsTable(specialistName)).row()
@@ -80,17 +82,26 @@ class SpecialistAllocationTable(private val cityScreen: CityScreen) : Table(Base
     }
 
     private fun getAssignButton(assignedSpecialists: Int, maxSpecialists: Int, specialistName: String): Actor {
-
         if (assignedSpecialists >= maxSpecialists || cityView.isPuppet()) return Table()
         val assignButton = "+".toLabel(ImageGetter.CHARCOAL, Constants.headingFontSize)
             .apply { this.setAlignment(Align.center) }
             .surroundWithCircle(30f).apply { circle.color = Color.GREEN.darken(0.2f) }
-        assignButton.onClick {
-            cityView.tryAssignSpecialist(specialistName)
-            cityScreen.updateAsync()
+        val disabledReason = when {
+            !cityScreen.canChangeState -> GUI.getChangeStateProblem() ?: GUI.notYourTurn
+            cityView.getFreePopulation() == 0 -> "No unemployed citizens available"
+            else -> null
         }
-        if (cityView.getFreePopulation() == 0 || !cityScreen.canChangeState)
-            assignButton.clear()
+        if (disabledReason != null) {
+            assignButton.circle.color = Color.GRAY
+            assignButton.color.a = 0.45f
+            assignButton.addTooltip(disabledReason, 24f, always = true, hideIcons = true)
+        } else {
+            assignButton.addTooltip("Assign specialist (switches to manual allocation)", 24f, always = true, hideIcons = true)
+            assignButton.onClick {
+                cityView.tryAssignSpecialist(specialistName)
+                cityScreen.updateAsync()
+            }
+        }
         return assignButton
     }
 
@@ -98,13 +109,21 @@ class SpecialistAllocationTable(private val cityScreen: CityScreen) : Table(Base
         val unassignButton = "-".toLabel(ImageGetter.CHARCOAL, Constants.headingFontSize)
             .apply { this.setAlignment(Align.center) }
             .surroundWithCircle(30f).apply { circle.color = Color.RED.darken(0.1f) }
-        unassignButton.onClick {
-            cityView.tryUnassignSpecialist(specialistName)
-            cityScreen.updateAsync()
+        if (assignedSpecialists <= 0 || cityView.isPuppet()) {
+            unassignButton.isVisible = false
+            return unassignButton
         }
-
-        if (assignedSpecialists <= 0 || cityView.isPuppet()) unassignButton.isVisible = false
-        if (!cityScreen.canChangeState) unassignButton.clear()
+        if (!cityScreen.canChangeState) {
+            unassignButton.circle.color = Color.GRAY
+            unassignButton.color.a = 0.45f
+            unassignButton.addTooltip(GUI.getChangeStateProblem() ?: GUI.notYourTurn, 24f, always = true, hideIcons = true)
+        } else {
+            unassignButton.addTooltip("Unassign specialist (switches to manual allocation)", 24f, always = true, hideIcons = true)
+            unassignButton.onClick {
+                cityView.tryUnassignSpecialist(specialistName)
+                cityScreen.updateAsync()
+            }
+        }
         return unassignButton
     }
 

@@ -123,8 +123,21 @@ internal class CityProductionPanel(private val cityScreen: CityScreen) : Table()
         if (current == null || current == PerpetualConstruction.Idle.name && queue.size == 1) {
             queueTable.add("Pick a construction".toLabel(Hud3D.brightGold, NAME_SIZE)).pad(10f).left().growX().row()
             if (selectedQueueEntry >= 0) selectedQueueEntry = -1
-        } else for ((index, name) in queue.withIndex())
-            queueTable.add(QueueRow(queue, index, name)).growX().row()
+        } else {
+            var cumulativeTurns = 0
+            for ((index, name) in queue.withIndex()) {
+                val itemConstruction = constructions.getConstruction(name)
+                val itemTurns = if (itemConstruction is PerpetualConstruction) Int.MAX_VALUE
+                else constructions.turnsToConstruction(
+                    name,
+                    useStoredProduction = constructions.isFirstConstructionOfItsKind(queue, index, name),
+                    includeOverflow = (index == 0)
+                )
+                if (cumulativeTurns != Int.MAX_VALUE && itemTurns != Int.MAX_VALUE) cumulativeTurns += itemTurns
+                else cumulativeTurns = Int.MAX_VALUE
+                queueTable.add(QueueRow(queue, index, name, itemTurns, cumulativeTurns)).growX().row()
+            }
+        }
         queueTable.pack()
         queueCell.height(queueTable.prefHeight.coerceAtMost(cityScreen.stage.height * 0.42f))
         invalidateHierarchy()
@@ -133,7 +146,13 @@ internal class CityProductionPanel(private val cityScreen: CityScreen) : Table()
         queuePane.updateVisualScroll()
     }
 
-    private inner class QueueRow(queue: List<String>, val index: Int, val constructionName: String) : Table() {
+    private inner class QueueRow(
+        queue: List<String>,
+        val index: Int,
+        val constructionName: String,
+        private val itemTurns: Int,
+        private val cumulativeTurns: Int
+    ) : Table() {
         private val construction = constructions.getConstruction(constructionName)
         private val canChange = cityScreen.canCityBeChanged()
         var wasDragged = false
@@ -174,8 +193,10 @@ internal class CityProductionPanel(private val cityScreen: CityScreen) : Table()
 
         private fun getTurns(queue: List<String>): String {
             if (construction is PerpetualConstruction) return Fonts.infinity.toString()
-            val turns = constructions.turnsToConstruction(constructionName, constructions.isFirstConstructionOfItsKind(queue, index, constructionName))
-            return formatTurns(turns)
+            val own = formatTurns(itemTurns)
+            return if (index > 0 && cumulativeTurns != Int.MAX_VALUE && cumulativeTurns != itemTurns)
+                "$own (${formatTurns(cumulativeTurns)})"
+            else own
         }
 
         private fun getRemoveButton() = ImageGetter.getImage("OtherIcons/Close").run {
@@ -359,7 +380,7 @@ internal class CityProductionPanel(private val cityScreen: CityScreen) : Table()
         val construction = dto.construction
         val resources = dto.resourcesRequired.orEmpty() + cityView.getStockpiledResourceRequirements(construction)
         val canBeAdded = choices.canAddToQueue(construction)
-        val before: List<Building> = if (canBeAdded || construction !is Building || !cityScreen.canCityBeChanged() || construction.hasCreateOneImprovementUnique()) emptyList()
+        val before: List<Building> = if (canBeAdded || construction !is Building || !cityScreen.canCityBeChanged()) emptyList()
             else constructions.getBuildingsToQueueBefore(construction, queue).orEmpty()
         val rejection = dto.rejectionReason?.takeIf { !canBeAdded && before.isEmpty() }
         val isBlocked = !canBeAdded && before.isEmpty()
@@ -417,9 +438,16 @@ internal class CityProductionPanel(private val cityScreen: CityScreen) : Table()
         selectedQueueEntry = -1
         val construction = choice.construction
         if (choice.canBeAdded) choices.addToQueue(construction)
-        else if (choice.before.isNotEmpty() && cityView.tryAddToQueueWithRequirements(construction as Building)) {
-            SoundPlayer.play(choices.getSound(construction))
-            cityView.tryReassignPopulation()
+        else if (choice.before.isNotEmpty()) {
+            val building = construction as Building
+            if (building.hasCreateOneImprovementUnique()) {
+                // Start tile-picking mode directly (bypassing canAddToQueue prerequisite check);
+                // CityScreen.tileGroupOnClick will atomically queue prerequisites + building
+                cityScreen.startPickTileForCreatesOneImprovement(building, com.unciv.models.stats.Stat.Gold, false)
+            } else if (cityView.tryAddToQueueWithRequirements(building)) {
+                SoundPlayer.play(choices.getSound(building))
+                cityView.tryReassignPopulation()
+            } else return
         } else return
         cityScreen.updateAsync()
     }
@@ -431,10 +459,25 @@ internal class CityProductionPanel(private val cityScreen: CityScreen) : Table()
     }
 
     private fun getGains(construction: IConstruction): String = when (construction) {
-        is Building -> cityView.getBuildingStats(construction).filter { it.value.toInt() != 0 }
-            .joinToString("  ") { (if (it.value > 0) "+" else "") + it.value.toInt() + it.key.character }
-            // Percentages and the like aren't in there
-            .ifEmpty { getFirstEffect(construction) }
+        is Building -> {
+            val flatStats = cityView.getBuildingStats(construction)
+                .filter { kotlin.math.abs(it.value) >= 0.05f }
+                .joinToString("  ") {
+                    val sign = if (it.value > 0) "+" else ""
+                    val num = if (kotlin.math.abs(it.value - it.value.toInt()) < 0.05f) it.value.toInt().toString()
+                        else "%.1f".format(it.value)
+                    "$sign$num${it.key.character}"
+                }
+            val pctBonus = cityView.getBuildingStatPercentageBonuses(construction).filter { kotlin.math.abs(it.value) >= 0.05f }
+                .joinToString("  ") {
+                    val sign = if (it.value > 0) "+" else ""
+                    val num = if (kotlin.math.abs(it.value - it.value.toInt()) < 0.05f) it.value.toInt().toString()
+                        else "%.1f".format(it.value)
+                    "$sign$num%${it.key.character}"
+                }
+            val combined = listOf(flatStats, pctBonus).filter { it.isNotEmpty() }.joinToString("  ")
+            combined.ifEmpty { getFirstEffect(construction) }
+        }
         is BaseUnit -> listOfNotNull(
             construction.strength.takeIf { it > 0 }?.let { "$it${Fonts.strength}" },
             construction.rangedStrength.takeIf { it > 0 }?.let { "$it${Fonts.rangedStrength}" },

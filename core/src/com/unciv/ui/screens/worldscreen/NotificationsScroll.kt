@@ -128,6 +128,8 @@ class NotificationsScroll(
     private var coloredHighlight = false
     /** Used once after updateContent to scroll the highlighted notification into view */
     private var selectedCell: Cell<ListItem>? = null
+    /** Persists round-robin cycling index for grouped duplicate notifications across rebuilds */
+    private val groupCycleIndex = HashMap<String, Int>()
     //endregion
 
     /** Display one additional notification once, to re-show an entry from the history in overview */
@@ -304,13 +306,26 @@ class NotificationsScroll(
             val items = mutableListOf<ListItem>()
 
             fun fillNotificationCategoryTable() {
-                for (notification in categoryNotifications) {
-                    val item = ListItem(notification, backgroundDrawable)
-                    itemWidths.add(item.itemWidth)
-                    items.add(item)
-                    val itemCell = notificationCategoryTable.add(item)
-                    if (notification == highlightNotification) selectedCell = itemCell
-                    itemCell.right().row()
+                if (Hud3D.isActive) {
+                    // Group duplicate notifications by text so repeated alerts show as "Text (×N)" and cycle on click
+                    val grouped = categoryNotifications.groupBy { it.text }
+                    for ((_, group) in grouped) {
+                        val item = ListItem(group.first(), backgroundDrawable, group)
+                        itemWidths.add(item.itemWidth)
+                        items.add(item)
+                        val itemCell = notificationCategoryTable.add(item)
+                        if (highlightNotification != null && group.any { it === highlightNotification }) selectedCell = itemCell
+                        itemCell.right().row()
+                    }
+                } else {
+                    for (notification in categoryNotifications) {
+                        val item = ListItem(notification, backgroundDrawable)
+                        itemWidths.add(item.itemWidth)
+                        items.add(item)
+                        val itemCell = notificationCategoryTable.add(item)
+                        if (notification == highlightNotification) selectedCell = itemCell
+                        itemCell.right().row()
+                    }
                 }
             }
 
@@ -415,7 +430,8 @@ class NotificationsScroll(
 
     private inner class ListItem(
         notification: Notification,
-        backgroundDrawable: NinePatchDrawable
+        backgroundDrawable: NinePatchDrawable,
+        groupedNotifications: List<Notification> = listOf(notification)
     ) : Table() {
         /** Returns width of the visible Notification including background padding but not
          *  including outer touchable area padding */
@@ -425,7 +441,7 @@ class NotificationsScroll(
         fun setBoxWidth(width: Float) { boxCell.width(width) }
 
         init {
-            val isSelected = notification === highlightNotification  // Notification does not implement equality contract
+            val isSelected = groupedNotifications.any { it === highlightNotification }  // Notification does not implement equality contract
             val isEnlarged = isSelected && enlargeHighlight
             val labelFontSize = if (isEnlarged) fontSize + fontSize / 2 else fontSize
             val normalIconSize = if (Hud3D.isActive) iconSize3D else iconSize
@@ -437,8 +453,12 @@ class NotificationsScroll(
                 BaseScreen.skinStrings.getUiBackground("WorldScreen/Notification", BaseScreen.skinStrings.roundedEdgeRectangleShape, oneTimeNotificationColor)
             }
 
+            // Translate the notification text first so appending a group count never breaks translation lookup
+            val translated = notification.text.tr(hideIcons = true)
+            val displayText = if (groupedNotifications.size > 1) "$translated (×${groupedNotifications.size})" else translated
             val maxLabelWidth = maxEntryWidth - (itemIconSize + 5f) * notification.icons.size - 10f
-            val label = WrappableLabel(notification.text, maxLabelWidth, textColor, labelFontSize, hideIcons = true)
+            val label = WrappableLabel(displayText, maxLabelWidth, textColor, labelFontSize, hideIcons = true)
+            label.setText(displayText)
             label.setAlignment(if (Hud3D.isActive) Align.left else Align.center)
             label.removeFontColorFromStatIcons()
             if (label.prefWidth > maxLabelWidth * scaleFactor) {  // can't explain why the comparison needs scaleFactor
@@ -459,8 +479,12 @@ class NotificationsScroll(
             boxCell = add(listItem).pad(topBottomPad, listItemPad, topBottomPad, rightPadToScreenEdge)
             touchable = Touchable.enabled
             onClick {
-                notification.execute(worldScreen)
-                clickedNotification = notification
+                val key = "${notification.category.name}:${notification.text}"
+                val idx = groupCycleIndex.getOrDefault(key, 0)
+                groupCycleIndex[key] = (idx + 1) % groupedNotifications.size
+                val target = groupedNotifications[idx % groupedNotifications.size]
+                target.execute(worldScreen)
+                clickedNotification = target
                 GUI.setUpdateWorldOnNextRender()
             }
         }

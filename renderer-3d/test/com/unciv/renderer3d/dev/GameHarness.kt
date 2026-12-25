@@ -454,7 +454,7 @@ object GameHarness {
         }
         nextTurn()
         val notifications = listOf("Rome has grown!", "Your [Warrior] has been attacked by an enemy [Archer] and lost quite some health", "We have discovered a natural wonder")
-        for ((width, height) in listOf(1600 to 900, 2560 to 1440, 1100 to 800, 700 to 900)) {
+        for ((width, height) in listOf(1600 to 900, 2560 to 1440, 1280 to 720, 1000 to 600, 1100 to 800, 700 to 900)) {
             if (language != "true") onGL {
                 UncivGame.Current.settings.language = language
                 UncivGame.Current.translations.tryReadTranslationForCurrentLanguage()

@@ -24,7 +24,7 @@ How things should look is in [Design](DESIGN.md).
 - [x] Quick fixes on the game screen: readable notifications, gold only where it matters
 - [x] Options
 - [x] Pause menu, saving and loading, new game, main menu
-- [ ] Game screen: responsive two-sided HUD (`HudLayout3D`), compact top bar with overflow for small commands, nothing floating
+- [x] Game screen: responsive two-sided HUD (`HudLayout3D`), compact top bar with overflow for small commands, nothing floating
 - [ ] The 3D map behind the main menu
 - [ ] Technology tree and policies
 - [ ] Improvement, promotion and other pickers

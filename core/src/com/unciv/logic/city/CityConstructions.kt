@@ -55,7 +55,7 @@ import kotlin.math.roundToInt
  */
 class CityConstructions : IsPartOfGameInfoSerialization {
     companion object {
-        private const val queueMaxSize = 10
+        internal const val queueMaxSize = 10
     }
 
     //region Non-Serialized Properties
@@ -211,6 +211,13 @@ class CityConstructions : IsPartOfGameInfoSerialization {
 
     @Readonly fun isQueueFull(): Boolean = constructionQueue.size >= queueMaxSize
 
+    internal fun restoreQueueSnapshot(snapshot: List<String>) {
+        editQueue {
+            clear()
+            addAll(snapshot)
+        }
+    }
+
     /** The queue without its first entry named [constructionName], or the current queue if there is none: what remains of the queue
      *  once that entry is bought or built, so it does not count against itself (see [INonPerpetualConstruction.getRejectionReasons]).
      *  Reads the field once. */
@@ -299,15 +306,20 @@ class CityConstructions : IsPartOfGameInfoSerialization {
     }
 
     @Readonly
-    fun turnsToConstruction(constructionName: String, useStoredProduction: Boolean = true): Int {
+    fun turnsToConstruction(
+        constructionName: String,
+        useStoredProduction: Boolean = true,
+        includeOverflow: Boolean = true
+    ): Int {
         val workLeft = getRemainingWork(constructionName, useStoredProduction)
         if (workLeft <= 0) // This most often happens when a production is more than finished in a multiplayer game while its not your turn
             return 0 // So we finish it at the start of the next turn. This could technically also happen when we lower production costs during our turn,
         // but distinguishing those two cases is difficult, and the second one is much rarer than the first
-        if (workLeft <= productionOverflow) // if we already have stored up enough production to finish it directly
+        val overflow = if (includeOverflow) productionOverflow else 0
+        if (workLeft <= overflow) // if we already have stored up enough production to finish it directly
             return 1 // we'll finish this next turn
 
-        return ceil((workLeft-productionOverflow) / productionForConstruction(constructionName).toDouble()).toInt()
+        return ceil((workLeft - overflow) / productionForConstruction(constructionName).toDouble()).toInt()
     }
 
     @Readonly

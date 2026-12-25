@@ -222,6 +222,16 @@ class TileStatFunctions(val tile: Tile) {
     fun getTilePercentageStats(observingCiv: Civilization?, city: City?): EnumMap<TilePercentageCategory, Stats> =
         getTilePercentageStatsInternal(observingCiv, city, viewerSafe = false)
 
+    /** Viewer-safe tile percentage stats for UI presentation. */
+    @Readonly
+    fun getShownTilePercentageStats(
+        viewingCiv: Civilization?,
+        city: City?,
+        forceVisible: Boolean = false
+    ): EnumMap<TilePercentageCategory, Stats> =
+        if (forceVisible || viewingCiv == null || viewingCiv.isSpectator) getTilePercentageStats(viewingCiv, city)
+        else getTilePercentageStatsInternal(viewingCiv, city, viewerSafe = true)
+
     @Readonly
     private fun getTilePercentageStatsInternal(
         observingCiv: Civilization?,

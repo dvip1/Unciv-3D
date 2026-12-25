@@ -6,28 +6,39 @@ import com.badlogic.gdx.graphics.g2d.Batch
 import com.badlogic.gdx.scenes.scene2d.Actor
 import com.badlogic.gdx.scenes.scene2d.Group
 import com.badlogic.gdx.scenes.scene2d.Touchable
+import com.badlogic.gdx.scenes.scene2d.ui.Button
 import com.badlogic.gdx.scenes.scene2d.ui.Cell
 import com.badlogic.gdx.scenes.scene2d.ui.Container
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.utils.Align
 import com.unciv.Constants
 import com.unciv.logic.civilization.Civilization
+import com.unciv.models.UncivSound
 import com.unciv.models.translations.tr
+import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
 import com.unciv.ui.components.extensions.center
 import com.unciv.ui.components.extensions.darken
+import com.unciv.ui.components.extensions.disable
 import com.unciv.ui.components.extensions.setFontSize
 import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.extensions.toTextButton
 import com.unciv.ui.components.fonts.Fonts
 import com.unciv.ui.components.input.ClickableCircle
 import com.unciv.ui.components.input.KeyboardBinding
+import com.unciv.ui.components.input.keyShortcuts
 import com.unciv.ui.components.input.onActivation
 import com.unciv.ui.components.input.onClick
 import com.unciv.ui.components.input.onRightClick
 import com.unciv.ui.images.ImageGetter
+import com.unciv.ui.popups.AnimatedMenuPopup
 import com.unciv.ui.screens.basescreen.BaseScreen
+import com.unciv.ui.screens.diplomacyscreen.DiplomacyScreen
+import com.unciv.ui.screens.espionage.EspionageScreen
 import com.unciv.ui.screens.overviewscreen.EmpireOverviewCategories
+import com.unciv.ui.screens.pickerscreens.PolicyPickerScreen
 import com.unciv.ui.screens.worldscreen.BackgroundActor
+import com.unciv.ui.screens.worldscreen.UndoHandler.Companion.canUndo
+import com.unciv.ui.screens.worldscreen.UndoHandler.Companion.restoreUndoCheckpoint
 import com.unciv.ui.screens.worldscreen.WorldScreen
 import com.unciv.ui.screens.worldscreen.mainmenu.WorldScreenMenuPopup
 import kotlin.math.max
@@ -72,6 +83,7 @@ class WorldScreenTopBar(internal val worldScreen: WorldScreen) : Table() {
     private val resourceTable = WorldScreenTopBarResources(this)
     private val selectedCivTable = SelectedCivilizationTable(worldScreen)
     private val overviewButton = OverviewAndSupplyTable(worldScreen)
+    private val commands3D = TopBarCommands3D(worldScreen)
     private val leftFiller: BackgroundActor
     private val rightFiller: BackgroundActor
     private var baseHeight = 0f
@@ -106,6 +118,7 @@ class WorldScreenTopBar(internal val worldScreen: WorldScreen) : Table() {
         resourceTable.update(civInfo)
         selectedCivTable.update(worldScreen)
         overviewButton.update(worldScreen)
+        if (Hud3D.isActive) commands3D.update()
         updateLayout()
     }
 
@@ -128,7 +141,10 @@ class WorldScreenTopBar(internal val worldScreen: WorldScreen) : Table() {
         val selectedCivWidth = selectedCivTable.minWidth
         val selectedCivHeight = selectedCivTable.minHeight
         // Since stats/resource lines are centered, the max decides when to snap the overlaid elements down
-        val leftRightNeeded = max(selectedCivWidth, overviewWidth)
+        val leftRightNeeded = max(
+            selectedCivWidth,
+            overviewWidth + if (Hud3D.isActive && commands3D.hasCommands) commands3D.prefWidth + 6f else 0f
+        )
         // Height of the two "overlay" elements should be equal, but just in case:
         val overlayHeight = max(overviewHeight, selectedCivHeight)
 
@@ -174,32 +190,178 @@ class WorldScreenTopBar(internal val worldScreen: WorldScreen) : Table() {
         overviewButton.setPosition(targetWidth - overviewWidth, (centerButtonsToHeight - overviewHeight) / 2f)
         addActor(selectedCivTable) // needs to be after size
         addActor(overviewButton)
+        if (Hud3D.isActive && commands3D.hasCommands) {
+            commands3D.setCollapsed(true)
+            commands3D.setPosition(
+                (overviewButton.x - commands3D.prefWidth - 6f).coerceAtLeast(selectedCivWidth + 6f),
+                (centerButtonsToHeight - commands3D.prefHeight) / 2f
+            )
+            addActor(commands3D)
+        }
     }
 
     private val barBackground = statsTable.background
 
-    /** Everything in a single row
-     *  @return `false` if there is not enough room for that */
+    /** Everything in a single row, collapsing secondary commands to a labeled overflow menu if needed.
+     *  @return `false` if even collapsed controls cannot fit on one row (preserving multi-row fallback). */
     private fun updateSlimLayout(): Boolean {
-        val widgets = listOf(selectedCivTable, statsTable, resourceTable, overviewButton)
         statsTable.background = null
         resourceTable.background = null
-        val widths = listOf(selectedCivTable.minWidth, statsTable.prefWidth, resourceTable.prefWidth, overviewButton.minWidth)
-        val gap = 18f
-        if (widths.sum() + 3 * gap > stage.width) return false
+        val gap = 14f
 
-        clear()
-        background = barBackground
-        baseHeight = slimHeight
-        setSize(stage.width, slimHeight)
-        setPosition(0f, stage.height - slimHeight)
-        val x = listOf(0f, widths[0] + gap, stage.width - widths[3] - gap - widths[2], stage.width - widths[3])
-        for ((index, widget) in widgets.withIndex()) {
-            widget.setSize(widths[index], slimHeight)
-            widget.setPosition(x[index], 0f)
-            addActor(widget)
+        fun tryPlace(collapsed: Boolean): Boolean {
+            if (commands3D.hasCommands) commands3D.setCollapsed(collapsed)
+            val cmdWidth = if (commands3D.hasCommands) commands3D.prefWidth else 0f
+            val baseWidths = listOf(selectedCivTable.minWidth, statsTable.prefWidth, resourceTable.prefWidth, overviewButton.minWidth)
+            val totalNeeded = baseWidths.sum() + (if (cmdWidth > 0f) cmdWidth + gap else 0f) + 3 * gap
+            if (totalNeeded > stage.width) return false
+
+            clear()
+            background = barBackground
+            baseHeight = slimHeight
+            setSize(stage.width, slimHeight)
+            setPosition(0f, stage.height - slimHeight)
+
+            val overviewX = stage.width - baseWidths[3]
+            val cmdX = if (cmdWidth > 0f) overviewX - cmdWidth - gap / 2f else overviewX
+            val resourcesX = cmdX - baseWidths[2] - gap
+            val statsX = baseWidths[0] + gap
+
+            selectedCivTable.setSize(baseWidths[0], slimHeight)
+            selectedCivTable.setPosition(0f, 0f)
+            addActor(selectedCivTable)
+
+            statsTable.setSize(baseWidths[1], slimHeight)
+            statsTable.setPosition(statsX, 0f)
+            addActor(statsTable)
+
+            resourceTable.setSize(baseWidths[2], slimHeight)
+            resourceTable.setPosition(resourcesX, 0f)
+            addActor(resourceTable)
+
+            if (cmdWidth > 0f) {
+                commands3D.setSize(cmdWidth, slimHeight)
+                commands3D.setPosition(cmdX, 0f)
+                addActor(commands3D)
+            }
+
+            overviewButton.setSize(baseWidths[3], slimHeight)
+            overviewButton.setPosition(overviewX, 0f)
+            addActor(overviewButton)
+            return true
         }
-        return true
+
+        if (tryPlace(collapsed = false)) return true
+        if (commands3D.hasCommands && tryPlace(collapsed = true)) return true
+        return false
+    }
+
+    /** Compact global screen commands for the 3D top bar (fits inside [slimHeight], collapses into a labeled More menu when tight). */
+    private class TopBarCommands3D(private val worldScreen: WorldScreen) : Table(BaseScreen.skin) {
+        private data class CommandEntry(
+            val label: String,
+            val iconPath: String,
+            val binding: KeyboardBinding?,
+            val sound: UncivSound = UncivSound.Click,
+            val onActivate: () -> Unit
+        )
+
+        private var activeCommands: List<CommandEntry> = emptyList()
+        private var isCollapsed = false
+        val hasCommands get() = activeCommands.isNotEmpty()
+
+        fun update() {
+            val civView = worldScreen.selectedGameView.civView
+            val list = ArrayList<CommandEntry>(6)
+            // Gate spectator Fog of War on viewingCiv so inspecting another civ does not hide it
+            if (worldScreen.viewingCiv.isSpectator) {
+                list += CommandEntry("Fog of War", "UnitPromotionIcons/Scouting", null, UncivSound.Paper) {
+                    worldScreen.fogOfWar = !worldScreen.fogOfWar
+                    worldScreen.shouldUpdate = true
+                }
+            }
+            if (civView.hasAdoptedPolicies() || civView.canAdoptPolicy()) {
+                list += CommandEntry("Policies", "OtherIcons/Policies", KeyboardBinding.SocialPolicies) {
+                    worldScreen.game.pushScreen { PolicyPickerScreen(worldScreen.selectedCiv, worldScreen.canChangeState) }
+                }
+            }
+            if (!civView.isDefeated() && !civView.isSpectator()
+                && civView.getKnownCivs().any { it != civView && !it.isBarbarian() }) {
+                list += CommandEntry("Diplomacy", "OtherIcons/DiplomacyW", KeyboardBinding.Diplomacy) {
+                    worldScreen.game.pushScreen { DiplomacyScreen(worldScreen.selectedGameView.civView) }
+                }
+            }
+            if (worldScreen.gameInfo.isEspionageEnabled() && worldScreen.selectedCiv.espionageManager.spyList.isNotEmpty()) {
+                list += CommandEntry("Espionage", "OtherIcons/Espionage", KeyboardBinding.Espionage) {
+                    if (worldScreen.bottomUnitTable.selectedSpy != null)
+                        worldScreen.bottomUnitTable.selectSpy(null)
+                    worldScreen.game.pushScreen { EspionageScreen(worldScreen.selectedCiv, worldScreen) }
+                }
+            }
+            if (worldScreen.canUndo()) {
+                list += CommandEntry("Undo", "OtherIcons/Undo", KeyboardBinding.Undo) {
+                    worldScreen.restoreUndoCheckpoint()
+                }
+            }
+            // WorldScreen.kt already binds KeyboardBinding.Civilopedia globally; do not double-bind F1 here
+            list += CommandEntry("Civilopedia", "OtherIcons/Question", null) {
+                worldScreen.openCivilopedia()
+            }
+            activeCommands = list
+            rebuild()
+        }
+
+        fun setCollapsed(collapsed: Boolean) {
+            if (isCollapsed != collapsed) {
+                isCollapsed = collapsed
+                rebuild()
+            }
+        }
+
+        private fun rebuild() {
+            clear()
+            keyShortcuts.clear()
+            if (activeCommands.isEmpty()) {
+                pack()
+                return
+            }
+            if (isCollapsed) {
+                val moreButton = "More".toTextButton()
+                moreButton.pad(4f, 10f, 2f, 10f)
+                moreButton.onClick {
+                    object : AnimatedMenuPopup(worldScreen.stage, moreButton) {
+                        override fun createContentTable(): Table {
+                            val table = super.createContentTable()!!
+                            for (cmd in activeCommands) {
+                                table.add(getButton(cmd.label, cmd.binding ?: KeyboardBinding.None) { cmd.onActivate() }).row()
+                            }
+                            return table
+                        }
+                    }
+                }
+                // Keep all command keyboard shortcuts active even while collapsed in the More menu
+                for (cmd in activeCommands) {
+                    if (cmd.binding != null) {
+                        keyShortcuts.add(cmd.binding) {
+                            com.unciv.ui.audio.SoundPlayer.play(cmd.sound)
+                            cmd.onActivate()
+                        }
+                    }
+                }
+                add(moreButton).center().pad(4f, 2f, 4f, 2f)
+            } else {
+                for (cmd in activeCommands) {
+                    val btn = Button(BaseScreen.skin)
+                    btn.add(ImageGetter.getImage(cmd.iconPath)).size(20f).pad(4f)
+                    if (cmd.binding != null) btn.onActivation(cmd.sound, cmd.binding) { cmd.onActivate() }
+                    else btn.onActivation(cmd.sound) { cmd.onActivate() }
+                    // Attach descriptive tooltip AFTER onActivation so binding tooltip doesn't overwrite it
+                    btn.addTooltip(cmd.label, 24f, always = true, targetAlign = Align.bottom, tipAlign = Align.top, hideIcons = true)
+                    add(btn).size(32f).pad(4f, 2f, 4f, 2f)
+                }
+            }
+            pack()
+        }
     }
 
     private class OverviewAndSupplyTable(worldScreen: WorldScreen) : Table(BaseScreen.skin) {
@@ -228,8 +390,9 @@ class WorldScreenTopBar(internal val worldScreen: WorldScreen) : Table() {
         fun update(worldScreen: WorldScreen) {
             val newVisible = worldScreen.selectedCiv.stats.getUnitSupplyDeficit() > 0
             if (newVisible == unitSupplyCell.hasActor()) return
+            val warningSize = if (Hud3D.isActive) 30f else 50f
             if (newVisible) unitSupplyCell.setActor(unitSupplyImage)
-                .size(50f).padLeft(10f)
+                .size(warningSize).padLeft(if (Hud3D.isActive) 6f else 10f)
             else unitSupplyCell.setActor(null).size(0f).pad(0f)
             invalidate()
             pack()

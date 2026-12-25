@@ -56,15 +56,17 @@ class TechPolicyDiplomacyButtons(val worldScreen: WorldScreen) : Table(BaseScree
 
     init {
         defaults().left()
-        add(fogOfWarButtonHolder).colspan(4).row()
-        add(techButtonHolder).colspan(4).row()
-        // Of their own, otherwise the width of the tech button gets distributed among them
-        val buttonRow = if (Hud3D.isActive) Table() else this
-        if (buttonRow !== this) add(buttonRow).colspan(4).left()
-        val gap = if (Hud3D.isActive) 6f else 10f
-        for (holder in listOf(policyButtonHolder, diplomacyButtonHolder, espionageButtonHolder, undoButtonHolder))
-            buttonRow.add(holder).padTop(10f).padRight(gap)
-        buttonRow.add().growX()  // Allows Policy and Diplo buttons to keep to the left
+        if (!Hud3D.isActive) {
+            add(fogOfWarButtonHolder).colspan(4).row()
+            add(techButtonHolder).colspan(4).row()
+            val gap = 10f
+            for (holder in listOf(policyButtonHolder, diplomacyButtonHolder, espionageButtonHolder, undoButtonHolder))
+                add(holder).padTop(10f).padRight(gap)
+            add().growX()  // Allows Policy and Diplo buttons to keep to the left
+        } else {
+            // In 3D mode, small global commands live in WorldScreenTopBar with automatic overflow; keep only active research here
+            add(techButtonHolder).left().row()
+        }
 
         fogOfWarButton.label.setFontSize(if (Hud3D.isActive) 20 else 30)
         fogOfWarButton.labelCell.pad(10f)
@@ -110,13 +112,19 @@ class TechPolicyDiplomacyButtons(val worldScreen: WorldScreen) : Table(BaseScree
     }
 
     fun update(): Boolean {
-        updateFogOfWarButton()
         updateTechButton()
-        updateUndoButton()
-        updatePolicyButton()
-        val result = updateDiplomacyButton()
-        if (game.gameInfo!!.isEspionageEnabled())
-            updateEspionageButton()
+        val result = if (Hud3D.isActive) {
+            !(viewingCiv.isDefeated() || viewingCiv.isSpectator()
+                || viewingCiv.getKnownCivs().none { it != viewingCiv && !it.isBarbarian() })
+        } else {
+            updateFogOfWarButton()
+            updateUndoButton()
+            updatePolicyButton()
+            val diplo = updateDiplomacyButton()
+            if (game.gameInfo!!.isEspionageEnabled())
+                updateEspionageButton()
+            diplo
+        }
         pack()
         if (Hud3D.isActive) setPosition(HudLayout3D.GAP, worldScreen.topBar.y - height - HudLayout3D.GAP)
         else setPosition(10f, worldScreen.topBar.y - height - 15f)
