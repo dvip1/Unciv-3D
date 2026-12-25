@@ -1,6 +1,6 @@
 # renderer-3d
 
-Experimental desktop-only 3D map renderer, plus a standalone look-dev sandbox. Players enable it with Options > Display >
+Experimental desktop-only 3D map renderer, plus a standalone look-dev sandbox. Players enable it with Options > Graphics >
 "Show the world map in 3D". `:core`, `:android` and `:web` must not depend on it.
 
     ./gradlew :renderer-3d:sandbox

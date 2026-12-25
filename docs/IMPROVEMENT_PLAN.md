@@ -1,6 +1,6 @@
 # Improvement plan
 
-What to improve next in Unciv-3D. Written on 25 December 2026 as a draft: the order is a proposal. Sections 1 to 3 are in progress, the others have not been started.
+What to improve next in Unciv-3D, in detail. The order and what is being worked on are in [Phases](PHASES.md), how things should look in [Design](DESIGN.md). Written on 25 December 2026 as a draft: sections 1 to 3 are in progress, the others have not been started.
 
 ## Completed so far
 
@@ -43,7 +43,7 @@ What to improve next in Unciv-3D. Written on 25 December 2026 as a draft: the or
 - Fog of war never leaks. No bloom, no glossy materials.
 - One improvement at a time: build it, look at it, play it, then commit.
 
-## 1. City screen (first, as it is opened all the time)
+## 1. City screen
 
 - [x] Stay in the 3D world: the camera moves to the city instead of switching to a flat map.
 - [x] Show worked tiles, yields and tiles for sale on the 3D ground, and keep them clickable.
@@ -121,15 +121,6 @@ Each step should be fun without the next one, and the AI must be able to use it.
 3. Things worth spending gold on, a market with changing prices.
 4. Banking: loans, interest, investments.
 5. Boats on rivers, as a project of its own.
-
-## Suggested order
-
-1. City screen
-2. Shared look, then technology tree, pickers and diplomacy
-3. "Easier to understand", along with each screen
-4. Full late-game test and a packaged download
-5. Sea and trade, starting with trade routes
-6. AI, with its own plan
 
 ## Notes from playing
 
