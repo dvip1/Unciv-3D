@@ -412,9 +412,16 @@ class Spy private constructor() : IsPartOfGameInfoSerialization {
     }
 
     @Readonly
+    fun wouldRiskBreakingSpyPromise(city: City): Boolean =
+        city.civ.civName != civInfo.civName
+            && city.civ.isMajorCiv
+            && city.civ.knows(civInfo)
+            && city.civ.getDiplomacyManager(civInfo)!!.hasFlag(DiplomacyFlags.AgreedToNotSendSpies)
+
+    @Readonly
     fun canMoveTo(city: City): Boolean {
-        if (canDismissAgreementToNotSendSpies(city)) return false
-        if (getCityOrNull() == city) return true
+        if (getCityOrNull() == city) return false
+        if (civInfo.isAI() && canDismissAgreementToNotSendSpies(city)) return false
         if (!city.getCenterTile().isExplored(civInfo)) return false
         return espionageManager.getSpyAssignedToCity(city) == null
     }

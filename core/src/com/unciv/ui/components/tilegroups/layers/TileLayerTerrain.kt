@@ -53,7 +53,7 @@ class TileLayerTerrain(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
     }
 
     private fun usePillagedImprovementImage(tileView: TileView): Boolean {
-        if (!tileView.improvementIsPillaged || !UncivGame.Current.settings.showPixelImprovements) return false
+        if (!tileView.isShownImprovementPillaged() || !UncivGame.Current.settings.showPixelImprovements) return false
         val shownImprovement = tileView.getShownImprovement() ?: return false
         return ImageGetter.imageExists(strings.getTile("$shownImprovement-Pillaged"))
     }
@@ -259,7 +259,7 @@ class TileLayerTerrain(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
     private fun updateTileColor(viewingCiv: CivView?) {
         val isViewable = isViewable(viewingCiv)
         val tileView = tileGroup.tileView
-        val colorPillagedTile = isViewable && (tileView.improvementIsPillaged || tileView.roadIsPillaged) && !usePillagedImprovementImage(tileView)
+        val colorPillagedTile = isViewable && (tileView.isShownImprovementPillaged() || tileView.isShownRoadPillaged()) && !usePillagedImprovementImage(tileView)
 
         val baseTerrainColor = when {
             colorPillagedTile && strings.tileSetConfig.useColorAsBaseTerrain -> tileView.getBaseTerrain()
@@ -333,8 +333,8 @@ class TileLayerTerrain(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup,
             .mix(tileView.terrainFeatures)
             .mix(tileView.getShownImprovement())
             .mix(tileView.getViewableResource(if (tileView.isForceVisible()) null else viewingCiv)?.name)
-            .mix(tileView.improvementIsPillaged)
-            .mix(tileView.roadIsPillaged)
+            .mix(tileView.isShownImprovementPillaged())
+            .mix(tileView.isShownRoadPillaged())
             .mix(tileView.getOwner()?.civName)
             .mix(tileView.owningCity() != null)
             .mix(tileView.hasBottomRightRiver).mix(tileView.hasBottomRiver).mix(tileView.hasBottomLeftRiver)

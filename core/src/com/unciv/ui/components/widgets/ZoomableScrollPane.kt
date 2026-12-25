@@ -156,6 +156,25 @@ open class ZoomableScrollPane(
         // by half (i.e. middle) of what our size changed.
         // However, we also changed the padding, which is exactly equal to half of our size change, so we actually don't need to move our center at all.
     }
+
+    /** Optional hook to capture an anchor world coordinate under [cursorStagePos] before zooming (e.g. 3D ground unprojection). */
+    protected open fun beforeCursorZoom(cursorStagePos: Vector2, currentZoom: Float): Vector2? = null
+
+    /** Adjusts scroll after [zoom] so the point under [cursorStagePos] stays anchored. */
+    protected open fun adjustScrollAfterCursorZoom(
+        oldZoom: Float,
+        newZoom: Float,
+        cursorStagePos: Vector2,
+        anchorBefore: Vector2?
+    ) {
+        val st = stage ?: return
+        val dx = cursorStagePos.x - st.width / 2f
+        val dy = cursorStagePos.y - st.height / 2f
+        if (dx == 0f && dy == 0f) return
+        val factor = 1f / oldZoom - 1f / newZoom
+        val moved = toMapDirection(dx * factor, dy * factor)
+        scrollTo(scrollX + moved.x, scrollY - moved.y, true)
+    }
     fun zoomIn(immediate: Boolean = false) {
         if (immediate)
             zoom(scaleX / 0.8f)
@@ -183,6 +202,7 @@ open class ZoomableScrollPane(
             var startingZoom: Float = 1f
             var finishingZoom: Float = 1f
             var currentZoom: Float = 1f
+            var cursorStagePos: Vector2? = null
 
             init {
                 duration = 0.3f
@@ -199,8 +219,14 @@ open class ZoomableScrollPane(
             }
 
             override fun update(percent: Float) {
+                val oldZoom = scaleX
                 currentZoom = MathUtils.lerp(startingZoom, finishingZoom, percent)
+                val cursor = cursorStagePos
+                val anchorBefore = if (cursor != null) beforeCursorZoom(cursor, oldZoom) else null
                 zoom(currentZoom)
+                if (cursor != null && scaleX != oldZoom) {
+                    adjustScrollAfterCursorZoom(oldZoom, scaleX, cursor, anchorBefore)
+                }
             }
 
         }
@@ -216,7 +242,7 @@ open class ZoomableScrollPane(
             addAction(zoomAction)
         }
 
-        fun zoomOut(zoomMultiplier: Float = 0.82f) {
+        fun zoomOut(zoomMultiplier: Float = 0.82f, cursorStagePos: Vector2? = null) {
             if (scaleX <= minZoom) {
                 if (zoomAction != null)
                     zoomAction!!.finish()
@@ -226,16 +252,18 @@ open class ZoomableScrollPane(
             if (zoomAction != null) {
                 zoomAction!!.startingZoom = zoomAction!!.currentZoom
                 zoomAction!!.finishingZoom *= zoomMultiplier
+                zoomAction!!.cursorStagePos = cursorStagePos
                 zoomAction!!.restart()
             } else {
                 zoomAction = ZoomAction()
                 zoomAction!!.startingZoom = scaleX
                 zoomAction!!.finishingZoom = scaleX * zoomMultiplier
+                zoomAction!!.cursorStagePos = cursorStagePos
                 addAction(zoomAction)
             }
         }
 
-        fun zoomIn(zoomMultiplier: Float = 0.82f) {
+        fun zoomIn(zoomMultiplier: Float = 0.82f, cursorStagePos: Vector2? = null) {
             if (scaleX >= maxZoom) {
                 if (zoomAction != null)
                     zoomAction!!.finish()
@@ -245,11 +273,13 @@ open class ZoomableScrollPane(
             if (zoomAction != null) {
                 zoomAction!!.startingZoom = zoomAction!!.currentZoom
                 zoomAction!!.finishingZoom /= zoomMultiplier
+                zoomAction!!.cursorStagePos = cursorStagePos
                 zoomAction!!.restart()
             } else {
                 zoomAction = ZoomAction()
                 zoomAction!!.startingZoom = scaleX
                 zoomAction!!.finishingZoom = scaleX / zoomMultiplier
+                zoomAction!!.cursorStagePos = cursorStagePos
                 addAction(zoomAction)
             }
         }
@@ -270,10 +300,11 @@ open class ZoomableScrollPane(
         }
 
         override fun scrolled(amountX: Float, amountY: Float): Boolean {
+            val cursorStagePos = stage?.screenToStageCoordinates(Vector2(Gdx.input.x.toFloat(), Gdx.input.y.toFloat()))
             if (amountX > 0 || amountY > 0)
-                zoomOut()
+                zoomListener.zoomOut(0.8f, cursorStagePos)
             else
-                zoomIn()
+                zoomListener.zoomIn(0.8f, cursorStagePos)
             return true
         }
     }

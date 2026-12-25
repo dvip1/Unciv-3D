@@ -346,7 +346,7 @@ class Civilization : IsPartOfGameInfoSerialization {
             toReturn.diplomacy[diplomacyManager.otherCivName] = diplomacyManager
         toReturn.proximity.putAll(proximity)
         toReturn.cities = cities.map { it.clone() }
-        toReturn.neutralRoads = neutralRoads
+        toReturn.neutralRoads = HashSet(neutralRoads)
         toReturn.disabledCityConstructions.addAll(disabledCityConstructions)
         toReturn.exploredRegion = exploredRegion.clone()
         toReturn.lastSeenImprovement.putAll(lastSeenImprovement)
@@ -1324,12 +1324,12 @@ class Civilization : IsPartOfGameInfoSerialization {
 
     @Readonly
     fun getLastSeenImprovement(position: HexCoord): String? {
-        if (isAI() || isSpectator) return null
+        if (isBarbarian || isSpectator) return null
         return lastSeenImprovement[position]
     }
     
     fun setLastSeenImprovement(position: HexCoord, improvement: String?) {
-        if (isAI() || isSpectator) return
+        if (isBarbarian || isSpectator) return
         if (improvement == null)
             lastSeenImprovement.remove(position)
         else

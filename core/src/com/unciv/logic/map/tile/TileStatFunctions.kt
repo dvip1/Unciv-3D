@@ -33,13 +33,24 @@ class TileStatFunctions(val tile: Tile) {
     ): Stats = getTileStats(tile.getCity(), observingCiv)
 
     @Readonly
-    fun getTileStats(city: City?, observingCiv: Civilization?): Stats = timeThis("getTileStats") {
-        val statsBreakdown = getTileStatsBreakdown(city, observingCiv)
+    fun getTileStats(city: City?, observingCiv: Civilization?): Stats =
+        getTileStatsInternal(city, observingCiv, viewerSafe = false)
 
-        val improvement = tile.getUnpillagedImprovement()
-        val road = tile.getUnpillagedRoad()
+    /** Viewer-safe tile stats for UI presentation (never leaks unseen improvements, roads, pillage, or fogged neighbors —
+     *  even when this tile itself is visible and a neighbor is in fog). */
+    @Readonly
+    fun getShownTileStats(city: City?, viewingCiv: Civilization?, forceVisible: Boolean = false): Stats =
+        if (forceVisible || viewingCiv == null || viewingCiv.isSpectator) getTileStats(city, viewingCiv)
+        else getTileStatsInternal(city, viewingCiv, viewerSafe = true)
 
-        val percentageStats = getTilePercentageStats(observingCiv, city)
+    @Readonly
+    private fun getTileStatsInternal(city: City?, observingCiv: Civilization?, viewerSafe: Boolean): Stats = timeThis("getTileStats") {
+        val statsBreakdown = getTileStatsBreakdownInternal(city, observingCiv, viewerSafe)
+
+        val improvement = if (viewerSafe) tile.getShownTileImprovement(observingCiv)?.name else tile.getUnpillagedImprovement()
+        val road = if (viewerSafe) tile.getShownRoadStatus(observingCiv) else tile.getUnpillagedRoad()
+
+        val percentageStats = getTilePercentageStatsInternal(observingCiv, city, viewerSafe)
         for ((cause, @LocalState stats) in statsBreakdown) {
             val tileType = when (cause) {
                 improvement -> TilePercentageCategory.Improvement
@@ -54,26 +65,45 @@ class TileStatFunctions(val tile: Tile) {
     }
 
     @Readonly
-    fun getTileStatsBreakdown(city: City?, observingCiv: Civilization?): List<Pair<String, Stats>> {
-        val gameContext = GameContext(civInfo = observingCiv, city = city, tile = tile)
+    fun getTileStatsBreakdown(city: City?, observingCiv: Civilization?): List<Pair<String, Stats>> =
+        getTileStatsBreakdownInternal(city, observingCiv, viewerSafe = false)
+
+    /** Viewer-safe tile stats breakdown for UI presentation. */
+    @Readonly
+    fun getShownTileStatsBreakdown(city: City?, viewingCiv: Civilization?, forceVisible: Boolean = false): List<Pair<String, Stats>> =
+        if (forceVisible || viewingCiv == null || viewingCiv.isSpectator) getTileStatsBreakdown(city, viewingCiv)
+        else getTileStatsBreakdownInternal(city, viewingCiv, viewerSafe = true)
+
+    @Readonly
+    private fun getTileStatsBreakdownInternal(city: City?, observingCiv: Civilization?, viewerSafe: Boolean): List<Pair<String, Stats>> {
+        val gameContext = GameContext(
+            civInfo = observingCiv,
+            city = city,
+            tile = tile,
+            viewerSafeFor = observingCiv.takeIf { viewerSafe }
+        )
         @LocalState val listOfStats = getTerrainStatsBreakdown(gameContext)
 
         val otherYieldsIgnored = tile.allTerrains.any { it.hasUnique(UniqueType.NullifyYields, gameContext) }
 
         val improvement = if (otherYieldsIgnored) null // Treat it as if there is no improvement
+            else if (viewerSafe) tile.getShownTileImprovement(observingCiv)
             else tile.getUnpillagedTileImprovement()
         @LocalState val improvementStats = improvement?.cloneStats() ?: Stats.ZERO // If improvement==null, will never be added to
 
         val road = if (otherYieldsIgnored) null
+            else if (viewerSafe) tile.getShownRoadImprovement(observingCiv)
             else tile.getUnpillagedRoadImprovement()
         @LocalState val roadStats = road?.cloneStats() ?: Stats.ZERO
 
         if (city != null) {
             val addStats: (Unique) -> Unit = { unique: Unique ->
                 val tileType = unique.params[1]
+                val matchesTile = if (viewerSafe) tile.matchesShownFilter(tileType, observingCiv)
+                    else tile.matchesFilter(tileType, observingCiv)
                 if (improvement != null && improvement.matchesFilter(tileType, gameContext))
                     improvementStats.add(unique.stats)
-                else if (tile.matchesFilter(tileType, observingCiv))
+                else if (matchesTile)
                     listOfStats.add("{${unique.sourceObjectName}} ({${unique.getDisplayText()}})" to unique.stats)
                 else if (road != null && road.matchesFilter(tileType, gameContext))
                     roadStats.add(unique.stats)
@@ -83,7 +113,9 @@ class TileStatFunctions(val tile: Tile) {
             }
             city.forEachMatchingUnique(UniqueType.StatsFromObject, gameContext, addStats)
             city.forEachMatchingUnique(UniqueType.StatsFromTilesWithout, gameContext) { unique: Unique ->
-                if (city.matchesInFilter(unique.params[3]) && !tile.matchesFilter(unique.params[2]))
+                val matchesExcluded = if (viewerSafe) tile.matchesShownFilter(unique.params[2], observingCiv)
+                    else tile.matchesFilter(unique.params[2], observingCiv)
+                if (city.matchesInFilter(unique.params[3]) && !matchesExcluded)
                     addStats(unique)
             }
         }
@@ -105,10 +137,10 @@ class TileStatFunctions(val tile: Tile) {
             if (observingCiv.canSeeResource(resource)) listOfStats.add(resource.name to resource)
 
             if (improvement != null)
-                improvementStats.add(getExtraImprovementStats(improvement, observingCiv, city))
+                improvementStats.add(getExtraImprovementStats(improvement, observingCiv, city, viewerSafe))
 
             if (road != null)
-                roadStats.add(getExtraImprovementStats(road, observingCiv, city))
+                roadStats.add(getExtraImprovementStats(road, observingCiv, city, viewerSafe))
 
             if (improvement != null) {
                 val ensureMinUnique = improvement
@@ -187,21 +219,36 @@ class TileStatFunctions(val tile: Tile) {
     // Only gets the tile percentage bonus, not the improvement percentage bonus
     @Suppress("MemberVisibilityCanBePrivate")
     @Readonly
-    fun getTilePercentageStats(observingCiv: Civilization?, city: City?): EnumMap<TilePercentageCategory, Stats>
+    fun getTilePercentageStats(observingCiv: Civilization?, city: City?): EnumMap<TilePercentageCategory, Stats> =
+        getTilePercentageStatsInternal(observingCiv, city, viewerSafe = false)
+
+    @Readonly
+    private fun getTilePercentageStatsInternal(
+        observingCiv: Civilization?,
+        city: City?,
+        viewerSafe: Boolean
+    ): EnumMap<TilePercentageCategory, Stats>
     = timeThis("TileStatFunctions.getTilePercentageStats") {
         val terrainStats = Stats()
-        val gameContext = GameContext(civInfo = observingCiv, city = city, tile = tile)
+        val gameContext = GameContext(
+            civInfo = observingCiv,
+            city = city,
+            tile = tile,
+            viewerSafeFor = observingCiv.takeIf { viewerSafe }
+        )
 
-        val improvement = tile.getUnpillagedTileImprovement()
+        val improvement = if (viewerSafe) tile.getShownTileImprovement(observingCiv) else tile.getUnpillagedTileImprovement()
         val improvementStats = Stats()
 
-        val road = tile.getUnpillagedRoadImprovement()
+        val road = if (viewerSafe) tile.getShownRoadImprovement(observingCiv) else tile.getUnpillagedRoadImprovement()
         val roadStats = Stats()
 
         fun addStats(filter: String, stat: Stat, amount: Float) {
+            val matchesTile = if (viewerSafe) tile.matchesShownFilter(filter, observingCiv)
+                else tile.matchesFilter(filter, observingCiv)
             if (improvement != null && improvement.matchesFilter(filter, gameContext))
                 improvementStats.add(stat, amount)
-            else if (tile.matchesFilter(filter, observingCiv))
+            else if (matchesTile)
                 terrainStats.add(stat, amount)
             else if (road != null && road.matchesFilter(filter, gameContext))
                 roadStats.add(stat, amount)
@@ -292,7 +339,8 @@ class TileStatFunctions(val tile: Tile) {
     private fun getExtraImprovementStats(
         improvement: TileImprovement,
         observingCiv: Civilization,
-        city: City?
+        city: City?,
+        viewerSafe: Boolean = false
     ): Stats = timeThis("TileStatFunctions.getExtraImprovementStats"){
         val stats = Stats()
 
@@ -302,22 +350,36 @@ class TileStatFunctions(val tile: Tile) {
         )
             stats.add(resource.improvementStats!!) // resource-specific improvement
 
-        val conditionalState = GameContext(civInfo = observingCiv, city = city, tile = tile)
+        val conditionalState = GameContext(
+            civInfo = observingCiv,
+            city = city,
+            tile = tile,
+            viewerSafeFor = observingCiv.takeIf { viewerSafe }
+        )
         improvement.forEachMatchingUnique(UniqueType.Stats, conditionalState) { unique ->
             stats.add(unique.stats)
         }
 
         improvement.forEachMatchingUnique(UniqueType.ImprovementStatsForAdjacencies, conditionalState) { unique ->
             val adjacent = unique.params[1]
-            val numberOfBonuses = tile.neighbors.count {
-                it.matchesFilter(adjacent, observingCiv)
-                        || it.getUnpillagedRoad().name == adjacent
+            val numberOfBonuses = tile.neighbors.count { neighbor ->
+                if (viewerSafe) {
+                    neighbor.isExplored(observingCiv) && (
+                        neighbor.matchesShownFilter(adjacent, observingCiv)
+                            || neighbor.getShownRoadStatus(observingCiv).name == adjacent
+                    )
+                } else {
+                    neighbor.matchesFilter(adjacent, observingCiv)
+                        || neighbor.getUnpillagedRoad().name == adjacent
+                }
             }
             stats.add(unique.stats.times(numberOfBonuses.toFloat()))
         }
 
         improvement.forEachMatchingUnique(UniqueType.ImprovementStatsOnTile, conditionalState) { unique ->
-            if (tile.matchesFilter(unique.params[1])
+            val matchesTile = if (viewerSafe) tile.matchesShownFilter(unique.params[1], observingCiv)
+                else tile.matchesFilter(unique.params[1])
+            if (matchesTile
                 || unique.params[1] == Constants.freshWater && tile.isAdjacentTo(Constants.freshWater)
                 || unique.params[1] == "non-fresh water" && !tile.isAdjacentTo(Constants.freshWater)
             )

@@ -230,7 +230,7 @@ class GameInfo : IsPartOfGameInfoSerialization, HasGameInfoSerializationVersion 
         toReturn.currentTurnStartTime = currentTurnStartTime
         toReturn.turns = turns
         toReturn.difficulty = difficulty
-        toReturn.gameParameters = gameParameters
+        toReturn.gameParameters = gameParameters.clone().also { it.godMode = gameParameters.godMode }
         toReturn.gameId = gameId
         toReturn.diplomaticVictoryVotesCast.putAll(diplomaticVictoryVotesCast)
         toReturn.diplomaticVictoryVotesProcessed = diplomaticVictoryVotesProcessed

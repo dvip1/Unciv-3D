@@ -86,17 +86,19 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
                 simulateAirsweep(attacker, selectedTileView)
             } else {
                 val defender = tryGetDefender() ?: return hide()
-                // This seems inefficient as the tileToAttack is already known - but the method also calculates tileToAttackFrom
-                val tileToAttackFromView = attackerUnitView.getAttackableEnemies()
-                    .firstOrNull { it.getTileToAttack() == defender.getTile() }?.getTileToAttackFrom()
-                    ?: attackerUnitView.getTile()
+                // Only forecast from a validated attack tile when the unit can actually attack this turn
+                val tileToAttackFromView = if (attacker.canAttack())
+                    attackerUnitView.getAttackableEnemies()
+                        .firstOrNull { it.getTileToAttack() == defender.getTile() }?.getTileToAttackFrom()
+                else null
                 simulateBattle(attacker, defender, tileToAttackFromView)
             }
         } else {
             val attacker = attackerCityView!!.asCombatant()
             val defender = tryGetDefender() ?: return hide()
             if (defender.isCity()) return hide()
-            simulateBattle(attacker, defender, attacker.getTile())
+            val canBombard = attacker.canAttack() && attackerCityView.getBombardableTiles().contains(defender.getTile())
+            simulateBattle(attacker, defender, attacker.getTile().takeIf { canBombard })
         }
 
         isVisible = true
@@ -212,7 +214,7 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
 
     private fun simulateBattle(
         attacker: CombatantView, defender: CombatantView,
-        tileToAttackFromView: TileView
+        tileToAttackFromView: TileView?
     ) {
         clear()
 
@@ -229,85 +231,85 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
         add(attacker.getAttackingStrength(defender).tr() + attackIcon)
         add(defender.getDefendingStrength(attacker).tr() + defenceIcon).row()
 
-        val attackerModifiers =
-                attacker.getAttackModifiers(defender, tileToAttackFromView).map {
-                    getModifierTable(it.key, it.value)
-                }
-        val defenderModifiers =
-                if (!defender.isCity())
+        if (tileToAttackFromView != null) {
+            val attackerModifiers =
+                    attacker.getAttackModifiers(defender, tileToAttackFromView).map {
+                        getModifierTable(it.key, it.value)
+                    }
+            val defenderModifiers =
                     defender.getDefenceModifiers(attacker, tileToAttackFromView).map {
                         getModifierTable(it.key, it.value)
                     }
-                else listOf()
 
-        add(createModifiersScroll(attackerModifiers)).pad(0f).uniformX().fillY()
-        add(createModifiersScroll(defenderModifiers)).pad(0f).uniformX().fillY().row()
+            add(createModifiersScroll(attackerModifiers)).pad(0f).uniformX().fillY()
+            add(createModifiersScroll(defenderModifiers)).pad(0f).uniformX().fillY().row()
 
-        if (attackerModifiers.any() || defenderModifiers.any()) {
-            addSeparator(separatorColor)
-            val attackerStrength = attacker.getFinalAttackingStrength(defender, tileToAttackFromView).roundToInt()
-            val defenderStrength = defender.getFinalDefendingStrength(attacker, tileToAttackFromView).roundToInt()
-            add(attackerStrength.tr() + attackIcon)
-            add(defenderStrength.tr() + defenceIcon).row()
-        }
-
-        // from Battle.addXp(), check for can't gain more XP from Barbarians
-        if (attacker is MapUnitCombatantView && attacker.getUnitView().hasReachedMaxXPFromBarbarians() && defender.getCivInfo().isBarbarian()) {
-            add("Cannot gain more XP from Barbarians".toLabel(fontSize = 16).apply { wrap = true }).width(quarterScreen)
-            row()
-        }
-
-        val defenderIsCivilian = defender is MapUnitCombatantView && defender.getUnitView().isCivilian()
-        if (!attacker.isRanged() &&
-                (defenderIsCivilian || defender.isCity() && defender.isDefeated())) {
-            add()
-            val defeatedText = when {
-                !defenderIsCivilian -> "Occupied!"
-                defender.hasUnique(UniqueType.Uncapturable) -> ""
-                else -> "Captured!"
+            if (attackerModifiers.any() || defenderModifiers.any()) {
+                addSeparator(separatorColor)
+                val attackerStrength = attacker.getFinalAttackingStrength(defender, tileToAttackFromView).roundToInt()
+                val defenderStrength = defender.getFinalDefendingStrength(attacker, tileToAttackFromView).roundToInt()
+                add(attackerStrength.tr() + attackIcon)
+                add(defenderStrength.tr() + defenceIcon).row()
             }
-            add(defeatedText.toLabel())
-        } else {
-            var maxDamageToDefender = attacker.calculateDamageToDefender(defender, tileToAttackFromView, 1f)
-            var minDamageToDefender = attacker.calculateDamageToDefender(defender, tileToAttackFromView, 0f)
 
-            val maxDamageToAttacker = attacker.calculateDamageToAttacker(defender, tileToAttackFromView, 1f)
-            val minDamageToAttacker = attacker.calculateDamageToAttacker(defender, tileToAttackFromView, 0f)
-
-            if (!defender.isCity() && attacker is MapUnitCombatantView && attacker.hasUnique(UniqueType.ExtraRangedAttack)) {
-                add("Will perform an extra ranged attack".toLabel(fontSize = 16).apply { wrap = true }).width(quarterScreen)
+            // from Battle.addXp(), check for can't gain more XP from Barbarians
+            if (attacker is MapUnitCombatantView && attacker.getUnitView().hasReachedMaxXPFromBarbarians() && defender.getCivInfo().isBarbarian()) {
+                add("Cannot gain more XP from Barbarians".toLabel(fontSize = 16).apply { wrap = true }).width(quarterScreen)
                 row()
-
-                val (maxExtraDamageToDefender, minExtraDamageToDefender) = attacker.getExtraRangedAttackBonusDamage(defender, tileToAttackFromView)
-                maxDamageToDefender += maxExtraDamageToDefender
-                minDamageToDefender += minExtraDamageToDefender
             }
 
-            val attackerHealth = attacker.getHealth()
-            val minRemainingLifeAttacker = max(attackerHealth-maxDamageToAttacker, 0)
-            val maxRemainingLifeAttacker = max(attackerHealth-minDamageToAttacker, 0)
+            val defenderIsCivilian = defender is MapUnitCombatantView && defender.getUnitView().isCivilian()
+            if (!attacker.isRanged() &&
+                    (defenderIsCivilian || defender.isCity() && defender.isDefeated())) {
+                add()
+                val defeatedText = when {
+                    !defenderIsCivilian -> "Occupied!"
+                    defender.hasUnique(UniqueType.Uncapturable) -> ""
+                    else -> "Captured!"
+                }
+                add(defeatedText.toLabel())
+            } else {
+                var maxDamageToDefender = attacker.calculateDamageToDefender(defender, tileToAttackFromView, 1f)
+                var minDamageToDefender = attacker.calculateDamageToDefender(defender, tileToAttackFromView, 0f)
 
-            val defenderHealth = defender.getHealth()
-            val minRemainingLifeDefender = max(defenderHealth-maxDamageToDefender, 0)
-            val maxRemainingLifeDefender = max(defenderHealth-minDamageToDefender, 0)
+                val maxDamageToAttacker = attacker.calculateDamageToAttacker(defender, tileToAttackFromView, 1f)
+                val minDamageToAttacker = attacker.calculateDamageToAttacker(defender, tileToAttackFromView, 0f)
 
-            add(getHealthBar(attacker.getMaxHealth(), attacker.getHealth(), maxRemainingLifeAttacker, minRemainingLifeAttacker))
-            add(getHealthBar(defender.getMaxHealth(), defender.getHealth(), maxRemainingLifeDefender, minRemainingLifeDefender, true)).row()
+                if (!defender.isCity() && attacker is MapUnitCombatantView && attacker.hasUnique(UniqueType.ExtraRangedAttack)) {
+                    add("Will perform an extra ranged attack".toLabel(fontSize = 16).apply { wrap = true }).width(quarterScreen)
+                    row()
 
-            fun avg(vararg values: Int) = values.average().roundToInt()
-            // Don't use original damage estimates - they're raw, before clamping to 0..max
-            val avgDamageToDefender = avg(defenderHealth - minRemainingLifeDefender, defenderHealth - maxRemainingLifeDefender)
-            val avgDamageToAttacker = avg(attackerHealth - minRemainingLifeAttacker, attackerHealth - maxRemainingLifeAttacker)
+                    val (maxExtraDamageToDefender, minExtraDamageToDefender) = attacker.getExtraRangedAttackBonusDamage(defender, tileToAttackFromView)
+                    maxDamageToDefender += maxExtraDamageToDefender
+                    minDamageToDefender += minExtraDamageToDefender
+                }
 
-            if (minRemainingLifeAttacker == attackerHealth)
-                add(attackerHealth.toLabel())
-            else if (maxRemainingLifeAttacker == minRemainingLifeAttacker)
-                add("$attackerHealth → $maxRemainingLifeAttacker ($avgDamageToAttacker)".toLabel()) // U+2192 RIGHTWARDS ARROW
-            else
-                add("$attackerHealth → $minRemainingLifeAttacker-$maxRemainingLifeAttacker (~$avgDamageToAttacker)".toLabel())
+                val attackerHealth = attacker.getHealth()
+                val minRemainingLifeAttacker = max(attackerHealth-maxDamageToAttacker, 0)
+                val maxRemainingLifeAttacker = max(attackerHealth-minDamageToAttacker, 0)
 
-            if (minRemainingLifeDefender == maxRemainingLifeDefender) add("$defenderHealth → $maxRemainingLifeDefender ($avgDamageToDefender)".toLabel())
-            else add("$defenderHealth → $minRemainingLifeDefender-$maxRemainingLifeDefender (~$avgDamageToDefender)".toLabel())
+                val defenderHealth = defender.getHealth()
+                val minRemainingLifeDefender = max(defenderHealth-maxDamageToDefender, 0)
+                val maxRemainingLifeDefender = max(defenderHealth-minDamageToDefender, 0)
+
+                add(getHealthBar(attacker.getMaxHealth(), attacker.getHealth(), maxRemainingLifeAttacker, minRemainingLifeAttacker))
+                add(getHealthBar(defender.getMaxHealth(), defender.getHealth(), maxRemainingLifeDefender, minRemainingLifeDefender, true)).row()
+
+                fun avg(vararg values: Int) = values.average().roundToInt()
+                // Don't use original damage estimates - they're raw, before clamping to 0..max
+                val avgDamageToDefender = avg(defenderHealth - minRemainingLifeDefender, defenderHealth - maxRemainingLifeDefender)
+                val avgDamageToAttacker = avg(attackerHealth - minRemainingLifeAttacker, attackerHealth - maxRemainingLifeAttacker)
+
+                if (minRemainingLifeAttacker == attackerHealth)
+                    add(attackerHealth.toLabel())
+                else if (maxRemainingLifeAttacker == minRemainingLifeAttacker)
+                    add("$attackerHealth → $maxRemainingLifeAttacker ($avgDamageToAttacker)".toLabel()) // U+2192 RIGHTWARDS ARROW
+                else
+                    add("$attackerHealth → $minRemainingLifeAttacker-$maxRemainingLifeAttacker (~$avgDamageToAttacker)".toLabel())
+
+                if (minRemainingLifeDefender == maxRemainingLifeDefender) add("$defenderHealth → $maxRemainingLifeDefender ($avgDamageToDefender)".toLabel())
+                else add("$defenderHealth → $minRemainingLifeDefender-$maxRemainingLifeDefender (~$avgDamageToDefender)".toLabel())
+            }
         }
 
         row().pad(5f)
@@ -373,27 +375,53 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
         defender: CombatantView,
         attackableTileView: AttackableTileView
     ) {
-        val canStillAttack = if (attacker is MapUnitCombatantView) attacker.getUnitView().tryGetMapUnitView()!!.tryMovePreparingAttack(attackableTileView) else true
-        worldScreen.mapHolder.removeUnitActionOverlay() // the overlay was one of attacking
-        // There was a direct worldScreen.update() call here, removing its 'private' but not the comment justifying the modifier.
-        // My tests (desktop only) show the red-flash animations look just fine without.
-        worldScreen.shouldUpdate = true
-        worldScreen.clearUndoCheckpoints()
-        //Gdx.graphics.requestRendering()  // Use this if immediate rendering is required
+        executeAttack(worldScreen, attacker, defender, attackableTileView)
+        if (!attacker.canAttack()) hide()
+    }
 
-        if (!canStillAttack) return
+    companion object {
+        /** Single unified attack execution path used by both [BattleTable] and right-click map attacks.
+         *  Always removes overlays, refreshes the world screen, and clears undo checkpoints even if movement prep fails. */
+        fun executeAttack(
+            worldScreen: WorldScreen,
+            attacker: CombatantView,
+            defender: CombatantView?,
+            attackableTileView: AttackableTileView
+        ): Boolean {
+            val canStillAttack = if (attacker is MapUnitCombatantView)
+                attacker.getUnitView().tryGetMapUnitView()!!.tryMovePreparingAttack(attackableTileView)
+            else true
+            worldScreen.mapHolder.removeUnitActionOverlay()
+            worldScreen.shouldUpdate = true
+            worldScreen.clearUndoCheckpoints()
 
-        if (!SoundPlayer.play(UncivSound(attacker.getCombatantName())))
-            SoundPlayer.play(attacker.getAttackSound())
+            if (!canStillAttack) return false
 
-        worldScreen.mapHolder.projection3D?.prepareAttack()
-        val (damageToDefender, damageToAttacker) = when (attacker) {
-            is MapUnitCombatantView -> attacker.getUnitView().tryGetMapUnitView()!!.attackOrNuke(attackableTileView)
-            is CityCombatantView -> attacker.getCityView().tryGetCityView()!!.tryBombard(attackableTileView)
+            if (!SoundPlayer.play(UncivSound(attacker.getCombatantName())))
+                SoundPlayer.play(attacker.getAttackSound())
+
+            worldScreen.mapHolder.projection3D?.prepareAttack()
+            val (damageToDefender, damageToAttacker) = when (attacker) {
+                is MapUnitCombatantView -> attacker.getUnitView().tryGetMapUnitView()!!.attackOrNuke(attackableTileView)
+                is CityCombatantView -> attacker.getCityView().tryGetCityView()!!.tryBombard(attackableTileView)
+            }
+
+            if (defender != null)
+                worldScreen.battleAnimationDeferred(attacker, damageToAttacker, defender, damageToDefender)
+            return true
         }
 
-        worldScreen.battleAnimationDeferred(attacker, damageToAttacker, defender, damageToDefender)
-        if (!attacker.canAttack()) hide()
+        /** Shared air-sweep execution path used by both [BattleTable] and right-click map actions. */
+        fun executeAirSweep(worldScreen: WorldScreen, attackerView: MapUnitView, targetTileView: TileView): Boolean {
+            if (!attackerView.canAttack() || !attackerView.getTilesInAttackRange().contains(targetTileView)) return false
+            val attacker = attackerView.asCombatant()
+            SoundPlayer.play(attacker.getAttackSound())
+            attackerView.tryAirSweep(targetTileView)
+            worldScreen.mapHolder.removeUnitActionOverlay()
+            worldScreen.clearUndoCheckpoints()
+            worldScreen.shouldUpdate = true
+            return true
+        }
     }
 
 
@@ -452,6 +480,7 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
                 worldScreen.mapHolder.addActorToTileGroupMap(nukeCircle)
 
                 worldScreen.mapHolder.removeUnitActionOverlay() // the overlay was one of attacking
+                worldScreen.clearUndoCheckpoints()
                 worldScreen.shouldUpdate = true
             }
         }
@@ -498,10 +527,8 @@ class BattleTable(val worldScreen: WorldScreen) : Table() {
             attackButton.label.color = Color.GRAY
         }
         else {
-            attackButton.onClick(attacker.getAttackSound()) {
-                attackerView.tryAirSweep(targetTileView)
-                worldScreen.mapHolder.removeUnitActionOverlay() // the overlay was one of attacking
-                worldScreen.shouldUpdate = true
+            attackButton.onClick(UncivSound.Silent) {
+                executeAirSweep(worldScreen, attackerView, targetTileView)
             }
         }
 

@@ -224,7 +224,7 @@ class TileLayerImprovement(tileGroup: TileGroup, size: Float) : TileLayer(tileGr
         val tileView = tileGroup.tileView
         if (tileView.isCityCenter()) return true
         val improvement = tileView.getShownImprovement() ?: return false
-        return settings.showPixelImprovements && !tileView.improvementIsPillaged && WorldMapRenderer3D.getIfEnabled()?.hasModel(improvement) == true
+        return settings.showPixelImprovements && !tileView.isShownImprovementPillaged() && WorldMapRenderer3D.getIfEnabled()?.hasModel(improvement) == true
     }
 
     fun dimImprovement(dim: Boolean) { improvementIcon?.color?.a = if (dim) 0.5f else 1f }
@@ -233,8 +233,9 @@ class TileLayerImprovement(tileGroup: TileGroup, size: Float) : TileLayer(tileGr
         val tileView = tileGroup.tileView
         // If improvement has changed, force new icon next time it is needed
         val improvementToShow = tileView.getShownImprovement()
+        val isPillaged = tileView.isShownImprovementPillaged()
         val newImprovementPlusPillagedID = if (improvementToShow==null) null
-        else if (tileView.improvementIsPillaged) "$improvementToShow-Pillaged"
+        else if (isPillaged) "$improvementToShow-Pillaged"
         else improvementToShow
 
         if (improvementPlusPillagedID != newImprovementPlusPillagedID) {
@@ -245,7 +246,7 @@ class TileLayerImprovement(tileGroup: TileGroup, size: Float) : TileLayer(tileGr
 
         // Get new icon when needed
         if (improvementPlusPillagedID != null && show && improvementIcon == null) {
-            val icon = ImageGetter.getImprovementPortrait(improvementToShow!!, isPillaged = tileView.improvementIsPillaged)
+            val icon = ImageGetter.getImprovementPortrait(improvementToShow!!, isPillaged = isPillaged)
             // Centre on tile, offset left and down
             icon.x = tileX + (tileGroup.width - icon.width) / 2 - 22f
             icon.y = tileY + (tileGroup.height - icon.height) / 2 - 12f

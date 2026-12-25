@@ -184,8 +184,12 @@ class TileView internal constructor(private val tile: Tile, val tileMapView: Til
     @Readonly fun isFriendlyTerritory(): Boolean = viewer != null && tile.isFriendlyTerritory(viewer)
     @Readonly fun isAdjacentTo(terrainFilter: String): Boolean = tile.isAdjacentTo(terrainFilter)
     @Readonly fun getDefensiveBonus(): Float = tile.getDefensiveBonus()
-    @Readonly fun aerialDistanceTo(other: TileView): Int = tile.aerialDistanceTo(other.unwrap())
-    @Readonly fun getShownImprovement(): String? = tile.getShownImprovement(viewer)
+    @Readonly fun isShownVisible(): Boolean = isForceVisible() || tile.isShownVisible(viewer)
+    @Readonly fun getShownDefensiveBonus(): Float = if (isForceVisible()) tile.getDefensiveBonus() else tile.getShownDefensiveBonus(viewer)
+    @Readonly fun getShownImprovement(): String? = if (isForceVisible()) tile.improvement else tile.getShownImprovement(viewer)
+    @Readonly fun isShownImprovementPillaged(): Boolean = isShownVisible() && tile.improvementIsPillaged
+    @Readonly fun getShownRoadStatus(): RoadStatus = if (isShownVisible()) tile.roadStatus else RoadStatus.None
+    @Readonly fun isShownRoadPillaged(): Boolean = isShownVisible() && tile.roadIsPillaged
 
     val baseTerrain: String get() = tile.baseTerrain
     val terrainFeatures: List<String> get() = tile.terrainFeatures
@@ -213,16 +217,18 @@ class TileView internal constructor(private val tile: Tile, val tileMapView: Til
     val hasBottomLeftRiver: Boolean get() = tile.hasBottomLeftRiver
     @Readonly fun getRuleset(): Ruleset = tile.ruleset
 
+    @Readonly fun aerialDistanceTo(other: TileView): Int = tile.aerialDistanceTo(other.unwrap())
+
     @Readonly fun getTileStats(viewingCiv: CivView?, cityView: CityView? = null): Stats {
         val city = cityView?.unwrap() ?: tile.getCity()
-        return tile.stats.getTileStats(city, viewingCiv?.unwrap())
+        return tile.stats.getShownTileStats(city, viewingCiv?.unwrap(), forceVisible = isForceVisible())
     }
     @Readonly fun getTileStatsBreakdown(
         viewingCiv: CivView?,
         cityView: CityView? = null,
     ): List<Pair<String, Stats>> {
         val city = cityView?.unwrap() ?: tile.getCity()
-        return tile.stats.getTileStatsBreakdown(city, viewingCiv?.unwrap())
+        return tile.stats.getShownTileStatsBreakdown(city, viewingCiv?.unwrap(), forceVisible = isForceVisible())
     }
     /** Base terrain, natural wonder (if any), then terrain features, in order - the last one is the "top" terrain */
     @Readonly fun getAllTerrains(): List<Terrain> = tile.allTerrains.toList()

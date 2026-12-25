@@ -240,6 +240,28 @@ internal class WorldMapProjection3D(
         return Vector2(x * HEX_RADIUS + originX, mapHolder.maxY - camera.y * HEX_RADIUS - originY)
     }
 
+    /** Unprojects a stage point onto the y=0 ground plane at the given [scale] (exact under changing perspective pitch). */
+    fun unprojectGroundAt(stageX: Float, stageY: Float, scale: Float): Vector2? {
+        if (!hasMap) return null
+        val stage = mapHolder.stage ?: return null
+        if (stage.width <= 0f || stage.height <= 0f) return null
+        var hit: Vector2? = null
+        guarded {
+            renderer.setCamera(cameraX(), cameraY(), scale * HEX_RADIUS, yaw, stage.width, stage.height)
+            val inv = Matrix4(renderer.viewProjection).inv()
+            val ndcX = stageX / stage.width * 2f - 1f
+            val ndcY = stageY / stage.height * 2f - 1f
+            val near = Vector3(ndcX, ndcY, -1f).prj(inv)
+            val far = Vector3(ndcX, ndcY, 1f).prj(inv)
+            val dy = far.y - near.y
+            if (abs(dy) >= 1e-5f) {
+                val t = -near.y / dy
+                if (t > 0f) hit = Vector2(near.x + (far.x - near.x) * t, -(near.z + (far.z - near.z) * t))
+            }
+        }
+        return hit
+    }
+
     /** Draws the landscape. Must happen before the scroll pane enables clipping. */
     fun drawLandscape(batch: Batch) {
         if (!hasMap) return
@@ -425,11 +447,14 @@ internal class WorldMapProjection3D(
         actor.y - tile.group.y + tile.onStage.y / uprightScale - centerY, batch, parentAlpha)
 
     private fun placeFlag(flag: Actor, tile: ProjectedTile, batch: Batch, parentAlpha: Float) {
+        if (!flag.isVisible) return
         val unit = (flag as? UnitIconGroup)?.unitView
         val model = unit?.let { tile.group.layerUnitArt.getSpriteSlot(it)?.model3D }
-        if (model == null) return drawUpright(flag, tile, batch, parentAlpha)
-        project(tile.worldX + tile.shiftX + model.spot.x, tile.worldY + model.spot.y, tile.height + FLAG_HEIGHT * model.spot.scale)
-        if (!flag.isVisible) return
+        if (model == null) {
+            project(tile.worldX + tile.shiftX, tile.worldY, tile.height + FLAG_HEIGHT)
+        } else {
+            project(tile.worldX + tile.shiftX + model.spot.x, tile.worldY + model.spot.y, tile.height + FLAG_HEIGHT * model.spot.scale)
+        }
         val radius = flag.height / 2 * uprightScale
         placedFlags += PlacedFlag(flag, tile, point.x, point.y + radius, radius)
     }

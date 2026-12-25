@@ -636,10 +636,12 @@ class WorldScreen(
                 try {
                     // keep retrying if upload fails AND reauthentication succeeds
                     var retryUpload: Boolean
+                    var uploadSucceeded = false
                     do {
                         try {
                             game.onlineMultiplayer.updateGame(gameInfoClone)
                             // upload succeeded
+                            uploadSucceeded = true
                             retryUpload = false
                         } catch (_: MultiplayerAuthException) {
                             // true only if authentication succeeds (the popup permits retries)
@@ -658,6 +660,12 @@ class WorldScreen(
                             retryUpload = authResult.await()
                         }
                     } while (retryUpload)
+                    if (!uploadSucceeded) {
+                        // User canceled authentication: preserve original turn and enter retry state
+                        this@WorldScreen.failedUpload = true
+                        this@WorldScreen.shouldUpdate = true
+                        return@runOnNonDaemonThreadPool
+                    }
                 } catch (ex: Exception) { // non-auth exceptions
                     when (ex) {
                         is FileStorageRateLimitReached -> {

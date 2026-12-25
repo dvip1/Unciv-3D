@@ -179,6 +179,20 @@ internal object LateGame {
             times.sort()
             println("HARNESS $name: ${counter.draws / frames} draw calls, ${counter.triangles / frames / 1000}k triangles with shadows, ${counter.bytes / frames / 1024} KB uploaded, " +
                 "${times[frames / 2] / 1000} us besides drawing (9 of 10 below ${times[frames * 9 / 10] / 1000}), $garbage KB garbage per frame")
+            // GPU-inclusive frame timing with actual drawing and glFinish (for real 1440p p95 tracking)
+            val drawFrames = 40
+            val drawTimes = LongArray(drawFrames)
+            repeat(5) { UncivGame.Current.render(); Gdx.gl.glFinish() }
+            for (i in 0 until drawFrames) {
+                val start = System.nanoTime()
+                UncivGame.Current.render()
+                Gdx.gl.glFinish()
+                drawTimes[i] = System.nanoTime() - start
+            }
+            drawTimes.sort()
+            val p50Ms = drawTimes[drawFrames / 2] / 1_000_000.0
+            val p95Ms = drawTimes[(drawFrames * 95 / 100).coerceAtMost(drawFrames - 1)] / 1_000_000.0
+            println("HARNESS $name GPU-inclusive: p50=%.2f ms, p95=%.2f ms".format(p50Ms, p95Ms))
         }
         listTriangles(name)
         sample(name) { withoutDrawing(CountingGL30()) { repeat(300) { UncivGame.Current.render() } } }

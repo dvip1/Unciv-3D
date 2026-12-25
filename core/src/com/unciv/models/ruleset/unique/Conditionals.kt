@@ -282,18 +282,40 @@ object Conditionals {
             UniqueType.ConditionalNotStackedWithUnit -> state.relevantUnit == null ||
                     !state.relevantUnit!!.getTile().getUnits().any { it != state.relevantUnit && it.matchesFilter(conditional.params[0]) }
 
-            UniqueType.ConditionalInTiles ->
-                state.relevantTile?.matchesFilter(conditional.params[0], state.relevantCiv) == true
-            UniqueType.ConditionalInTilesNot ->
-                state.relevantTile?.matchesFilter(conditional.params[0], state.relevantCiv) == false
-            UniqueType.ConditionalAdjacentTo -> state.relevantTile?.isAdjacentTo(conditional.params[0], state.relevantCiv) == true
-            UniqueType.ConditionalNotAdjacentTo -> state.relevantTile?.isAdjacentTo(conditional.params[0], state.relevantCiv) == false
+            UniqueType.ConditionalInTiles -> {
+                val tile = state.relevantTile ?: return false
+                val viewer = state.viewerSafeFor
+                if (viewer != null) tile.matchesShownFilter(conditional.params[0], viewer)
+                else tile.matchesFilter(conditional.params[0], state.relevantCiv)
+            }
+            UniqueType.ConditionalInTilesNot -> {
+                val tile = state.relevantTile ?: return false
+                val viewer = state.viewerSafeFor
+                if (viewer != null) !tile.matchesShownFilter(conditional.params[0], viewer)
+                else !tile.matchesFilter(conditional.params[0], state.relevantCiv)
+            }
+            UniqueType.ConditionalAdjacentTo -> {
+                val tile = state.relevantTile ?: return false
+                val viewer = state.viewerSafeFor
+                if (viewer != null) tile.isShownAdjacentTo(conditional.params[0], viewer)
+                else tile.isAdjacentTo(conditional.params[0], state.relevantCiv)
+            }
+            UniqueType.ConditionalNotAdjacentTo -> {
+                val tile = state.relevantTile ?: return false
+                val viewer = state.viewerSafeFor
+                if (viewer != null) !tile.isShownAdjacentTo(conditional.params[0], viewer)
+                else !tile.isAdjacentTo(conditional.params[0], state.relevantCiv)
+            }
             UniqueType.ConditionalFightingInTiles ->
                 state.attackedTile?.matchesFilter(conditional.params[0], state.relevantCiv) == true
-            UniqueType.ConditionalNearTiles ->
-                state.relevantTile != null && state.relevantTile!!.getTilesInDistance(conditional.params[0].toInt()).any {
-                    it.matchesFilter(conditional.params[1], state.relevantCiv)
+            UniqueType.ConditionalNearTiles -> {
+                val tile = state.relevantTile ?: return false
+                val viewer = state.viewerSafeFor
+                tile.getTilesInDistance(conditional.params[0].toInt()).any {
+                    if (viewer != null) it.isExplored(viewer) && it.matchesShownFilter(conditional.params[1], viewer)
+                    else it.matchesFilter(conditional.params[1], state.relevantCiv)
                 }
+            }
 
             UniqueType.ConditionalVsLargerCiv -> {
                 val yourCities = state.relevantCiv?.cities?.size ?: 1
@@ -317,11 +339,14 @@ object Conditionals {
                         }
                     }
 
-            UniqueType.ConditionalNeighborTiles ->
-                state.relevantTile != null
-                    && state.relevantTile!!.neighbors.count {
-                    it.matchesFilter(conditional.params[2], state.relevantCiv)
+            UniqueType.ConditionalNeighborTiles -> {
+                val tile = state.relevantTile ?: return false
+                val viewer = state.viewerSafeFor
+                tile.neighbors.count {
+                    if (viewer != null) it.isExplored(viewer) && it.matchesShownFilter(conditional.params[2], viewer)
+                    else it.matchesFilter(conditional.params[2], state.relevantCiv)
                 } in conditional.params[0].toInt()..conditional.params[1].toInt()
+            }
 
             UniqueType.ConditionalOnWaterMaps -> state.region?.continentID == -1
             UniqueType.ConditionalInRegionOfType -> state.region?.type == conditional.params[0]

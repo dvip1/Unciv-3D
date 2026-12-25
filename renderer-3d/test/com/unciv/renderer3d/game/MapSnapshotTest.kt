@@ -255,9 +255,10 @@ class MapSnapshotTest {
         val visible = game.tileMap.values.first { tile -> tile in viewable && tile.neighbors.count() == 6 }
         val seam = game.tileMap.values.first { tile -> kotlin.math.abs(tile.position.x - tile.position.y) == 9 && tile.neighbors.count() == 6 }
         for (tile in listOf(hidden, visible, seam)) {
-            game.player.viewableTiles = if (tile == hidden) viewable else viewable + tile
             tile.roadStatus = RoadStatus.Railroad
             for (neighbor in tile.neighbors) {
+                // Only roads where BOTH endpoints are visible connect; a fogged neighbor never leaks a road edge
+                game.player.viewableTiles = if (tile == hidden) viewable else viewable + tile + neighbor
                 neighbor.roadStatus = RoadStatus.Road
                 val snapshot = game.snapshot()
                 val roads = snapshot.get(tile)!!
@@ -275,6 +276,50 @@ class MapSnapshotTest {
             }
             tile.roadStatus = RoadStatus.None
         }
+        // Verify a road on an unseen neighbor does NOT leak into a visible tile
+        game.player.viewableTiles = setOf(visible)
+        visible.roadStatus = RoadStatus.Road
+        val unseenNeighbor = visible.neighbors.first()
+        unseenNeighbor.roadStatus = RoadStatus.Road
+        assertEquals(0, game.snapshot().get(visible)!!.roads)
+        visible.roadStatus = RoadStatus.None
+        unseenNeighbor.roadStatus = RoadStatus.None
+    }
+
+    @Test
+    fun `hidden pillaging and unseen AI improvements do not leak through fog`() {
+        val game = createGame()
+        game.exploreAll()
+        val hidden = game.tileMap.values.first { it !in game.player.viewableTiles && it.isLand && !it.isCityCenter() }
+        hidden.setTerrain(Constants.plains)
+        hidden.improvement = "Farm"
+        hidden.improvementIsPillaged = false
+        game.player.setLastSeenImprovement(hidden.position, "Farm")
+
+        val before = game.snapshot()
+        hidden.improvementIsPillaged = true
+        val afterPillage = game.snapshot()
+        assertFalse(afterPillage.get(hidden)!!.pillaged)
+        assertTrue(before.hasSameContent(afterPillage))
+        assertEquals(ChunkHashes(before).chunks, ChunkHashes(afterPillage).chunks)
+
+        // Spectator-selected AI viewer must remember its last-seen improvement (e.g. Farm) even if replaced & pillaged in fog
+        val greece = game.getCivilization("Greece")
+        val hiddenForGreece = game.tileMap.values.first { it !in greece.viewableTiles && it.isLand && !it.isCityCenter() }
+        hiddenForGreece.setExplored(greece, true)
+        hiddenForGreece.setTerrain(Constants.plains)
+        hiddenForGreece.improvement = "Farm"
+        hiddenForGreece.improvementIsPillaged = false
+        greece.setLastSeenImprovement(hiddenForGreece.position, "Farm")
+        val greeceBefore = MapSnapshot.of(game.tileMap, GameView(game, greece).civView)
+        assertEquals(Improvement.Farm, greeceBefore.get(hiddenForGreece)!!.improvement)
+
+        hiddenForGreece.improvement = "Fort"
+        hiddenForGreece.improvementIsPillaged = true
+        val greeceAfter = MapSnapshot.of(game.tileMap, GameView(game, greece).civView)
+        assertEquals(Improvement.Farm, greeceAfter.get(hiddenForGreece)!!.improvement)
+        assertFalse(greeceAfter.get(hiddenForGreece)!!.pillaged)
+        assertTrue(greeceBefore.hasSameContent(greeceAfter))
     }
 
     @Test

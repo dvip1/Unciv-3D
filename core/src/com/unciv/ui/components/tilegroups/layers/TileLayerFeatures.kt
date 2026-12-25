@@ -26,16 +26,16 @@ class TileLayerFeatures(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup
 
         val tileView = tileGroup.tileView
         val tileMapView = tileView.getTileMap()
-        val isTileVisible = viewingCiv == null || viewingCiv.canSeeTile(tileView)
+        val ownRoadStatus = tileView.getShownRoadStatus()
 
         for (neighbor in tileGroup.neighbors) {
             var roadImage = roadImages[neighbor]
             val currentStatus = roadImage?.roadStatus ?: RoadStatus.None
+            val neighborRoadStatus = neighbor.getShownRoadStatus()
 
             val roadStatus = when {
-                !isTileVisible && !viewingCiv.canSeeTile(neighbor) -> RoadStatus.None // don't show roads on non-visible tiles
-                tileView.roadStatus == RoadStatus.None || neighbor.roadStatus === RoadStatus.None -> RoadStatus.None
-                tileView.roadStatus == RoadStatus.Road || neighbor.roadStatus === RoadStatus.Road -> RoadStatus.Road
+                ownRoadStatus == RoadStatus.None || neighborRoadStatus === RoadStatus.None -> RoadStatus.None
+                ownRoadStatus == RoadStatus.Road || neighborRoadStatus === RoadStatus.Road -> RoadStatus.Road
                 else -> RoadStatus.Railroad
             }
             if (currentStatus == roadStatus) continue // the image is correct
@@ -75,17 +75,15 @@ class TileLayerFeatures(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup
 
     }
 
-    // Inputs of updateRoadImages: own + neighbors' road status and visibility, and which neighbors are explored
+    // Inputs of updateRoadImages: own + neighbors' viewer-safe road status
     override fun getUpdateKey(viewingCiv: CivView?): Long {
         val tileView = tileGroup.tileView
         var key = 1L
             .mix(tileGroup.isForMapEditorIcon)
             .mix(viewingCiv?.civName)
-            .mix(viewingCiv == null || viewingCiv.canSeeTile(tileView))
-            .mix(tileView.roadStatus.ordinal)
+            .mix(tileView.getShownRoadStatus().ordinal)
         for (neighbor in tileGroup.neighbors) {
-            key = key.mix(neighbor.position()).mix(neighbor.roadStatus.ordinal)
-                .mix(viewingCiv == null || viewingCiv.canSeeTile(neighbor))
+            key = key.mix(neighbor.position()).mix(neighbor.getShownRoadStatus().ordinal)
         }
         return key
     }

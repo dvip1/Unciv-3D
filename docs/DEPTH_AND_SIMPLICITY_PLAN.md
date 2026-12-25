@@ -92,6 +92,12 @@ Every item below has been verified directly against the `renderer-3d` codebase. 
 
 **Exit criteria:** All P0 bugs have regression tests; baseline-vs-baseline simulation replays are bit/outcome-identical; 1440p GPU frame-time baseline and hill/fog screenshot audit recorded.
 
+> **Stage 1 Measured Baseline (2560×1440, Mesa GL 4.6, 40 cities / 222 units / 4,880 tiles, `--late` GPU-inclusive `glFinish`):**
+> - **Near:** `p50 = 10.18 ms`, `p95 = 11.48 ms` (393 draw calls, 1,623k triangles)
+> - **Middle:** `p50 = 11.57 ms`, `p95 = 12.93 ms` (661 draw calls, 2,000k triangles)
+> - **Far:** `p50 = 10.96 ms`, `p95 = 12.21 ms` (1,087 draw calls, 2,375k triangles)
+> - **Visual Audit (`--late` 3-zoom + `--hud` explored-fog captures):** Unexplored parchment, muted explored fog, and live-sight tiles separate cleanly; hill relief reads well at near/middle zoom and slightly flattens on farmed grassland at far zoom; `--hud` at 1100×800 shows duplicate notifications piling up and validates the overflow-safe top bar plan for Stage 2.
+
 ---
 
 ### Parallel Track AI (Optional AI Workstream — Runs Alongside Stages 2–4 Once Stage 1 Baselines Exist)

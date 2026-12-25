@@ -323,4 +323,78 @@ class Simulation(
             )
         return if (x >= 0) 1 - tau else tau - 1
     }
+
+    companion object {
+        /** Restores an independently serialized snapshot of [source] preserving `gameId`, seat order,
+         *  and rulesets with zero shared mutable references (`gameParameters`, `neutralRoads`, transients).
+         *  `gameInfoFromString` already runs `setTransients()`, so transients are initialized once. */
+        fun restoreIsolatedSnapshot(source: GameInfo): GameInfo {
+            val serialized = com.unciv.logic.files.UncivFiles.gameInfoToString(source)
+            return com.unciv.logic.files.UncivFiles.gameInfoFromString(serialized)
+        }
+
+        /** Normalizes a full serialized [GameInfo] JSON by zeroing out wall-clock timestamps so two
+         *  deterministic runs can be compared across all unit positions, diplomacy, research, and tiles. */
+        fun normalizedGameStateJson(gameInfo: GameInfo): String {
+            val savedStart = gameInfo.currentTurnStartTime
+            val savedChecksum = gameInfo.checksum
+            try {
+                gameInfo.currentTurnStartTime = 0L
+                gameInfo.checksum = ""
+                return com.unciv.logic.files.UncivFiles.gameInfoToString(gameInfo, forceZip = false)
+            } finally {
+                gameInfo.currentTurnStartTime = savedStart
+                gameInfo.checksum = savedChecksum
+            }
+        }
+
+        /** Summary of one deterministic simulated run for A/B AI comparisons. */
+        data class BenchmarkOutcome(
+            val turnsPlayed: Int,
+            val winner: String?,
+            val victoryType: String?,
+            val civSummaries: Map<String, CivBenchmarkSummary>,
+            val normalizedStateJson: String
+        )
+
+        data class CivBenchmarkSummary(
+            val cities: Int,
+            val totalPopulation: Int,
+            val score: Int,
+            val techsResearched: Int,
+            val gold: Int
+        )
+
+        /** Runs [turnsToRun] turns (relative to [startingSnapshot].turns) on an isolated restored copy of
+         *  [startingSnapshot] and returns both summary metrics and normalized full serialized state. */
+        fun runIsolatedBenchmark(
+            startingSnapshot: GameInfo,
+            turnsToRun: Int,
+            configure: (GameInfo) -> Unit = {}
+        ): BenchmarkOutcome {
+            val game = restoreIsolatedSnapshot(startingSnapshot)
+            configure(game)
+            game.simulateUntilWin = true
+            game.simulateMaxTurns = game.turns + turnsToRun
+            game.nextTurn()
+            val civSummaries = game.civilizations
+                .filter { it.isMajorCiv && !it.isSpectator }
+                .associate { civ ->
+                    civ.civID to CivBenchmarkSummary(
+                        cities = civ.cities.size,
+                        totalPopulation = civ.cities.sumOf { it.population.population },
+                        score = civ.calculateTotalScore().toInt(),
+                        techsResearched = civ.tech.techsResearched.size,
+                        gold = civ.gold
+                    )
+                }
+            return BenchmarkOutcome(
+                turnsPlayed = game.turns,
+                winner = game.victoryData?.winningCiv,
+                victoryType = game.victoryData?.victoryType,
+                civSummaries = civSummaries,
+                normalizedStateJson = normalizedGameStateJson(game)
+            )
+        }
+    }
 }

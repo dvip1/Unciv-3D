@@ -53,14 +53,15 @@ object TileDescription {
         if (tileView.naturalWonder != null)
             lineList += FormattedLine(tileView.naturalWonder!!, link = "Terrain/${tileView.naturalWonder}")
 
-        if (tileView.roadStatus !== RoadStatus.None && !tileView.isCityCenter()) {
-            val pillageText = if (tileView.roadIsPillaged) " (Pillaged!)" else ""
-            lineList += FormattedLine("[${tileView.roadStatus.name}]$pillageText", link = "Improvement/${tileView.roadStatus.name}")
+        val shownRoadStatus = tileView.getShownRoadStatus()
+        if (shownRoadStatus !== RoadStatus.None && !tileView.isCityCenter()) {
+            val pillageText = if (tileView.isShownRoadPillaged()) " (Pillaged!)" else ""
+            lineList += FormattedLine("[${shownRoadStatus.name}]$pillageText", link = "Improvement/${shownRoadStatus.name}")
         }
 
         val shownImprovement = tileView.getShownImprovement()
         if (shownImprovement != null) {
-            val pillageText = if (tileView.improvementIsPillaged) " (Pillaged!)" else ""
+            val pillageText = if (tileView.isShownImprovementPillaged()) " (Pillaged!)" else ""
             lineList += FormattedLine("[$shownImprovement]$pillageText", link = "Improvement/$shownImprovement")
         }
 
@@ -83,7 +84,7 @@ object TileDescription {
             lineList += FormattedLine(milUnitString, link = "Unit/${tileView.militaryUnit!!.name}")
         }
 
-        val defenceBonus = tileView.getDefensiveBonus()
+        val defenceBonus = tileView.getShownDefensiveBonus()
         if (defenceBonus != 0f) {
             val defencePercentString = (defenceBonus * 100).toInt().toStringSigned() + "%"
             lineList += FormattedLine("[$defencePercentString] to unit defence")
@@ -99,6 +100,23 @@ object TileDescription {
     private fun addNeedsResearchLine(@Mutated lineList: ArrayList<FormattedLine>, tileView: TileView, viewingCiv: CivView, resource: TileResource) {
         val tileImprovements = resource.getImprovements()
             .mapNotNull { tileView.getRuleset().tileImprovements[it] }
+        if (!tileView.isShownVisible()) {
+            // Never inspect live tile.improvement on an explored-but-unseen tile
+            val shownImp = tileView.getShownImprovement()
+            if (tileImprovements.any { it.name == shownImp }) return
+            if (tileImprovements.any { it.techRequired == null || viewingCiv.isResearched(it.techRequired!!) }) return
+            val techRequired = tileImprovements
+                .mapNotNull { viewingCiv.technologyByName(it.techRequired) }
+                .filterNot { viewingCiv.isResearched(it.name) }
+                .minByOrNull { it.cost }
+                ?: return
+            lineList += FormattedLine(
+                "Requires [${techRequired.name}]",
+                link = techRequired.makeLink(),
+                color = "#FAA"
+            )
+            return
+        }
         if (tileImprovements.any { viewingCiv.canBuildImprovementOn(it, tileView) })
             return
 

@@ -130,7 +130,7 @@ class MapSnapshot(tiles: Map<HexCoord, RenderTile>, override val wrapColumns: In
                 city = if (tileView.isCityCenter()) tileView.getCity()?.let(::getCityLook) else null,
                 feature = feature,
                 improvement = if (showImprovements) Improvement.of(tileView.getShownImprovement()) else null,
-                pillaged = showImprovements && tileView.improvementIsPillaged,
+                pillaged = showImprovements && tileView.isShownImprovementPillaged(),
                 wonder = wonder,
                 fallout = FALLOUT in tileView.terrainFeatures,
                 resource = Resource.of(tileView.getViewableResource(civView)?.name),
@@ -167,18 +167,18 @@ class MapSnapshot(tiles: Map<HexCoord, RenderTile>, override val wrapColumns: In
         }
         private val features = Feature.values().filter { it.title != null }
 
-        /** Same rules as TileLayerFeatures: where neither end is in sight there may be a road we do not know of, so none is shown */
+        /** Only connect roads where both endpoints are visible to the viewer so unseen road changes never leak through fog. */
         private fun getRoads(tileView: TileView, civView: CivView, wrapColumns: Int): Int {
-            if (tileView.roadStatus == RoadStatus.None) return 0
-            val canSee = civView.canSeeTile(tileView)
-            val neighbors = tileView.getNeighbors().filter { it.roadStatus != RoadStatus.None && isKnown(it, civView) && (canSee || civView.canSeeTile(it)) }
+            val ownRoad = tileView.getShownRoadStatus()
+            if (ownRoad == RoadStatus.None) return 0
+            val neighbors = tileView.getNeighbors().filter { isKnown(it, civView) && it.getShownRoadStatus() != RoadStatus.None }
                 .associateBy { it.position().run { normalizeWrapped(x, y, wrapColumns) } }
             val position = tileView.position()
             return RenderTile.packRoads { i ->
                 val other = neighbors[normalizeWrapped(position.x + HexGeometry.neighborX[i], position.y + HexGeometry.neighborY[i], wrapColumns)]
                 when {
                     other == null -> Road.None
-                    tileView.roadStatus == RoadStatus.Road || other.roadStatus == RoadStatus.Road -> Road.Road
+                    ownRoad == RoadStatus.Road || other.getShownRoadStatus() == RoadStatus.Road -> Road.Road
                     else -> Road.Railroad
                 }
             }

@@ -68,6 +68,7 @@ class GameParameters : IsPartOfGameInfoSerialization { // Default values are the
     var mods = LinkedHashSet<String>()
 
     var maxTurns = 500
+    var enhancedAi = false
 
     var acceptedModCheckErrors = ""
 
@@ -78,7 +79,7 @@ class GameParameters : IsPartOfGameInfoSerialization { // Default values are the
         parameters.randomNumberOfPlayers = randomNumberOfPlayers
         parameters.minNumberOfPlayers = minNumberOfPlayers
         parameters.maxNumberOfPlayers = maxNumberOfPlayers
-        parameters.players = ArrayList(players)
+        parameters.players = players.mapTo(ArrayList(players.size)) { Player(it.chosenCiv, it.playerType, it.playerId) }
         parameters.randomNumberOfCityStates = randomNumberOfCityStates
         parameters.minNumberOfCityStates = minNumberOfCityStates
         parameters.maxNumberOfCityStates = maxNumberOfCityStates
@@ -94,9 +95,11 @@ class GameParameters : IsPartOfGameInfoSerialization { // Default values are the
         parameters.espionageEnabled = espionageEnabled
         parameters.noStartBias = noStartBias
         parameters.shufflePlayerOrder = shufflePlayerOrder
+        parameters.allowDuplicateCivs = allowDuplicateCivs
         parameters.victoryTypes = ArrayList(victoryTypes)
         parameters.startingEra = startingEra
-        parameters.showCivilizationStats = showCivilizationStats
+        parameters.showVictoryStats = showVictoryStats
+        if (showCivilizationStats == false) parameters.showCivilizationStats = false
         parameters.showDemographics = showDemographics
         parameters.showRankings = showRankings
         parameters.showCharts = showCharts
@@ -111,6 +114,7 @@ class GameParameters : IsPartOfGameInfoSerialization { // Default values are the
         parameters.baseRuleset = baseRuleset
         parameters.mods = LinkedHashSet(mods)
         parameters.maxTurns = maxTurns
+        parameters.enhancedAi = enhancedAi
         parameters.acceptedModCheckErrors = acceptedModCheckErrors
         return parameters
     }

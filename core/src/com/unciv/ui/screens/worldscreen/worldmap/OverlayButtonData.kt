@@ -34,7 +34,8 @@ const val smallerCircleSizes = 25f
 
 class MoveHereOverlayButtonData(
     val unitToTurnsToDestination: HashMap<MapUnitView, Int>,
-    val tileView: TileView
+    val tileView: TileView,
+    val orderedSelection: List<MapUnitView> = unitToTurnsToDestination.keys.toList()
 ) : OverlayButtonData {
     override fun createButton(worldMapHolder: WorldMapHolder): Actor {
         return getMoveHereButton(worldMapHolder)
@@ -70,7 +71,8 @@ class MoveHereOverlayButtonData(
         if (unitsThatCanMove.isEmpty()) moveHereButton.color.a = 0.5f
         else {
             moveHereButton.onActivation(UncivSound.Silent) {
-                worldMapHolder.moveUnitToTargetTile(unitsThatCanMove, tileView)
+                // Pass full ordered selection so exhausted/unreachable units are reported as stranded
+                worldMapHolder.moveUnitToTargetTile(orderedSelection, tileView)
             }
             moveHereButton.keyShortcuts.add(KeyCharAndCode.TAB)
         }
@@ -187,17 +189,23 @@ class MoveSpyOverlayButtonData(val spyView: SpyView, val cityView: ForeignCityVi
 
         val worldScreen = worldMapHolder.worldScreen
         spyActionButton.onActivation(UncivSound.Silent) {
-            if (cityView != null) {
-                spyView.tryMoveTo(cityView)
-                worldScreen.game.pushScreen { EspionageScreen(worldScreen.selectedCiv, worldScreen) }
-            } else {
-                worldScreen.game.pushScreen { EspionageScreen(worldScreen.selectedCiv, worldScreen) }
+            fun finishMove(doMove: Boolean) {
+                if (doMove && cityView != null) {
+                    spyView.tryMoveTo(cityView)
+                }
+                worldMapHolder.removeUnitActionOverlay()
+                worldMapHolder.selectedTile = null
+                worldScreen.shouldUpdate = true
                 worldScreen.bottomUnitTable.selectSpy(null)
+                worldScreen.game.pushScreen { EspionageScreen(worldScreen.selectedCiv, worldScreen) }
             }
-            worldMapHolder.removeUnitActionOverlay()
-            worldMapHolder.selectedTile = null
-            worldScreen.shouldUpdate = true
-            worldScreen.bottomUnitTable.selectSpy(null)
+            if (cityView != null && spyView.wouldRiskBreakingSpyPromise(cityView)) {
+                EspionageScreen.confirmMoveBreakingPromise(worldScreen, cityView.owningCiv().civName) {
+                    finishMove(true)
+                }
+            } else {
+                finishMove(cityView != null)
+            }
         }
         spyActionButton.keyShortcuts.add(KeyCharAndCode.TAB)
         spyActionButton.keyShortcuts.add(KeyCharAndCode.RETURN)

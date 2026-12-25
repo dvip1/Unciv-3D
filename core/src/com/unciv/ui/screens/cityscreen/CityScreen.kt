@@ -295,9 +295,9 @@ class CityScreen(
     }
 
     private fun updateTileGroups() {
-        fun isExistingImprovementValuable(tileView: TileView): Boolean {
-            val improvement = tileView.improvement?.let { tileView.getRuleset().tileImprovements[it] } ?: return false
-            val statDiffForNewImprovement = tileView.getStatDiffForAlternative(setImprovement = improvement)
+        fun isExistingImprovementValuable(tileView: TileView, improvementToPlace: TileImprovement): Boolean {
+            if (tileView.improvement == null) return false
+            val statDiffForNewImprovement = tileView.getStatDiffForAlternative(setImprovement = improvementToPlace)
             // If stat diff for new improvement is negative/zero utility, current improvement is valuable
             return Automation.rankStatsValue(statDiffForNewImprovement, cityView.owningCivView) <= 0
         }
@@ -307,7 +307,7 @@ class CityScreen(
             return when {
                 tileView.isMarkedForCreatesOneImprovement() -> Color.BROWN to 0.7f
                 !cityView.constructions.canPlaceCreateOneImprovementOn(improvementToPlace, tileView) -> Color.RED to 0.4f
-                isExistingImprovementValuable(tileView) -> Color.ORANGE to 0.5f
+                isExistingImprovementValuable(tileView, improvementToPlace) -> Color.ORANGE to 0.5f
                 tileView.improvement != null -> Color.YELLOW to 0.6f
                 tileView.turnsToImprovement > 0 -> Color.YELLOW to 0.6f
                 else -> Color.GREEN to 0.5f
@@ -534,16 +534,17 @@ class CityScreen(
 
         /** [UniqueType.CreatesOneImprovement] support - select tile for improvement */
         if (pickTileData != null) {
-            val pickTileData = this.pickTileData!!
-            this.pickTileData = null
-            val improvement = pickTileData.improvement
+            val currentPickData = this.pickTileData!!
+            val improvement = currentPickData.improvement
             if (cityView.constructions.canPlaceCreateOneImprovementOn(improvement, tileInfo)) {
-
-                if (pickTileData.isBuying) {
-                    BuyButtonFactory(this).askToBuyConstruction(pickTileData.building, pickTileData.buyStat, tileInfo)
+                this.pickTileData = null
+                if (currentPickData.isBuying) {
+                    BuyButtonFactory(this).askToBuyConstruction(currentPickData.building, currentPickData.buyStat, tileInfo)
                 } else {
-                    cityView.tryAddToQueueWithTile(pickTileData.building, tileInfo)
+                    cityView.tryAddToQueueWithTile(currentPickData.building, tileInfo)
                 }
+            } else {
+                ToastPopup("Cannot place [${improvement.name}] on this tile", this)
             }
             updateAsync()
             return

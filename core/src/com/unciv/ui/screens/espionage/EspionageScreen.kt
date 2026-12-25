@@ -339,7 +339,7 @@ class EspionageScreen(val civInfo: Civilization, val worldScreen: WorldScreen) :
                 button.setDirection(Align.right)
             } else {
                 button.isVisible = location == null // hideout
-                    || !location.espionage.hasSpyOf(civInfo)
+                    || spy.canMoveTo(location)
                 button.setDirection(Align.left)
             }
         }
@@ -388,18 +388,9 @@ class EspionageScreen(val civInfo: Civilization, val worldScreen: WorldScreen) :
         }
 
         override fun clickHandler() {
-            if (location != null
-                && location.civ.civName != civInfo.civName
-                && location.civ.isMajorCiv
-                && location.civ.knows(civInfo) // ensures the !! below won't crash
-                && location.civ.getDiplomacyManager(civInfo)!!.hasFlag(DiplomacyFlags.AgreedToNotSendSpies)) {
-                ConfirmPopup(
-                    this@EspionageScreen,
-                    // The promise isn't broken when you move the spy - only when they catch you stealing a tech
-                    "This may result in breaking your promise to [${location.civ.civName}]",
-                    "Move",
-                    action = ::move
-                ).open(force = true)
+            val target = location
+            if (target != null && selectedSpy!!.wouldRiskBreakingSpyPromise(target)) {
+                confirmMoveBreakingPromise(this@EspionageScreen, target.civ.civName, ::move)
             } else {
                 move()
             }
@@ -443,4 +434,16 @@ class EspionageScreen(val civInfo: Civilization, val worldScreen: WorldScreen) :
         }
     }
     //endregion
+
+    companion object {
+        fun confirmMoveBreakingPromise(screen: BaseScreen, targetCivName: String, onConfirm: () -> Unit) {
+            ConfirmPopup(
+                screen,
+                // The promise isn't broken when you move the spy - only when they catch you stealing a tech
+                "This may result in breaking your promise to [$targetCivName]",
+                "Move",
+                action = onConfirm
+            ).open(force = true)
+        }
+    }
 }

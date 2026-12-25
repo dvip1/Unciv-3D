@@ -52,7 +52,7 @@ object TradeAutomation {
     /** @return a TradeRequest with the same ourOffers as [tradeRequest] but with enough theirOffers
      *  added to make the deal acceptable. Will find a valid counteroffer if any exist, but is not
      *  guaranteed to find the best or closest one. */
-    private fun getCounteroffer(civInfo: Civilization, tradeRequest: TradeRequest): TradeRequest? {
+    fun getCounteroffer(civInfo: Civilization, tradeRequest: TradeRequest): TradeRequest? {
         val otherCiv = civInfo.gameInfo.getCivilization(tradeRequest.requestingCiv)
         // AIs counteroffering each other could be problematic if they ping-pong back and forth forever
         // If this happens, that means our trade automation doesn't settle into an equilibrium that's favourable to both parties, so that should be updated when observed
@@ -134,6 +134,7 @@ object TradeAutomation {
                 goldAsk.amount -= amountCanBeRemoved
             }
         }
+        for (offer in toRemove) counterofferAsks.remove(offer)
 
         // If the delta is still very in our favor consider sweetening the pot with some gold
         if (deltaInOurFavor >= 100) {

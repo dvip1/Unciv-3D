@@ -36,6 +36,8 @@ data class GameContext(
         (otherCiv?.gameInfo),
 
     val ignoreConditionals: Boolean = false,
+    /** Non-null during viewer-safe UI presentation queries so tile conditionals never leak fogged state. */
+    val viewerSafeFor: Civilization? = null,
 ) {
     constructor(city: City) : this(city.civ, city, tile = city.getCenterTileOrNull(), gameInfo = city.civ.gameInfo)
     constructor(unit: MapUnit) : this(unit.civ, unit = unit, tile = if (unit.hasTile()) unit.getTile() else null, gameInfo = unit.civ.gameInfo)

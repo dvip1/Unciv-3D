@@ -388,16 +388,44 @@ class Tile : IsPartOfGameInfoSerialization, TileInterface<Tile> {
             !getRoadTileImprovement()!!.hasUnique(UniqueType.Irremovable)
     }
 
+    /** Whether [viewingCiv] currently has live sight of this tile for presentation purposes.
+     *  `null` (civ-agnostic / map editor) and spectators see live state. */
+    @Readonly
+    fun isShownVisible(viewingCiv: Civilization?): Boolean =
+        viewingCiv == null || viewingCiv.isSpectator || isVisible(viewingCiv)
+
     /**
-     *  Improvement to display, accounting for knowledge about a Tile possibly getting stale when a human player is no longer actively watching it.
+     *  Improvement to display, accounting for knowledge about a Tile possibly getting stale when a viewer is no longer actively watching it.
      *  Relies on a Civilization's lastSeenImprovement always being up to date while the civ can see the Tile.
      *  @param viewingCiv `null` means civ-agnostic and thus always showing the actual improvement
      *  @return The improvement name, or `null` if no improvement should be shown
      */
     @Readonly
     fun getShownImprovement(viewingCiv: Civilization?): String? =
-        if (viewingCiv == null || viewingCiv.playerType == PlayerType.AI || viewingCiv.isSpectator) improvement
-        else viewingCiv.getLastSeenImprovement(position)
+        if (isShownVisible(viewingCiv)) improvement
+        else viewingCiv!!.getLastSeenImprovement(position)
+
+    @Readonly
+    fun isShownImprovementPillaged(viewingCiv: Civilization?): Boolean =
+        isShownVisible(viewingCiv) && improvementIsPillaged
+
+    @Readonly
+    fun getShownTileImprovement(viewingCiv: Civilization?): TileImprovement? =
+        if (isShownImprovementPillaged(viewingCiv)) null
+        else getShownImprovement(viewingCiv)?.let { ruleset.tileImprovements[it] }
+
+    @Readonly
+    fun getShownRoadStatus(viewingCiv: Civilization?): RoadStatus =
+        if (isShownVisible(viewingCiv)) roadStatus else RoadStatus.None
+
+    @Readonly
+    fun isShownRoadPillaged(viewingCiv: Civilization?): Boolean =
+        isShownVisible(viewingCiv) && roadIsPillaged
+
+    @Readonly
+    fun getShownRoadImprovement(viewingCiv: Civilization?): TileImprovement? =
+        if (isShownRoadPillaged(viewingCiv)) null
+        else getShownRoadStatus(viewingCiv).improvement(ruleset)
 
     /** Returns true if this tile has fallout or an equivalent terrain feature */
     @Readonly fun hasFalloutEquivalent(): Boolean = terrainFeatures.any { ruleset.terrains[it]!!.hasUnique(UniqueType.NullifyYields)}
@@ -561,6 +589,33 @@ class Tile : IsPartOfGameInfoSerialization, TileInterface<Tile> {
         return getUnpillagedRoadImprovement()?.matchesFilter(filter, stateThisTile, false) == true
     }
 
+    /** Viewer-safe version of [matchesFilter] for presentation (yields, descriptions, adjacency in fog).
+     *  Never leaks unseen live improvement, road, pillage, or foreign worker state. */
+    @Readonly
+    fun matchesShownFilter(filter: String, viewingCiv: Civilization?): Boolean {
+        if (isShownVisible(viewingCiv)) return matchesFilter(filter, viewingCiv)
+        return MultiFilter.multiFilter(filter, { matchesSingleShownFilter(it, viewingCiv) })
+    }
+
+    @Readonly
+    fun isShownAdjacentTo(filter: String, viewingCiv: Civilization): Boolean {
+        if (filter == Constants.river && isAdjacentToRiver()) return true
+        return neighbors.any { it.isExplored(viewingCiv) && it.matchesShownFilter(filter, viewingCiv) }
+    }
+
+    @Readonly
+    private fun matchesSingleShownFilter(filter: String, viewingCiv: Civilization?): Boolean {
+        if (matchesSingleTerrainFilter(filter, viewingCiv)) return true
+        val shownImp = getShownTileImprovement(viewingCiv)
+        val shownRoad = getShownRoadImprovement(viewingCiv)
+        if (shownImp == null && filter == "unimproved") return true
+        if (shownImp != null && filter == "improved") return true
+        if ((isShownImprovementPillaged(viewingCiv) || isShownRoadPillaged(viewingCiv)) && filter == "pillaged") return true
+        if (filter == "worked" && isWorked() && getOwner() == viewingCiv) return true
+        if (shownImp?.matchesFilter(filter, stateThisTile, false) == true) return true
+        return shownRoad?.matchesFilter(filter, stateThisTile, false) == true
+    }
+
     /** Implements [UniqueParameterType.TerrainFilter][com.unciv.models.ruleset.unique.UniqueParameterType.TerrainFilter] */
     @Readonly
     fun matchesTerrainFilter(filter: String, observingCiv: Civilization?, multiFilter: Boolean = true): Boolean {
@@ -652,6 +707,26 @@ class Tile : IsPartOfGameInfoSerialization, TileInterface<Tile> {
         val tileImprovement = getUnpillagedTileImprovement()
         if (tileImprovement != null && includeImprovementBonus) {
             tileImprovement.forEachMatchingUnique(UniqueType.DefensiveBonus, unit?.cache?.state ?: stateThisTile) { unique ->
+                bonus += unique.params[0].toFloat() / 100
+            }
+        }
+        return bonus
+    }
+
+    /** Viewer-safe defensive bonus for UI presentation, never leaking unseen improvements or pillaging in fog. */
+    @Readonly
+    fun getShownDefensiveBonus(viewingCiv: Civilization?, includeImprovementBonus: Boolean = true, unit: MapUnit? = null): Float {
+        if (isShownVisible(viewingCiv)) return getDefensiveBonus(includeImprovementBonus, unit)
+        var bonus = baseTerrainObject.defenceBonus
+        if (terrainFeatureObjects.isNotEmpty()) {
+            val otherTerrainBonus = terrainFeatureObjects.maxOf { it.defenceBonus }
+            if (otherTerrainBonus != 0f) bonus = otherTerrainBonus
+        }
+        if (naturalWonder != null) bonus += getNaturalWonder().defenceBonus
+        val tileImprovement = getShownTileImprovement(viewingCiv)
+        if (tileImprovement != null && includeImprovementBonus) {
+            val shownContext = GameContext(civInfo = viewingCiv, tile = this, unit = unit, viewerSafeFor = viewingCiv)
+            tileImprovement.forEachMatchingUnique(UniqueType.DefensiveBonus, shownContext) { unique ->
                 bonus += unique.params[0].toFloat() / 100
             }
         }
