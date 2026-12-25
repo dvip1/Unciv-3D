@@ -50,6 +50,7 @@ What to improve next in Unciv-3D. Written on 25 December 2026 as a draft: the or
 - [ ] New look for the construction list, queue and city stats, matching the world screen.
 - [ ] Make it clear why something can't be built, and what a building would bring.
 - [ ] Reorder the queue by dragging.
+- [ ] Queue a building behind one that it needs, for example a University behind a Library.
 
 *Done when:* a whole game can be managed without seeing the old city screen, and everything it could do still works.
 
@@ -73,6 +74,9 @@ Shared colors, panels and buttons come first, so that each screen after that is 
 - [ ] Greyed-out choices say what to do next. Example: on a forest tile early on, every improvement is grey, and it isn't obvious that researching Mining is the way forward. Offer "Research Mining" right there.
 - [ ] Better tooltips: where a number comes from, in one hover.
 - [ ] A short guided start for new players.
+- [ ] Orders for a group of units: move together, keep formation.
+- [ ] Show why other leaders like or hate you, and what led to a war.
+- [ ] Replay what the others did during their turn, on the 3D map ([proposed for Unciv](https://github.com/yairm210/Unciv/discussions/15951)).
 - [ ] Clearer end of turn: what still needs a decision, and jump to it.
 
 ## 4. Feel
@@ -105,13 +109,24 @@ Measure each change by letting AI players play many games against the old versio
 - [ ] Mods with their own units and nations, online multiplayer
 - [ ] A packaged download that runs without the source code
 
+## 7. Sea and trade (idea, optional rules)
+
+Each step should be fun without the next one, and the AI must be able to use it.
+
+1. Trade routes with caravans and cargo ships that are visible, earn good money and can be raided.
+2. A reason for navies: escorts, pirates, blockades, vulnerable transports. Then more kinds of ships.
+3. Things worth spending gold on, a market with changing prices.
+4. Banking: loans, interest, investments.
+5. Boats on rivers, as a project of its own.
+
 ## Suggested order
 
 1. City screen
 2. Shared look, then technology tree, pickers and diplomacy
 3. "Easier to understand", along with each screen
 4. Full late-game test and a packaged download
-5. AI, with its own plan
+5. Sea and trade, starting with trade routes
+6. AI, with its own plan
 
 ## Notes from playing
 
@@ -153,7 +168,32 @@ Researched on 25 December 2026, mostly on CivFanatics and Steam. Reddit could no
 
 ## What players dislike about Unciv
 
-Research is running.
+Researched on 25 December 2026, mostly from Unciv's GitHub issues and itch.io. Reddit could not be reached and Google Play only in excerpts. GitHub mostly shows what modders and people reporting bugs care about, so only the first few are well supported.
+
+| Complaint | Sources | In Unciv today | For this fork |
+|---|---|---|---|
+| Parts of Civ V are missing | [#4697](https://github.com/yairm210/Unciv/issues/4697) (most reactions of all issues) | Nearly complete for Gods & Kings | Leave to Unciv, and take over its updates |
+| The AI is weak at war | [#9085](https://github.com/yairm210/Unciv/issues/9085), [#16264](https://github.com/yairm210/Unciv/issues/16264) | Partly fixed; others call the AI well tuned | Section 5 |
+| Late game: too many units to move one by one | [#6522](https://github.com/yairm210/Unciv/issues/6522) | Automation and escorts, no orders for groups | Section 3 |
+| Slow turns on large maps | [#5435](https://github.com/yairm210/Unciv/issues/5435) | Already optimized a lot | Measure in the late-game test |
+| Diplomacy seems erratic, war right after peace | [#10809](https://github.com/yairm210/Unciv/issues/10809), [#11380](https://github.com/yairm210/Unciv/issues/11380) | Partly misleading messages | Show reasons, section 3 |
+| Trading with the AI is slow, no "what do you want for this?" | [#1925](https://github.com/yairm210/Unciv/issues/1925), [#9954](https://github.com/yairm210/Unciv/issues/9954) | Declined on principle | Could be an option here |
+| City screen and queue | [#3137](https://github.com/yairm210/Unciv/issues/3137), [#10477](https://github.com/yairm210/Unciv/issues/10477) | No dragging; a building can't be queued behind one it needs | Section 1 |
+| Feels like a phone app: big buttons, many clicks | [#2824](https://github.com/yairm210/Unciv/issues/2824), [#8304](https://github.com/yairm210/Unciv/issues/8304) | Partly | Section 2 |
+| Greyed-out buttons don't say why, confusing tutorial | [#7002](https://github.com/yairm210/Unciv/issues/7002) | A clear proposal was invited | Section 3 |
+| Automated workers walk into danger | [#10701](https://github.com/yairm210/Unciv/issues/10701) | Not planned | Section 5 |
+| Science wins most games between AIs | [#15448](https://github.com/yairm210/Unciv/issues/15448), [#12407](https://github.com/yairm210/Unciv/issues/12407) | Open to debate | Section 5 |
+| Multiplayer | [#8817](https://github.com/yairm210/Unciv/issues/8817), [#4178](https://github.com/yairm210/Unciv/issues/4178) | Weak, cheating is possible | Not now |
+
+**The three points above, in Unciv**
+
+- **Navy:** raised, but rarely. Without unique units there are about 12 warships and 36 land combat units. Transport ships were declined ([#14131](https://github.com/yairm210/Unciv/issues/14131)). The naval AI was improved in the last weeks. Civ V players say the same as those of Civ VI: ships matter little because there is no sea trade to fight over.
+- **Trade and banking:** nobody was found asking for banks or loans. "Trade routes" are only connections between a city and the capital that pay by themselves. One player finds gold too plentiful late in the game, so new income needs new things to spend it on. The mod [RekMOD](https://github.com/ravignir/RekMOD) has caravans and cargo ships: study it first.
+- **Boats on rivers:** a small wish of modders ([#3242](https://github.com/yairm210/Unciv/issues/3242)). Rivers run between tiles, so this needs either river tiles or units that travel along edges.
+
+So these three are ideas of our own rather than common requests. Unciv itself would probably point them to mods.
+
+**Praised, and not to be lost:** close to Civ V, free, small, runs on weak computers, many mods, frequent updates, simple and clear graphics. So 2D and low quality stay first-class.
 
 ## Open questions
 
