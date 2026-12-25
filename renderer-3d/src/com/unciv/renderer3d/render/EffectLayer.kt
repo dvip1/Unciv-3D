@@ -44,14 +44,26 @@ class EffectLayer : Disposable {
     private var mesh: Mesh? = null
     private var capacity = 0
 
+    /** Like [particles], but never worth a new frame */
+    private val ambient = ArrayList<Particle>()
+
     val isActive get() = particles.isNotEmpty()
-    val count get() = particles.size
-    val isVisible get() = isActive || passing.isNotEmpty()
+    val count get() = particles.size + ambient.size
+    val isVisible get() = isActive || ambient.isNotEmpty() || passing.isNotEmpty()
 
     fun add(particle: Particle) { if (particles.size < MAX_PARTICLES) particles += particle }
-    fun clear() { particles.clear(); passing = emptyList() }
+    /** For smoke that is there all the time */
+    fun addAmbient(particle: Particle) { if (ambient.size < MAX_AMBIENT) ambient += particle }
+    fun clearAmbient() { ambient.clear(); passing = emptyList() }
+    fun clear() { particles.clear(); clearAmbient() }
 
-    fun update(delta: Float) {
+    /** @param idleDelta For what was added by [addAmbient] */
+    fun update(delta: Float, idleDelta: Float = delta) {
+        move(particles, delta)
+        move(ambient, idleDelta)
+    }
+
+    private fun move(particles: ArrayList<Particle>, delta: Float) {
         if (particles.isEmpty()) return
         for (particle in particles) {
             particle.age += delta
@@ -67,7 +79,7 @@ class EffectLayer : Disposable {
 
     /** With [shader] bound, into a premultiplied target */
     fun draw(shader: ShaderProgram, camera: Camera) {
-        val visible = particles.filter { it.age > 0 } + passing
+        val visible = particles.filter { it.age > 0 } + ambient.filter { it.age > 0 } + passing
         if (visible.isEmpty()) return
         // Those behind first
         val forward = camera.direction
@@ -113,5 +125,6 @@ class EffectLayer : Disposable {
     private companion object {
         const val FLOATS = 12
         const val MAX_PARTICLES = 1500
+        const val MAX_AMBIENT = 700
     }
 }

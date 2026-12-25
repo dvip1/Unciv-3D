@@ -115,6 +115,8 @@ class GameSettings {
     /** Desktop only. Read by the launcher too, as it determines the kind of OpenGL context to request. */
     var worldMap3D = false
     var worldMap3DQuality = MapQuality3D.High
+    /** Idle movement, birds, smoke and water. Independent of [continuousRendering]. */
+    var animateWorldMap3D = true
     /** Also for those that can be seen as models */
     var showImprovementIcons3D = false
 

@@ -1,6 +1,7 @@
 package com.unciv.renderer3d.game
 
 import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Graphics
 import com.badlogic.gdx.math.Matrix4
 import com.badlogic.gdx.math.Vector3
 import com.badlogic.gdx.math.collision.Ray
@@ -32,6 +33,8 @@ import com.unciv.view.CombatantView
 import com.unciv.view.ForeignMapUnitView
 import com.unciv.view.MapUnitCombatantView
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -52,6 +55,9 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         override fun put(key: Any, parts: List<ChunkData>) = renderer.putChunk(key, parts)
         override fun remove(key: Any) = renderer.removeChunk(key)
     }, executor, workerCount * 2) { Gdx.graphics.requestRendering() }
+
+    private val timer = ScheduledThreadPoolExecutor(1) { task -> Thread(task, "Map3D frames").apply { isDaemon = true } }.apply { removeOnCancelPolicy = true }
+    private val pacer = FramePacer({ nanos, action -> timer.schedule(action, nanos, TimeUnit.NANOSECONDS) }) { Gdx.graphics.requestRendering() }
 
     /** Which game is seen through whose eyes */
     private var identity: String? = null
@@ -215,7 +221,11 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         }
     }
 
+    /** Nobody looks at a window that is minimized, and rarely at one in the background. Getting back the focus causes a frame by itself. */
+    private fun isWatched() = (Gdx.graphics as? Lwjgl3Graphics)?.window?.let { it.isFocused && !it.isIconified } ?: true
+
     override fun render() {
+        val start = System.nanoTime()
         renderer.quality = QualitySettings.of(UncivGame.Current.settings.worldMap3DQuality)
         nextField.poll(snapshot)?.let {
             field = it
@@ -226,22 +236,28 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         // Without continuous rendering there may have been a long pause
         // At most as much as for Scene2D, so its part of an attack stays in step with ours
         val delta = min(Gdx.graphics.deltaTime, 1 / 30f)
-        renderer.update(delta)
+        val isAnimated = UncivGame.Current.settings.animateWorldMap3D
+        // Its frames are farther apart
+        val idleDelta = if (isAnimated) min(Gdx.graphics.deltaTime, MAX_IDLE_DELTA) else delta
+        renderer.update(delta, idleDelta)
         for (i in doomed.indices.reversed()) {
             doomedFor[i] -= delta
             // The last time it is passed on, all of its figures fall
             if (doomedFor[i] <= 0 && doomed[i].health > 0) doomed[i] = doomed[i].copy(health = 0)
             else if (doomedFor[i] < -0.2f) { doomed.removeAt(i); doomedFor.removeAt(i) }
         }
-        renderer.units.idleTime = if (Gdx.graphics.isContinuousRendering) renderer.units.idleTime + delta else 0f
+        renderer.units.idleTime = if (isAnimated) renderer.units.idleTime + idleDelta else 0f
         val currentField = field
         renderer.units.update(if (doomed.isEmpty()) placedUnits else placedUnits.filter { unit -> doomed.none { it.id == unit.id } } + doomed, delta) { x, y -> currentField?.height(x, y) ?: DEFAULT_HEIGHT }
-        // Would wake up the GPU all the time
-        if (Gdx.graphics.isContinuousRendering) renderer.atmosphere.update(delta, snapshot, camera.targetX, camera.targetY, camera.targetZoom, ::getSurface)
+        if (isAnimated) renderer.atmosphere.update(idleDelta, snapshot, camera.targetX, camera.targetY, camera.targetZoom, ::getSurface)
         else renderer.atmosphere.clear()
         updateSounds()
         renderer.render(null, Gdx.graphics.backBufferWidth, Gdx.graphics.backBufferHeight)
-        if (scheduler.isBusy || renderer.isAnimating || heldFrames > 0) Gdx.graphics.requestRendering()
+        if (scheduler.isBusy || renderer.isAnimating || heldFrames > 0) {
+            pacer.stop()
+            Gdx.graphics.requestRendering()
+        } else if (isAnimated && isWatched()) pacer.next(System.nanoTime() - start)
+        else pacer.stop()
     }
 
     /** Only when something has changed, as frames are frequent and sounds are not */
@@ -295,12 +311,14 @@ class GameMapRenderer3D : WorldMapRenderer3D {
 
     override fun dispose() {
         executor.shutdownNow()
+        timer.shutdownNow()
         UncivGame.Current.musicController.worldAmbience.setLevels(emptyMap())
         renderer.dispose()
         shaders.dispose()
     }
 
     private companion object {
+        const val MAX_IDLE_DELTA = 0.1f
         const val DEFAULT_HEIGHT = 0.14f
         /** Attacking units move farther than their 2D images */
         const val LUNGE = 2.5f

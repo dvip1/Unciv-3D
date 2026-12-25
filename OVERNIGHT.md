@@ -1,5 +1,11 @@
 # Overnight work
 
+## Polish session
+
+**Status:** ACTIVE since 2026-12-25 07:02 IST, branch `claude/polish`
+
+- **1. Living map by default**: new setting "Animate the 3D map" (Options > Display), on by default and independent of "Continuous rendering". Idle movement, banners, gulls, smoke and water get about 30 frames per second, by time (`FramePacer`), while nothing else needs frames. Input, camera, moves and attacks still run at full rate. No frames without focus, when minimized, behind another screen, or with the setting off; the harness counts them.
+
 **Status:** FINISHED 2026-12-25 04:15 IST
 
 ## Morning report

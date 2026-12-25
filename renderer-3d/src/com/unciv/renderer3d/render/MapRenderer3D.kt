@@ -180,9 +180,10 @@ class MapRenderer3D(private val shaders: ShaderLibrary, quality: QualitySettings
         )
     }
 
-    fun update(delta: Float) {
-        time += delta
-        effects.update(delta)
+    /** @param idleDelta The same for water, clouds, birds and chimneys */
+    fun update(delta: Float, idleDelta: Float = delta) {
+        time += idleDelta
+        effects.update(delta, idleDelta)
         camera.update(delta)
     }
 

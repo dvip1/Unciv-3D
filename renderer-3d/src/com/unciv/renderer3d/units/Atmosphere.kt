@@ -60,11 +60,10 @@ class Atmosphere(private val effects: EffectLayer) {
         effects.passing = flocks.flatMap { wings(it) }
     }
 
-    /** No birds without movement */
+    /** Nothing of this without movement */
     fun clear() {
-        if (flocks.isEmpty() && effects.passing.isEmpty()) return
         flocks.clear()
-        effects.passing = emptyList()
+        effects.clearAmbient()
     }
 
     private fun tileAt(map: RenderMap, x: Float, y: Float): RenderTile? = HexGeometry.nearest(x, y).let { map.get(it.x, it.y) }
@@ -144,7 +143,7 @@ class Atmosphere(private val effects: EffectLayer) {
     private fun puff(at: Vector3, size: Float, endSize: Float, opacity: Float, color: Vector3) {
         // All smoke in the world drifts the same way as the clouds
         val lift = 0.075f + 0.02f * random.nextFloat()
-        effects.add(Particle(Kind.Cloud, at, Vector3(0.050f + 0.012f * random.nextFloat(), lift, -0.030f), color, opacity, 2.6f + random.nextFloat(), size, endSize * (0.8f + 0.4f * random.nextFloat()), drag = 0.85f, fadeIn = 0.35f))
+        effects.addAmbient(Particle(Kind.Cloud, at, Vector3(0.050f + 0.012f * random.nextFloat(), lift, -0.030f), color, opacity, 2.6f + random.nextFloat(), size, endSize * (0.8f + 0.4f * random.nextFloat()), drag = 0.85f, fadeIn = 0.35f))
     }
 
     companion object {

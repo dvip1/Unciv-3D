@@ -5,6 +5,7 @@ package com.unciv.renderer3d.dev
 
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.Input
+import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Graphics
 import com.badlogic.gdx.files.FileHandle
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.Pixmap
@@ -723,6 +724,7 @@ object GameHarness {
         }
         check("the attack was deadly", defender.isDestroyed)
         if (renderer == null) return
+        onGL { UncivGame.Current.settings.animateWorldMap3D = false }
         check("$mostFallen figures fell", mostFallen > 0)
         // Counted in frames, as these may take very long without a GPU
         val attacked = onGL { Gdx.graphics.frameId }
@@ -730,11 +732,48 @@ object GameHarness {
         val needed = onGL { Gdx.graphics.frameId } - attacked
         check("the animation ended after $needed more frames", needed < 300)
         Thread.sleep(3000)
+        val frames = countFrames(6)
+        check("$frames frames in 6 s without anything happening", frames <= 3)
+        checkIdleAnimation(renderer)
+    }
+
+    private fun countFrames(seconds: Int): Long {
         // Asking makes for a frame as well
         val before = onGL { Gdx.graphics.frameId }
-        Thread.sleep(6000)
-        val frames = onGL { Gdx.graphics.frameId } - before
-        check("$frames frames in 6 s without anything happening", frames <= 3)
+        Thread.sleep(seconds * 1000L)
+        return onGL { Gdx.graphics.frameId } - before
+    }
+
+    /** With the setting for it, there are frames all the time, but only as long as somebody sees them */
+    private fun checkIdleAnimation(renderer: MapRenderer3D) {
+        val window = (Gdx.graphics as Lwjgl3Graphics).window
+        /** Virtual screens have no window manager that could take the focus away */
+        fun focus(value: Boolean) = onGL { window.javaClass.getDeclaredField("focused").apply { isAccessible = true }.set(window, value) }
+        println("HARNESS window has the focus: ${onGL { window.isFocused }}")
+        focus(true)
+        onGL { UncivGame.Current.settings.animateWorldMap3D = true }
+        val started = onGL { renderer.units.idleTime }
+        val animated = countFrames(6)
+        check("$animated frames in 6 s of idle movement, at most 34 per second", animated in 6..204)
+        check("units move while idle", onGL { renderer.units.idleTime } > started + 0.3f)
+        focus(false)
+        Thread.sleep(300)
+        val unfocused = countFrames(4)
+        check("$unfocused frames in 4 s without the focus", unfocused <= 3)
+        focus(true)
+        onGL { UncivGame.Current.pushScreen { CityScreen(world.selectedGameView.getCityView(world.viewingCiv.getCapital()!!)) } }
+        Thread.sleep(3000)
+        val covered = countFrames(4)
+        check("$covered frames in 4 s behind another screen", covered <= 3)
+        onGL { UncivGame.Current.popScreen() }
+        Thread.sleep(1000)
+        val again = countFrames(3)
+        check("$again frames in 3 s after coming back", again >= 3)
+        onGL { UncivGame.Current.settings.animateWorldMap3D = false }
+        Thread.sleep(500)
+        val off = countFrames(3)
+        check("$off frames in 3 s after turning it off", off <= 3)
+        onGL { UncivGame.Current.settings.animateWorldMap3D = true }
     }
 
     /** Movement range, an enemy in reach, and arrows for past and planned moves */
