@@ -55,7 +55,7 @@ class Sandbox(private val options: SandboxOptions) : ApplicationAdapter() {
     ) + CityStyle.values().flatMap { style -> (1..CityLook.LARGEST).map { size -> View("city-${style.name}-$size", 1 + style.ordinal * 3, ShowcaseMap.CITY_ROW + size * 2, 0f) } } +
         (0 until 4).map { View("unique-$it", 2 + it % 2 * 4, ShowcaseMap.UNIQUE_ROW + it / 2 * 2, 0f) } + View("unique-4", 1, ShowcaseMap.UNIT_ROW + 4, 0f) + View("unique-5", 4, ShowcaseMap.UNIQUE_ROW + 3, 0f) + (0 until 8).map { View("world-$it", 1 + it * 3, ShowcaseMap.WONDER_ROW + 1, 0f) } +
         (0 until 12).map { View("region-$it", 1 + it % 4 * 6 + it / 4 % 2 * 3, ShowcaseMap.REGION_ROW + 1 + it / 4 * 2, 0f) } + (0 until 12).map { View("resource-$it", 2 + it % 4 * 6, ShowcaseMap.RESOURCE_ROW + it / 4 * 3, 0.03f) } +
-        View("fallout", 2, ShowcaseMap.REGION_ROW + 6, 0.08f) + View("cities", 10, 30, 0.45f)
+        (0 until 3).map { View("city-site-$it", 22, ShowcaseMap.CITY_ROW + 2 + it * 3, 0f) } + View("fallout", 2, ShowcaseMap.REGION_ROW + 6, 0.08f) + View("cities", 10, 30, 0.45f)
     else listOf(
         View("1-close", 7, 11, 0f),
         View("2-normal", 7, 9, 0.5f),

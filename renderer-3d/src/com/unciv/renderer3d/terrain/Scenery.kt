@@ -35,7 +35,7 @@ internal class FloatList(capacity: Int = 1024) {
 }
 
 /** Cells of the prop texture, see assets-src/make_textures.py */
-internal enum class Surface(val cell: Int) { Dirt(10), Road(16), Rail(17), Wheat(18), Crops(19), Soil(20), Wall(12) }
+internal enum class Surface(val cell: Int) { Dirt(10), Road(16), Rail(17), Wheat(18), Crops(19), Soil(20), Wall(12), Cobble(11), Pavement(5) }
 
 /**
  * Everything standing or lying on the ground of the tiles of one chunk.
@@ -70,7 +70,7 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
         isWorked = tile.improvement != null
         if (tile.wonder != null) return addWonder(hex, tile)
         if (tile.roads != 0) addRoads(hex, tile)
-        tile.city?.let { return addCity(hex, it) }
+        tile.city?.let { return addCity(hex, tile, it) }
         if (tile.improvement != null) ImprovementKit(hex, tile).build()
         else if (tile.resource != null) ImprovementKit(hex, tile).addWild(tile.resource)
         if (tile.fallout && !tile.biome.isWater) ImprovementKit(hex, tile).addFallout()
@@ -180,11 +180,11 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
         }
     }
 
-    private fun addCity(hex: HexCoord, city: CityLook) {
+    private fun addCity(hex: HexCoord, tile: RenderTile, city: CityLook) {
         val center = field.sample(HexGeometry.centerX(hex), HexGeometry.centerY(hex), sample)
         val level = center.height
         val fog = center.fog
-        addHarbour(hex, city, fog)
+        val harbour = addHarbour(hex, city, fog)
         // Reach out a bit beyond level ground
         fun isBuildable(x: Float, y: Float): Boolean {
             if (isTaken(x, y, CityPlan.WONDER_RADIUS * 0.8f)) return false
@@ -194,26 +194,100 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
                 ground != null && abs(ground.height - level) < 0.035f
             }
         }
-        for (building in CityPlan(city, ::isBuildable) { random(hex, 30000 + it) }.buildings) {
+        // Land in all directions, asked for quite often
+        val reach = FloatArray(REACH_STEPS) { i ->
+            val angle = i * 2 * PI.toFloat() / REACH_STEPS
+            (10..17).map { it * 0.05f }.firstOrNull { land(hex, it * cos(angle), it * sin(angle), 0.2f) == null } ?: 0.9f
+        }
+        fun reach(angle: Float): Float {
+            val at = Math.floorMod((angle / (2 * PI.toFloat()) * REACH_STEPS * 64).toInt(), REACH_STEPS * 64) / 64f
+            val i = at.toInt()
+            return reach[i] + (reach[(i + 1) % REACH_STEPS] - reach[i]) * (at - i)
+        }
+        val plan = CityPlan(city, CitySite((0 until 6).filter { tile.roadTo(it) != Road.None }.toSet(), harbour, { sway(hex, tile, it) }, ::isBuildable, ::reach)) { random(hex, 30000 + it) }
+        val roads = ArrayList(taken)
+        for (building in plan.buildings) {
             var height = level
+            val isTree = building.type <= PropType.Rock1
             if (building.outside) { // On whatever ground there is, avoiding rivers, coasts and roads
-                if (isTaken(building.x, building.y, 0.045f)) continue
+                if (roads.any { (it.dx - building.x) * (it.dx - building.x) + (it.dy - building.y) * (it.dy - building.y) < (it.radius + 0.025f) * (it.radius + 0.025f) }) continue
                 height = land(hex, building.x, building.y, 0.24f)?.height ?: continue
-                val isEven = (0 until 4).all { i -> land(hex, building.x + (i / 2 - 0.5f) * 0.1f, building.y + (i % 2 - 0.5f) * 0.1f, 0.2f)?.let { abs(it.height - height) < 0.035f } == true }
-                if (!isEven) continue
+                // Slopes are fine as long as nothing hangs in the air
+                for (i in 0 until 4) if (!isTree) {
+                    val corner = land(hex, building.x + (i / 2 - 0.5f) * 0.08f, building.y + (i % 2 - 0.5f) * 0.08f, 0.2f)?.height ?: -1f
+                    height = if (abs(corner - height) < 0.045f) min(corner, height) else -1f
+                }
+                if (height < 0) continue
                 height -= 0.004f
             }
-            put(building.type, hex, building.x, building.y, height, building.scale, -building.angle, 0.5f, fog)
+            if (isTree) {
+                val type = when (tile.biome) {
+                    Biome.Desert -> PropType.Palm
+                    Biome.Tundra, Biome.Snow -> PropType.Conifer0
+                    else -> building.type
+                }
+                put(type, hex, building.x, building.y, height - 0.004f, building.scale * if (type == PropType.Palm) 1.3f else 1f, building.angle, building.angle / 6.3f, fog)
+            } else {
+                taken += Spot(building.x, building.y, 0.04f)
+                put(building.type, hex, building.x, building.y, height, building.scale, -building.angle, 0.5f, fog)
+            }
+        }
+        addCityGround(hex, city, plan)
+        val kit = ImprovementKit(hex, tile)
+        if (tile.biome != Biome.Snow) for (garden in plan.gardens) kit.garden(garden, tile.biome == Biome.Desert || tile.biome == Biome.Tundra)
+    }
+
+    /** Trodden earth or pavement up to the outline of a city, a square in its middle, and the main streets */
+    private fun addCityGround(hex: HexCoord, city: CityLook, plan: CityPlan) {
+        val ancient = city.style == CityStyle.Ancient
+        area(hex, Surface.Dirt, 0.0035f, if (plan.isModern) 0.62f else 0.85f, true) { plan.groundRadius(it) * 1.16f }
+        if (plan.isModern) area(hex, Surface.Pavement, 0.0045f, 1f, false) { plan.groundRadius(it) * (1 + 0.02f * sin(it * 7)) }
+        val paved = if (ancient) Surface.Dirt else if (plan.isModern) Surface.Pavement else Surface.Cobble
+        area(hex, paved, 0.0060f, if (ancient) 1.12f else if (plan.isModern) 1.9f else 1f, ancient) { (0.165f + 0.012f * sin(it * 3 + 1) + 0.008f * sin(it * 5)) * if (ancient) 1.2f else 1f }
+        for ((i, line) in plan.streets.withIndex()) {
+            val isRoad = plan.streetEdges[i] !in plan.quietEdges
+            // Real roads continue, others end where the city does
+            val points = ArrayList<Float>()
+            for (k in 0 until line.size / 2) {
+                val x = line[k * 2]
+                val y = line[k * 2 + 1]
+                val limit = plan.groundRadius(atan2(y, x)) + if (isRoad) 0f else 0.05f
+                if (x * x + y * y > limit * limit || plan.wonders.any { (it.x - x) * (it.x - x) + (it.y - y) * (it.y - y) < 0.016f }) break
+                points += x; points += y
+            }
+            if (points.size >= 6) ribbon(hex, points.toFloatArray(), CityPlan.STREET_WIDTH, if (ancient) Surface.Road else if (plan.isModern) Surface.Pavement else Surface.Cobble, 0.0072f) { _, _ -> }
         }
     }
 
-    /** Where the sea is next to a city */
-    private fun addHarbour(hex: HexCoord, city: CityLook, fog: Float) {
-        if (city.size == 1) return
-        val direction = (0 until 6).firstOrNull { map.get(hex.x + HexGeometry.neighborX[it], hex.y + HexGeometry.neighborY[it])?.biome == Biome.Coast } ?: return
+    /** A flat piece of ground around the center of a tile, up to a distance by direction */
+    private fun area(hex: HexCoord, surface: Surface, lift: Float, shade: Float, isRagged: Boolean, radius: (Float) -> Float) {
+        val target = decals.getOrPut(fogged) { Decals() }
+        val first = target.count
+        val rings = 5
+        val sides = 32
+        for (ring in 0..rings) for (side in 0 until sides) {
+            val angle = side * 2 * PI.toFloat() / sides
+            val part = ring / rings.toFloat()
+            val x = part * radius(angle) * cos(angle)
+            val y = part * radius(angle) * sin(angle)
+            // One picture with ragged edges, or a repeating one
+            if (isRagged) vertex(target, hex, x, y, surface, 0.5f + 0.5f * part * cos(angle), 0.5f - 0.5f * part * sin(angle), shade = shade, lift = lift)
+            else vertex(target, hex, x, y, surface, fold(x / 0.34f + 8), fold(y / 0.34f + 8), shade = shade, lift = lift)
+        }
+        for (ring in 0 until rings) for (side in 0 until sides) {
+            val next = (side + 1) % sides
+            quad(target, first + (ring + 1) * sides + side, first + (ring + 1) * sides + next, first + ring * sides + side, first + ring * sides + next)
+        }
+    }
+
+    /** Where the sea is next to a city
+     *  @return Which edge that is, for a street to it */
+    private fun addHarbour(hex: HexCoord, city: CityLook, fog: Float): Int? {
+        val direction = (0 until 6).firstOrNull { map.get(hex.x + HexGeometry.neighborX[it], hex.y + HexGeometry.neighborY[it])?.biome == Biome.Coast } ?: return null
+        if (city.size == 1) return direction
         val towardsX = HexGeometry.centerX(HexGeometry.neighborX[direction], HexGeometry.neighborY[direction]) / HexGeometry.SQRT3
         val towardsY = HexGeometry.centerY(HexGeometry.neighborX[direction], HexGeometry.neighborY[direction]) / HexGeometry.SQRT3
-        val shore = (60..115).map { it / 100f }.firstOrNull { field.height(HexGeometry.centerX(hex) + towardsX * it, HexGeometry.centerY(hex) + towardsY * it) < 0.01f } ?: return
+        val shore = (60..115).map { it / 100f }.firstOrNull { field.height(HexGeometry.centerX(hex) + towardsX * it, HexGeometry.centerY(hex) + towardsY * it) < 0.01f } ?: return direction
         val angle = atan2(towardsY, towardsX) + PI.toFloat() / 2
         fun put(type: PropType, along: Float, out: Float, height: Float, turn: Float = 0f) =
             put(type, hex, towardsX * (shore + out) - towardsY * along, towardsY * (shore + out) + towardsX * along, height, 1f, -(angle + turn), 0.5f, fog)
@@ -231,6 +305,7 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
             taken += Spot(x, y, 0.06f)
         }
         taken += Spot(towardsX * (shore - 0.05f), towardsY * (shore - 0.05f), 0.08f)
+        return direction
     }
 
     private fun addWonder(hex: HexCoord, tile: RenderTile) {
@@ -321,40 +396,17 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
                 road(hex, tile, arm, edgeX(arm), edgeY(arm), midX, midY, midX + tangentX * 0.22f, midY + tangentY * 0.22f, kind(tile.roadTo(arm)))
             }
         } else for (arm in arms) {
-            val sway = (random(hex, 60000 + arm) - 0.5f) * 0.22f
+            val sway = sway(hex, tile, arm)
             road(hex, tile, arm, edgeX(arm), edgeY(arm), 0f, 0f, edgeX(arm) * 0.45f - edgeY(arm) * sway, edgeY(arm) * 0.45f + edgeX(arm) * sway, kind(tile.roadTo(arm)))
         }
     }
 
+    /** Straight where units stand before a city */
+    private fun sway(hex: HexCoord, tile: RenderTile, arm: Int) = if (tile.settlement && arm == 2) 0f else (random(hex, 60000 + arm) - 0.5f) * 0.22f
+
     /** A cubic curve from the edge, which it leaves at a right angle, to a point within */
     private fun road(hex: HexCoord, tile: RenderTile, arm: Int, x0: Float, y0: Float, x1: Float, y1: Float, controlX: Float, controlY: Float, surface: Surface) {
-        val steps = 14
-        val xs = FloatArray(steps + 1)
-        val ys = FloatArray(steps + 1)
-        for (i in 0..steps) {
-            val t = i / steps.toFloat()
-            val u = 1 - t
-            val a = u * u * u; val b = 3 * u * u * t; val c = 3 * u * t * t; val d = t * t * t
-            xs[i] = a * x0 + b * x0 * 0.68f + c * controlX + d * x1
-            ys[i] = a * y0 + b * y0 * 0.68f + c * controlY + d * y1
-        }
-        val target = decals.getOrPut(fogged) { Decals() }
-        val first = target.count
-        var length = 0f
-        var rows = 0
-        for (i in 0..steps) {
-            val before = max(i - 1, 0)
-            val after = min(i + 1, steps)
-            var alongX = xs[after] - xs[before]
-            var alongY = ys[after] - ys[before]
-            val norm = sqrt(alongX * alongX + alongY * alongY)
-            alongX /= norm; alongY /= norm
-            if (i > 0) length += sqrt((xs[i] - xs[i - 1]) * (xs[i] - xs[i - 1]) + (ys[i] - ys[i - 1]) * (ys[i] - ys[i - 1]))
-            taken += Spot(xs[i], ys[i], ROAD_WIDTH * 0.75f)
-            for (side in -1..1) vertex(target, hex, xs[i] - alongY * side * ROAD_WIDTH, ys[i] + alongX * side * ROAD_WIDTH, surface, (side + 1) / 2f, fold(length / 0.24f), BRIDGE_HEIGHT)
-            rows++
-        }
-        for (row in 0 until rows - 1) for (side in 0..1) quad(target, first + row * 3 + side, first + row * 3 + side + 1, first + row * 3 + side + 3, first + row * 3 + side + 4)
+        ribbon(hex, CityPlan.curve(x0, y0, x1, y1, controlX, controlY), ROAD_WIDTH, surface) { x, y -> taken += Spot(x, y, ROAD_WIDTH * 0.75f) }
         // Each edge belongs to the tile above it, so there is one bridge per crossing
         val river = when (arm) { 1 -> tile.hasBottomRightRiver; 2 -> tile.hasBottomRiver; 3 -> tile.hasBottomLeftRiver; else -> false }
         if (!river) return
@@ -365,16 +417,40 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
         put(PropType.Bridge, hex, x0 * (1 + crossing * 0.035f), y0 * (1 + crossing * 0.035f), BRIDGE_HEIGHT, 1f, -atan2(y0 / norm, x0 / norm))
     }
 
+    /** @param points x and y alternating
+     *  @param lift Above the ground
+     *  @param visit Called for all points */
+    private fun ribbon(hex: HexCoord, points: FloatArray, width: Float, surface: Surface, lift: Float = 0.005f, visit: (Float, Float) -> Unit) {
+        val target = decals.getOrPut(fogged) { Decals() }
+        val first = target.count
+        val steps = points.size / 2 - 1
+        fun x(i: Int) = points[i * 2]
+        fun y(i: Int) = points[i * 2 + 1]
+        var length = 0f
+        for (i in 0..steps) {
+            val before = max(i - 1, 0)
+            val after = min(i + 1, steps)
+            var alongX = x(after) - x(before)
+            var alongY = y(after) - y(before)
+            val norm = max(sqrt(alongX * alongX + alongY * alongY), 1e-5f)
+            alongX /= norm; alongY /= norm
+            if (i > 0) length += sqrt((x(i) - x(i - 1)) * (x(i) - x(i - 1)) + (y(i) - y(i - 1)) * (y(i) - y(i - 1)))
+            visit(x(i), y(i))
+            for (side in -1..1) vertex(target, hex, x(i) - alongY * side * width, y(i) + alongX * side * width, surface, (side + 1) / 2f, fold(length / 0.24f), BRIDGE_HEIGHT, lift = lift)
+        }
+        for (row in 0 until steps) for (side in 0..1) quad(target, first + row * 3 + side, first + row * 3 + side + 1, first + row * 3 + side + 3, first + row * 3 + side + 4)
+    }
+
     /** Continues mirrored beyond 0..1, as the texture is part of an atlas */
     private fun fold(t: Float): Float = abs(Math.floorMod((t * 4096).toInt(), 8192) / 4096f - 1)
 
-    private fun vertex(target: Decals, hex: HexCoord, dx: Float, dy: Float, surface: Surface, u: Float, v: Float, minHeight: Float = -1f, shade: Float = 1f) {
+    private fun vertex(target: Decals, hex: HexCoord, dx: Float, dy: Float, surface: Surface, u: Float, v: Float, minHeight: Float = -1f, shade: Float = 1f, lift: Float = 0.005f) {
         val x = HexGeometry.centerX(hex) + dx
         val y = HexGeometry.centerY(hex) + dy
         field.normal(x, y, normal)
         val color = colors.getValue(surface)
         target.vertices.run {
-            add(x); add(max(field.height(x, y), minHeight) + 0.005f); add(-y)
+            add(x); add(max(field.height(x, y), minHeight) + lift); add(-y)
             add(normal[0]); add(normal[1]); add(normal[2])
             add((surface.cell % 4 + 0.02f + 0.96f * u) / 4); add((surface.cell / 4 + 0.02f + 0.96f * v) / 6)
             add(ChunkMesher.pack(sqrt(color[0] * shade), sqrt(color[1] * shade), sqrt(color[2] * shade), 0f))
@@ -561,7 +637,14 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
             }
         }
 
-        private fun plot(u0: Float, v0: Float, width: Float, depth: Float, turn: Float, surface: Surface, shade: Float) {
+        fun garden(garden: CityPlan.Garden, isDry: Boolean) {
+            val c = cos(garden.angle)
+            val s = sin(garden.angle)
+            val kinds = if (isDry) listOf(Surface.Wheat, Surface.Soil) else listOf(Surface.Crops, Surface.Wheat, Surface.Crops, Surface.Soil)
+            plot(garden.x * c + garden.y * s, -garden.x * s + garden.y * c, garden.width, garden.depth, garden.angle, kinds[(garden.kind * kinds.size).toInt().coerceAtMost(kinds.size - 1)], 0.8f + 0.4f * (garden.kind * 7 % 1f), 0.012f)
+        }
+
+        private fun plot(u0: Float, v0: Float, width: Float, depth: Float, turn: Float, surface: Surface, shade: Float, margin: Float = 0.045f) {
             val columns = 7
             val rows = 5
             val c = cos(turn)
@@ -571,7 +654,7 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
             val cells = (0 until rows * columns).filter {
                 val dx = x(it % columns + 0.5f, it / columns + 0.5f)
                 val dy = y(it % columns + 0.5f, it / columns + 0.5f)
-                HexGeometry.nearest(dx * 1.05f, dy * 1.05f) == HexCoord.Zero && !isTaken(dx, dy, 0.045f) && land(hex, dx, dy, 0.21f) != null
+                HexGeometry.nearest(dx * 1.05f, dy * 1.05f) == HexCoord.Zero && !isTaken(dx, dy, margin) && land(hex, dx, dy, 0.21f) != null
             }
             // Slivers look like litter
             if (cells.size < rows * columns / 4) return
@@ -760,12 +843,14 @@ internal class Scenery(private val map: RenderMap, private val field: TerrainFie
 
     private companion object {
         const val ROAD_WIDTH = 0.075f
+        const val REACH_STEPS = 48
         const val BRIDGE_HEIGHT = 0.085f
         const val TERRACE_BASE = 0.12f
         const val TERRACE_STEP = 0.055f
         val colors = mapOf(
             Surface.Dirt to floatArrayOf(0.40f, 0.31f, 0.21f), Surface.Road to floatArrayOf(0.36f, 0.265f, 0.165f), Surface.Rail to floatArrayOf(0.46f, 0.41f, 0.35f),
-            Surface.Wheat to floatArrayOf(0.44f, 0.325f, 0.11f), Surface.Crops to floatArrayOf(0.135f, 0.20f, 0.05f), Surface.Soil to floatArrayOf(0.27f, 0.19f, 0.115f), Surface.Wall to floatArrayOf(0.40f, 0.35f, 0.27f)
+            Surface.Wheat to floatArrayOf(0.44f, 0.325f, 0.11f), Surface.Crops to floatArrayOf(0.135f, 0.20f, 0.05f), Surface.Soil to floatArrayOf(0.27f, 0.19f, 0.115f), Surface.Wall to floatArrayOf(0.40f, 0.35f, 0.27f),
+            Surface.Cobble to floatArrayOf(0.48f, 0.43f, 0.35f), Surface.Pavement to floatArrayOf(0.17f, 0.165f, 0.15f)
         )
         val herds = mapOf(Resource.Cattle to listOf(PropType.Cow), Resource.Sheep to listOf(PropType.Sheep), Resource.Horses to listOf(PropType.Horse, PropType.Horse, PropType.WhiteHorse), Resource.Deer to listOf(PropType.Deer),
             Resource.Bison to listOf(PropType.Bison), Resource.Ivory to listOf(PropType.Elephant), Resource.Furs to listOf(PropType.Fox))

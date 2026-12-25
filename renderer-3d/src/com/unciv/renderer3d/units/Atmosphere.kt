@@ -9,6 +9,7 @@ import com.unciv.renderer3d.map.RenderTile
 import com.unciv.renderer3d.render.EffectLayer
 import com.unciv.renderer3d.render.EffectLayer.Kind
 import com.unciv.renderer3d.render.EffectLayer.Particle
+import com.unciv.renderer3d.terrain.CityPlan
 import java.util.Random
 import kotlin.math.PI
 import kotlin.math.abs
@@ -124,8 +125,8 @@ class Atmosphere(private val effects: EffectLayer) {
                 val modern = city.style == CityStyle.Modern
                 if (city.size >= (if (modern) 3 else 2) && city.wonders.isEmpty()) {
                     // As in CityPlan and make_cities.py
-                    val stackX = cityX + (if (modern) -0.24f else 0.24f) - 0.082f
-                    val stackY = cityY + (if (modern) 0.36f else 0.24f) + 0.022f
+                    val stackX = cityX + CityPlan.specialX(if (modern) 1 else 0) - 0.082f
+                    val stackY = cityY + CityPlan.specialY(if (modern) 1 else 0) + 0.022f
                     puff(Vector3(stackX, heightAt(cityX, cityY) + 0.225f, -stackY), 0.020f, 0.13f, if (modern) 0.22f else 0.34f, SOOT)
                 }
                 if (modern) continue

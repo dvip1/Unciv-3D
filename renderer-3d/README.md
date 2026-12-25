@@ -38,7 +38,8 @@ Sandbox options: `--columns=66 --rows=42 --wrap` (larger, wrapping map), `--qual
 
 - Models: made by `make_models.py` (Blender 5.3). Occlusion is baked into vertex colors; `_lod1` is the version for far away.
 - Cities: `make_cities.py` makes the buildings by era, `CityPlan` decides what stands where. Size (4 steps by population), era of the owner and
-  walls come from `CityLook`, which only holds what the 2D map shows of any known city. Lots decide for themselves, so growing only adds.
+  walls come from `CityLook`, which only holds what the 2D map shows of any known city. All lots
+  are laid out for the largest size, so growing only adds. `Scenery` gives it the surroundings (`CitySite`) and paints ground, streets and gardens. Walls are made of parts.
 - Cities outside of Europe look different from the classical to the renaissance era: `make_styles.py`, `Culture`, and the nations in `MapSnapshot`. Mods can set `style` of a nation to one of those.
 - Resources: `make_resources.py`, placed by `Scenery`. Only those the player has the technology for ever enter the snapshot.
 - Fallout: the weights of the biomes in the terrain vertices then add up to less than 1, which the shader takes for ash.

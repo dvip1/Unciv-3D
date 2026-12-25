@@ -7,6 +7,7 @@
 - **1. Living map by default**: new setting "Animate the 3D map" (Options > Display), on by default and independent of "Continuous rendering". Idle movement, banners, gulls, smoke and water get about 30 frames per second, by time (`FramePacer`), while nothing else needs frames. Input, camera, moves and attacks still run at full rate. No frames without focus, when minimized, behind another screen, or with the setting off; the harness counts them.
 
 **Status:** FINISHED 2026-12-25 04:15 IST
+- **2. Less uniform cities**: every city has an outline of its own, main streets that meet its roads and harbour, a paved square in the middle, houses of different sizes along winding lanes (modern ones: a grid that lies differently in every city, with suburbs), and gardens, small fields and trees around. Walls consist of parts now, so they follow the outline and have gates where the main streets are, and make way for wonders. All lots are laid out for the largest size, so growing only adds. Coast, rivers and slopes limit the outline. Pictures: `docs/polish/cities.jpg`. Tests: closed walls, clear streets, outlines that are no circles, houses stay when a town grows. At most 36,000 triangles per city (limit in the test: 48,000).
 
 ## Morning report
 

@@ -63,6 +63,12 @@ class ShowcaseMap : RenderMap {
         for (row in CITY_ROW until CITY_ROW + 10) for (column in 0 until COLUMNS) set(column, row, RenderTile(if (row == CITY_ROW + 9) Biome.Coast else Biome.Grass))
         for (style in CityStyle.values()) for (size in 1..CityLook.LARGEST)
             set(1 + style.ordinal * 3, CITY_ROW + size * 2, RenderTile(Biome.Grass, city = CityLook(size, style, walls = size == 2 || size == 4)))
+        // Cities that have to fit in: on a hill with roads, between rivers, and at a corner of the coast
+        val everywhere = RenderTile.packRoads { if (it % 2 == 0) Road.Road else Road.None }
+        set(22, CITY_ROW + 2, RenderTile(Biome.Plains, Relief.Hill, roads = everywhere, city = CityLook(3, CityStyle.Medieval)))
+        set(22, CITY_ROW + 5, RenderTile(Biome.Grass, hasBottomRiver = true, hasBottomRightRiver = true, roads = RenderTile.packRoads { if (it == 1 || it == 4) Road.Road else Road.None }, city = CityLook(4, CityStyle.Classical, true)))
+        set(22, CITY_ROW + 8, RenderTile(Biome.Grass, roads = RenderTile.packRoads { if (it == 5) Road.Railroad else Road.None }, city = CityLook(4, CityStyle.Industrial)))
+        set(23, CITY_ROW + 8, RenderTile(Biome.Coast))
         for (row in WONDER_ROW until WONDER_ROW + 5) for (column in 0 until COLUMNS) set(column, row, RenderTile(Biome.Grass))
         for ((i, wonders) in WorldWonder.values().toList().chunked(5).withIndex())
             set(1 + i % 8 * 3, WONDER_ROW + 1, RenderTile(Biome.Grass, city = CityLook(1 + i % 4, CityStyle.values()[(i * 6 / 7).coerceAtMost(6)], walls = i % 3 == 1, wonders = wonders)))

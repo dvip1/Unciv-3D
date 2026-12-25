@@ -150,26 +150,24 @@ def great_hall():
     for i in range(7): a = i * .9; b.box(T(math.cos(a) * .013, -.108 + math.sin(a) * .012, .020), .006, .006, .005, ROCK, STONE_COLOR)
     return b
 
-def palisade(radius, count):
-    b = Build(6); wood = (.40, .30, .20, 0)
-    if SIMPLE: count //= 4
-    thick = .0175 if not SIMPLE else 2 * math.pi * radius / count
-    gates = [math.radians(a) for a in (-90, 35, 155)]
-    def off(a): return min(abs((a - g + math.pi) % (2 * math.pi) - math.pi) for g in gates)
+# Walls consist of parts along x with the outside towards -y, which CityPlan puts together. Their length is PART.
+PART = .088
+
+def palisade_part():
+    b = Build(6); wood = (.40, .30, .20, 0); count = 2 if SIMPLE else 5; thick = PART / count
     for k in range(count):
-        a = 2 * math.pi * k / count
-        if off(a) < .052 / radius: continue
-        h = .050 + b.rnd.uniform(-.004, .006); m = R(math.degrees(a)) @ T(radius, 0, -.015) @ R(b.rnd.uniform(-12, 12))
-        b.box(m, .013, thick, h + .015, BARK, shade(wood, b.rnd.uniform(.8, 1.15)), top=False)
-        b.box(m @ T(0, 0, h + .015), .013, thick, .010, BARK, wood, taper=.15, top=False)
-    for g in gates:
-        for s in (-1, 1):
-            m = R(math.degrees(g)) @ T(radius, s * .050, 0)
-            for x in (-1, 1):
-                for y in (-1, 1): b.box(m @ T(x * .014, y * .012, -.01), .006, .006, .092, PLANKS, BEAM)
-            b.box(m @ T(0, 0, .058), .038, .034, .016, PLANKS, wood); pitched(b, m @ T(0, 0, .02), .038, .034, .062, .024, THATCH, STRAW[1], PLANKS, BEAM, .006, .006)
-        b.box(R(math.degrees(g)) @ T(radius, 0, .062), .008, .070, .007, PLANKS, BEAM)
+        h = .050 + b.rnd.uniform(-.004, .006); m = T((k - (count - 1) / 2) * thick, 0, -.03) @ R(90 + b.rnd.uniform(-12, 12))
+        b.box(m, .013, thick, h + .03, BARK, shade(wood, b.rnd.uniform(.8, 1.15)), top=False); b.box(m @ T(0, 0, h + .03), .013, thick, .010, BARK, wood, taper=.15, top=False)
     b.occlude(.78, .12, 32); return b
+
+def palisade_gate():
+    b = Build(7); wood = (.40, .30, .20, 0)
+    for s in (-1, 1):
+        m = R(-90) @ T(0, s * .050, 0)
+        for x in (-1, 1):
+            for y in (-1, 1): b.box(m @ T(x * .014, y * .012, -.03), .006, .006, .112, PLANKS, BEAM)
+        b.box(m @ T(0, 0, .058), .038, .034, .016, PLANKS, wood); pitched(b, m @ T(0, 0, .02), .038, .034, .062, .024, THATCH, STRAW[1], PLANKS, BEAM, .006, .006)
+    b.box(R(-90) @ T(0, 0, .062), .008, .070, .007, PLANKS, BEAM); b.occlude(.78, .12, 32); return b
 
 # ---------------------------------------------------------------- medieval
 
@@ -472,70 +470,37 @@ def biodome():
 
 # ---------------------------------------------------------------- shared
 
-def ground(radius, kind):
-    """Streets and squares. Flat, as cities stand on level ground."""
-    b = Build(70)
-    if kind != 'grid':
-        dirt = (.33, .26, .17, 0) if kind == 'cobble' else (.31, .235, .15, 0); b.disc((0, 0, .004), radius * 1.20, 28, DIRT, dirt)
-        if kind == 'cobble': b.disc((0, 0, .006), .19, 18, COBBLE, (.50, .45, .37, 0))
-        else: b.disc((0, 0, .006), .19, 18, DIRT, (.40, .31, .20, 0))
-        for g in (-90, 35, 155):
-            m = R(g); n = max(int((radius + .06 - .15) / .1 + .5), 1); step = (radius + .06 - .15) / n
-            for i in range(n):
-                x0 = .15 + i * step; q = [m @ Vector(p) for p in ((x0, -.026, .0075), (x0 + step, -.026, .0075), (x0 + step, .026, .0075), (x0, .026, .0075))]
-                if kind == 'cobble': b.wall(q, COBBLE, (.48, .43, .35, 0), .15)
-                else: b.wall(q, DIRT, (.42, .33, .22, 0), .4)
-        return b
-    b.disc((0, 0, .004), radius * 1.20, 28, DIRT, (.20, .20, .14, 0)); b.disc((0, 0, .0052), radius * 1.04, 40, PLASTER, (.175, .17, .155, 0)); asphalt, line = (.080, .079, .078, 0), (.62, .60, .52, 0); W = .0095
-    n = int(radius / .12) + 1
-    for i in range(-n, n + 1):
-        x = i * .12; reach = radius ** 2 - x * x
-        if reach <= .01: continue
-        reach = math.sqrt(reach)
-        for m in (Matrix.Identity(4), R(90)):
-            for lo, hi in (((-reach, -.115), (.115, reach)) if i == 0 else ((-reach, reach),)):
-                k = max(round((hi - lo) / .12), 1)
-                for j in range(k):
-                    y0, y1 = lo + (hi - lo) * j / k, lo + (hi - lo) * (j + 1) / k; z = .0070 if m[0][0] == 1 else .0074
-                    b.wall([m @ Vector(p) for p in ((x - W, y0, z), (x + W, y0, z), (x + W, y1, z), (x - W, y1, z))], PLASTER, asphalt)
-                    if i % 2 == 0: b.wall([m @ Vector(p) for p in ((x - .0008, y0 + .03, z + .0008), (x + .0008, y0 + .03, z + .0008), (x + .0008, y1 - .03, z + .0008), (x - .0008, y1 - .03, z + .0008))], WHITE, line)
-    return b
-
-def walls(radius, n):
-    b = Build(12); gates = [math.radians(a) for a in (-90, 35, 155)]
-    def ring(k): return Vector((math.cos(2 * math.pi * k / n), math.sin(2 * math.pi * k / n), 0)) * radius
-    def near(angle, width): return any(abs((angle - g + math.pi) % (2 * math.pi) - math.pi) < width for g in gates)
-    for k in range(n):
-        p, q = ring(k), ring(k + 1); mid = (p + q) / 2; angle = math.atan2(mid.y, mid.x); length = (q - p).length; m = Matrix.Translation(mid) @ Matrix.Rotation(angle + math.pi / 2, 4, 'Z')
-        if not near(angle, math.pi / n):
-            b.box(m @ T(0, 0, -.015), length + .006, .022, .085, STONE, STONE_COLOR, .16)
-            for i in range(5): b.box(m @ T((i / 4 - .5) * length * .86, -.008, .070), .014, .007, .011, STONE, STONE_COLOR)
-        if k % 2 == 0 and not near(2 * math.pi * k / n, .07 / radius):
-            b.tube([p - UP * .015, p + UP * .098, p + UP * .100, p + UP * .112], [.027, .025, .030, .030], 9, STONE, STONE_COLOR); b.cone(p + UP * .112, .035, .046, 9, TILES, opaque(b.rnd.choice(CLAY)))
-    for g in gates:
-        k = R(math.degrees(g))
-        for s in (-1, 1):
-            m = k @ T(radius, s * .048, -.015); b.box(m, .050, .042, .130, MASONRY, STONE_COLOR)
-            for x in (-1, 1):
-                for y in (-1, 1): b.box(m @ T(x * .018, y * .015, .130), .012, .010, .012, MASONRY, STONE_COLOR)
-        b.box(k @ T(radius, 0, .058), .036, .058, .034, MASONRY, STONE_COLOR)
+def wall_part():
+    b = Build(12); b.box(T(0, 0, -.03), PART + .006, .022, .100, STONE, STONE_COLOR, .16)
+    for i in range(3): b.box(T((i - 1) * PART / 3, -.008, .070), .014, .007, .011, STONE, STONE_COLOR)
     b.occlude(.78, .13, 32); return b
 
-def bastions(radius, n):
+def wall_tower():
+    b = Build(13); p = Vector((0, 0, 0)); b.tube([p - UP * .03, p + UP * .098, p + UP * .100, p + UP * .112], [.027, .025, .030, .030], 9, STONE, STONE_COLOR); b.cone(p + UP * .112, .035, .046, 9, TILES, opaque(CLAY[1])); b.occlude(.78, .13, 32); return b
+
+def wall_gate():
+    b = Build(14); k = R(-90)
+    for s in (-1, 1):
+        m = k @ T(0, s * .048, -.03); b.box(m, .050, .042, .145, MASONRY, STONE_COLOR)
+        for x in (-1, 1):
+            for y in (-1, 1): b.box(m @ T(x * .018, y * .015, .145), .012, .010, .012, MASONRY, STONE_COLOR)
+    b.box(k @ T(0, 0, .058), .036, .058, .034, MASONRY, STONE_COLOR); b.occlude(.78, .13, 32); return b
+
+BASTION, TURF = (.47, .44, .38, 0), (.070, .105, .030, 0)
+
+def bastion_part():
     """Low earth walls faced with stone, against cannons"""
-    b = Build(13); gates = (-90, 35, 155); s = (.47, .44, .38, 0); top = (.070, .105, .030, 0)
-    def off(angle): return min(abs((angle - g + 180) % 360 - 180) for g in gates)
-    for k in range(n):
-        a = 360 * (k + .5) / n; length = 2 * radius * math.sin(math.pi / n)
-        if off(a) > 180 / n: m = R(a + 90) @ T(0, -radius, -.015); b.box(m, length + .010, .050, .057, STONE, s, .16, .985, False); b.box(m @ T(0, 0, .057), length + .010, .034, .003, WHITE, top)
-        c = 360 * k / n
-        if k % 3 == 0 and off(c) > 30 / radius * .13:  # pointed
-            p = [R(c) @ T(radius, 0, 0) @ Vector((x, y, 0)) for x, y in ((-.034, -.058), (.012, -.052), (.052, 0), (.012, .052), (-.034, .058))]
-            for i in range(5): j = (i + 1) % 5; b.wall([p[i] - UP * .015, p[j] - UP * .015, p[j] * .992 + UP * .050, p[i] * .992 + UP * .050], STONE, s, .16)
-            b.face([q * .992 + UP * .050 for q in p], [(.5, .5)] * 5, WHITE, top)
-            g = R(c) @ T(radius, 0, .050); b.box(g @ T(-.012, 0, 0), .024, .020, .010, MASONRY, s); b.tube([g @ Vector((0, 0, .008)), g @ Vector((.030, 0, .010))], [.004, .003], 6, METAL, IRON)
-    for g in gates:
-        for y in (-1, 1): b.box(R(g) @ T(radius, y * .046, -.015), .060, .040, .078, MASONRY, s); b.box(R(g) @ T(radius, y * .046, .063), .066, .046, .006, MASONRY, shade(s, 1.15))
+    b = Build(15); b.box(T(0, 0, -.03), PART + .010, .050, .072, STONE, BASTION, .16, .985, False); b.box(T(0, 0, .042), PART + .010, .034, .003, WHITE, TURF); b.occlude(.78, .13, 32); return b
+
+def bastion_point():
+    b = Build(16); g = R(-90); p = [g @ Vector((x, y, 0)) for x, y in ((-.034, -.058), (.012, -.052), (.052, 0), (.012, .052), (-.034, .058))]
+    for i in range(5): j = (i + 1) % 5; b.wall([p[i] - UP * .03, p[j] - UP * .03, p[j] * .992 + UP * .050, p[i] * .992 + UP * .050], STONE, BASTION, .16)
+    b.face([q * .992 + UP * .050 for q in p], [(.5, .5)] * 5, WHITE, TURF); g = g @ T(0, 0, .050)
+    b.box(g @ T(-.012, 0, 0), .024, .020, .010, MASONRY, BASTION); b.tube([g @ Vector((0, 0, .008)), g @ Vector((.030, 0, .010))], [.004, .003], 6, METAL, IRON); b.occlude(.78, .13, 32); return b
+
+def bastion_gate():
+    b = Build(17)
+    for y in (-1, 1): b.box(R(-90) @ T(0, y * .046, -.03), .060, .040, .093, MASONRY, BASTION); b.box(R(-90) @ T(0, y * .046, .063), .066, .046, .006, MASONRY, shade(BASTION, 1.15))
     b.occlude(.78, .13, 32); return b
 
 def jetty():
@@ -586,15 +551,14 @@ def single_house(seed):
 
 def everything():
     I = Matrix.Identity(4)
-    return dict(        hut=made(hut_pair), long_hut=made(long_hut), mud_house=made(mud_house), raised_store=made(raised_store), great_hall=made(great_hall), palisade0=palisade(.455, 128), palisade1=palisade(.575, 164),
+    return dict(        hut=made(hut_pair), long_hut=made(long_hut), mud_house=made(mud_house), raised_store=made(raised_store), great_hall=made(great_hall), palisade_part=palisade_part(), palisade_gate=palisade_gate(),
         house0=single_house(200), house1=single_house(201), house2=single_house(202), temple=made(temple, I, seed=1), amphitheatre=made(amphitheatre, I, seed=2),
         timbered0=made(timbered, 10, .044, .072, .026, .024), timbered1=made(timbered, 11, .040, .056, .024, .024, 2), timbered2=made(timbered, 14, .052, .080, .028, .026, 1, opaque(CLAY[3])), church=made(church), keep=made(keep),
         townhouse0=made(townhouse, 32, .056, .078, 3, PASTEL[0], True), townhouse1=made(townhouse, 33, .050, .072, 3, PASTEL[1], False), townhouse2=made(townhouse, 34, .062, .070, 2, PASTEL[2], True), townhouse3=made(townhouse, 35, .052, .064, 4, PASTEL[3], True), duomo=made(duomo), loggia=made(loggia),
         terrace0=made(terrace, 40, 3, BRICK[0]), terrace1=made(terrace, 44, 4, BRICK[1]), tenement=made(tenement), factory=made(factory), town_hall=made(town_hall),
         apartments=made(apartments), office=made(office), deco=made(deco), slab=made(slab), bungalow0=made(bungalow, 57), bungalow1=made(bungalow, 58), capitol=made(capitol), stadium=made(stadium),
         twist=made(twist), shell=made(shell), gardens=made(gardens), villa=made(bungalow, 59, True), needle=made(needle), biodome=made(biodome),
-        ground_dirt0=ground(.455, 'dirt'), ground_dirt1=ground(.575, 'dirt'), ground_cobble0=ground(.455, 'cobble'), ground_cobble1=ground(.575, 'cobble'), ground_grid0=ground(.40, 'grid'), ground_grid1=ground(.64, 'grid'),
-        walls0=walls(.455, 20), walls1=walls(.575, 24), bastions0=bastions(.455, 18), bastions1=bastions(.575, 24), jetty=jetty(), quay=quay(), warehouse0=made(warehouse, False), warehouse1=made(warehouse, True), park=made(park))
+        wall_part=wall_part(), wall_tower=wall_tower(), wall_gate=wall_gate(), bastion_part=bastion_part(), bastion_point=bastion_point(), bastion_gate=bastion_gate(), jetty=jetty(), quay=quay(), warehouse0=made(warehouse, False), warehouse1=made(warehouse, True), park=made(park))
 
 if __name__ == '__main__':
     models = [(f'{name}_lod0', b) for name, b in everything().items()]
