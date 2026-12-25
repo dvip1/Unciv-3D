@@ -1,5 +1,6 @@
 package com.unciv.ui.components
 
+import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.math.Interpolation
 import com.badlogic.gdx.math.Vector2
@@ -210,6 +211,8 @@ open class UncivTooltip <T: Actor>(
     //endregion
 
     companion object {
+        private fun getTextColor(): Color = if (Hud3D.isActive) Hud3D.ink else BaseScreen.skinStrings.skinConfig.baseColor
+
         /** Duration of the fade/zoom-in/out animations */
         private const val tipAnimationDuration = 0.2f
 
@@ -256,7 +259,7 @@ open class UncivTooltip <T: Actor>(
 
             if (!(always || GUI.keyboardAvailable) || text.isEmpty()) return
 
-            val labelColor = BaseScreen.skinStrings.skinConfig.baseColor
+            val labelColor = getTextColor()
             val label = if (hideIcons) text.toLabel(labelColor, fontSize = 38, hideIcons = true)
                 else ColorMarkupLabel(text, labelColor, fontSize = 38)
             label.setAlignment(Align.center)
@@ -334,7 +337,7 @@ open class UncivTooltip <T: Actor>(
                 for (tip in others) addListener(tip)
                 return
             }
-            val label = reason.toLabel(BaseScreen.skinStrings.skinConfig.baseColor)
+            val label = reason.toLabel(getTextColor())
             label.setAlignment(Align.center)
             if (label.prefWidth > MAX_REASON_WIDTH) label.wrap = true
             val container = Container(label)

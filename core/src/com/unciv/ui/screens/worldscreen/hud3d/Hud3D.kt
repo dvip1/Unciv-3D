@@ -41,6 +41,8 @@ object Hud3D {
 
     val gold: Color = Color.valueOf("#c5a566")
     val brightGold: Color = Color.valueOf("#f0d48c")
+    /** Text on [PanelShape.Paper] */
+    val ink: Color = Color.valueOf("#2e2618")
     val ivory: Color = Color.valueOf("#ece5d3")
 
     const val nextTurnButtonWidth = 210f
@@ -116,6 +118,11 @@ object Hud3D {
         for (style in skin.getAll(TextButtonStyle::class.java).values()) {
             // Was meant for a bright green
             if (style.overFontColor != null) style.overFontColor = brightGold
+        }
+        skin.get("disabled", TextButtonStyle::class.java).apply {
+            fontColor = Color.valueOf("#a5a59c")
+            overFontColor = fontColor
+            downFontColor = fontColor
         }
         skin.get(TextFieldStyle::class.java).background = PanelShape.Inset.create(8f)
         skin.getColor("color").set(Color.valueOf("#55677a"))

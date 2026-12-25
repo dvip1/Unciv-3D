@@ -447,6 +447,7 @@ internal class CityProductionPanel(private val cityScreen: CityScreen) : Table()
     private val firstEffects = HashMap<String, String>()
 
     private fun getFirstEffect(building: Building) = firstEffects.getOrPut(building.name) {
+        if (building.cityStrength > 0) return@getOrPut "+${building.cityStrength.toInt()}${Fonts.strength}"
         val uninteresting = setOf(building.type.text.tr(), "{Maintenance cost}: ${building.maintenance} {Gold}".tr())
         ConstructionInfoCard.getDescription(cityView, building).lineSequence().firstOrNull { it.isNotBlank() && it !in uninteresting }.orEmpty()
     }

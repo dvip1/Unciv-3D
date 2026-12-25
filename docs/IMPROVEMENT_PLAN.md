@@ -1,6 +1,6 @@
 # Improvement plan
 
-What to improve next in Unciv-3D. Written on 25 December 2026 as a draft: the order is a proposal, and nothing in here has been started.
+What to improve next in Unciv-3D. Written on 25 December 2026 as a draft: the order is a proposal. Sections 1 to 3 are in progress, the others have not been started.
 
 ## Completed so far
 
@@ -30,10 +30,10 @@ What to improve next in Unciv-3D. Written on 25 December 2026 as a draft: the or
 **Speed and testing**
 - [x] Normal view at 1440p on a Radeon 860M laptop: 12.5 ms per frame, about 80 frames per second, on the small test map
 - [x] About 30 frames per second while nothing happens, none when the window is in the background
-- [x] 91 tests of the renderer besides Unciv's 1096, and scripted games in 3D, 2D and hotseat
+- [x] 91 tests of the renderer besides Unciv's 1114, and scripted games in 3D, 2D and hotseat
 
 **Not done yet**
-- **Every screen but the world map is still original Unciv.** Opening a city leaves the 3D world for a flat pixel map on a plain blue background.
+- Screens other than the map and the city share the new colors and buttons, but their layout is still original Unciv.
 - Rules and AI are unchanged from Unciv.
 
 ## Rules for all of this
@@ -45,12 +45,12 @@ What to improve next in Unciv-3D. Written on 25 December 2026 as a draft: the or
 
 ## 1. City screen (first, as it is opened all the time)
 
-- [ ] Stay in the 3D world: the camera moves to the city instead of switching to a flat map.
-- [ ] Show worked tiles, yields and tiles for sale on the 3D ground, and keep them clickable.
-- [ ] New look for the construction list, queue and city stats, matching the world screen.
-- [ ] Make it clear why something can't be built, and what a building would bring.
-- [ ] Reorder the queue by dragging.
-- [ ] Queue a building behind one that it needs, for example a University behind a Library.
+- [x] Stay in the 3D world: the camera moves to the city instead of switching to a flat map.
+- [x] Show worked tiles, yields and tiles for sale on the 3D ground, and keep them clickable.
+- [x] New look for the construction list, queue and city stats, matching the world screen.
+- [x] Make it clear why something can't be built, and what a building would bring.
+- [x] Reorder the queue by dragging.
+- [x] Queue a building behind one that it needs, for example a University behind a Library.
 
 *Done when:* a whole game can be managed without seeing the old city screen, and everything it could do still works.
 
@@ -58,20 +58,21 @@ What to improve next in Unciv-3D. Written on 25 December 2026 as a draft: the or
 
 In order of how often they are used:
 
-- [ ] Technology tree and policies
-- [ ] Improvement, promotion and other pickers
-- [ ] Diplomacy and trade
-- [ ] Overview (cities, units, resources) and victory screen
-- [ ] Main menu with a 3D backdrop, new game, saving and loading, options
-- [ ] Civilopedia, showing the 3D models
+- [ ] Technology tree and policies: colors and buttons done, layout not
+- [ ] Improvement, promotion and other pickers: colors and buttons done, layout not
+- [ ] Diplomacy and trade: colors and buttons done, layout not
+- [ ] Overview (cities, units, resources) and victory screen: colors and buttons done, layout not
+- [x] New game, saving and loading, options, menus
+- [ ] Main menu with a 3D backdrop: new buttons, but the old flat map behind them
+- [ ] Civilopedia, showing the 3D models: only the look is done
 
-Shared colors, panels and buttons come first, so that each screen after that is a small step.
+- [x] Shared colors, panels, buttons, check boxes, lists and sliders
 
 *Done when:* no screen in a normal single-player game looks like it belongs to another game.
 
 ## 3. Easier to understand
 
-- [ ] Greyed-out choices say what to do next. Example: on a forest tile early on, every improvement is grey, and it isn't obvious that researching Mining is the way forward. Offer "Research Mining" right there.
+- [x] Greyed-out buttons say why. For improvements there is a button right there to research what is missing, or to remove the forest first. Some rarely used ones are left: options, map editor, mod manager.
 - [ ] Better tooltips: where a number comes from, in one hover.
 - [ ] A short guided start for new players.
 - [ ] Orders for a group of units: move together, keep formation.
