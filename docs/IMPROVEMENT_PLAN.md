@@ -2,11 +2,38 @@
 
 What to improve next in Unciv-3D. Written on 25 December 2026 as a draft: the order is a proposal, and nothing in here has been started.
 
-## Where we are
+## Completed so far
 
-- The world map is in 3D: terrain, cities, units, wonders, combat, sound, camera rotation, quality settings.
-- The world screen (top bar, unit panel, minimap, notifications) has the new look.
-- **Every other screen is still original Unciv.** Opening a city leaves the 3D world for a flat pixel map on a plain blue background.
+**3D world map**
+- [x] Continuous terrain with hills, mountains, rivers, coasts and animated water; forests, jungles and grass; parchment for unexplored land and faded colors for explored land out of sight
+- [x] Borders, movement range, paths and arrows that follow the ground
+- [x] Wrapping maps, clicks, dragging and undo; the classic 2D map can be switched back on at any time
+- [x] Camera rotation, with a compass on the minimap
+- [x] Light and haze by region, cloud shadows, gulls, chimney smoke
+
+**Models** (all original, made by the scripts in `renderer-3d/assets-src`)
+- [x] All units of the base game, 28 of them unique units with a look of their own
+- [x] Improvements, roads, railroads, natural wonders, 33 resources, fallout
+- [x] Cities that grow in 4 steps, change through 7 styles by era, differ by region, and have walls and harbors
+- [x] 38 world wonders beside their city
+
+**Combat, sound and music**
+- [x] Attacks by kind of weapon, projectiles, smoke, explosions, falling figures, sinking ships; optional fast combat
+- [x] Ambience of the landscape in view, sounds for movement and impacts, all from CC0 recordings
+- [x] Ten public domain piano tracks from the renaissance era on
+
+**Interface**
+- [x] New look for the world screen: top bar, unit panel, minimap, notifications
+- [x] Fewer and smaller icons where a model shows the same; unit flags and city labels keep apart
+- [x] Options for quality (low to ultra), animation, fast combat and icons
+
+**Speed and testing**
+- [x] Normal view at 1440p on a Radeon 860M laptop: 12.5 ms per frame, about 80 frames per second, on the small test map
+- [x] About 30 frames per second while nothing happens, none when the window is in the background
+- [x] 91 tests of the renderer besides Unciv's 1096, and scripted games in 3D, 2D and hotseat
+
+**Not done yet**
+- **Every screen but the world map is still original Unciv.** Opening a city leaves the 3D world for a flat pixel map on a plain blue background.
 - Rules and AI are unchanged from Unciv.
 
 ## Rules for all of this
@@ -91,6 +118,12 @@ Add whatever feels missing, slow or clumsy, with the turn or a screenshot if pos
 
 - Buttons and queueing sound artificial (25 December, not urgent)
 - The improvement screen seemed broken because everything was grey (25 December, see 3)
+
+From other Civilization games (Civ VI), to look into for this one:
+
+- Too few warships compared with land armies, which are really good
+- Banking and trading matter too little as a way to earn money
+- No boats on rivers
 
 ## Open questions
 
