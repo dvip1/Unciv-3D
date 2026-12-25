@@ -35,6 +35,7 @@ import com.unciv.models.translations.tr
 import com.unciv.ui.components.extensions.GdxKeyCodeFixes.DEL
 import com.unciv.ui.components.extensions.GdxKeyCodeFixes.toString
 import com.unciv.ui.components.extensions.GdxKeyCodeFixes.valueOf
+import com.unciv.ui.components.UncivTooltip.Companion.showReasonTooltip
 import com.unciv.ui.components.fonts.Fonts
 import com.unciv.ui.components.input.ActorAttachments
 import com.unciv.ui.components.input.VirtualMouseButtonKeys
@@ -60,6 +61,7 @@ private class RestorableTextButtonStyle(
 //todo ButtonStyle *does* have a `disabled` Drawable, and Button ignores touches in disabled state anyway - all this is a wrong approach
 /** Disable a [Button] by setting its [touchable][Button.touchable] and [style][Button.style] properties. */
 fun Button.disable() {
+    setBlockedReason(null)
     touchable = Touchable.disabled
     /** We want disabled buttons to "swallow" the click so that things behind aren't activated, so we don't change touchable
        The action won't be activated due to [ActorAttachments.activate] checking the isDisabled property */
@@ -69,8 +71,31 @@ fun Button.disable() {
     val disabledStyle = BaseScreen.skin.get("disabled", TextButtonStyle::class.java)
     style = RestorableTextButtonStyle(disabledStyle, oldStyle)
 }
+
+/** Like [disable], but tells [reason] - automatically translated - when the pointer is over the button.
+ *  Word it so it helps: what is missing, and what to do about it. */
+fun Button.disable(reason: String) {
+    disable()
+    touchable = Touchable.enabled // Otherwise there would be no hovering. Activations are ignored nevertheless.
+    setBlockedReason(reason)
+}
+
+/** Enables the button if there is no [reason] against it, and otherwise [disable]s it telling that */
+fun Button.enableUnless(reason: String?) {
+    if (reason == null) enable() else disable(reason)
+}
+
+/** For anything clickable that isn't a [Button]: while there is a [reason], clicks and keys do nothing, and hovering shows it.
+ *  How the widget looks is up to the caller. */
+fun Actor.setBlockedReason(reason: String?) {
+    if (reason == null && ActorAttachments.getOrNull(this)?.blockedReason == null) return
+    ActorAttachments.get(this).blockedReason = reason
+    showReasonTooltip(reason)
+}
+
 /** Enable a [Button] by setting its [touchable][Button.touchable] and [style][Button.style] properties. */
 fun Button.enable() {
+    setBlockedReason(null)
     touchable = Touchable.enabled
     val oldStyle = style
     if (oldStyle is RestorableTextButtonStyle) {
@@ -85,7 +110,7 @@ fun Button.enable() {
  *  which is more appropriate to toggle On/Off buttons, while this one is good for 'click-to-do-something' buttons.
  */
 var Button.isEnabled: Boolean
-    get() = touchable == Touchable.enabled
+    get() = touchable == Touchable.enabled && ActorAttachments.getOrNull(this)?.blockedReason == null
     set(value) = if (value) enable() else disable()
 
 fun colorFromHex(hexColor: Int): Color {

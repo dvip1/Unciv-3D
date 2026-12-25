@@ -42,7 +42,7 @@ import com.unciv.ui.screens.basescreen.BaseScreen
  *                      Return value is used as new `forceContentSize`.
  */
 // region fields
-class UncivTooltip <T: Actor>(
+open class UncivTooltip <T: Actor>(
     private val target: Actor,
     private val content: T,
     private val targetAlign: Int = Align.topRight,
@@ -100,7 +100,11 @@ class UncivTooltip <T: Actor>(
             val originX = getOriginX(contentWidth, tipAlign)
             val originY = getOriginY(contentHeight, tipAlign)
             setOrigin(originX, originY)
-            setPosition(pos.x - originX, pos.y - originY)
+            // Never beyond the edges of the screen
+            setPosition(
+                (pos.x - originX).coerceAtMost(target.stage.width - contentWidth).coerceAtLeast(0f),
+                (pos.y - originY).coerceAtMost(target.stage.height - contentHeight).coerceAtLeast(0f)
+            )
             if (useAnimation) {
                 isTransform = true
                 color.a = 0.1f
@@ -296,7 +300,7 @@ class UncivTooltip <T: Actor>(
                 scaleContainerAndGetSize(newText)
             } }
 
-            addListener(UncivTooltip(this,
+            addTooltipListener(UncivTooltip(this,
                 labelWithBackground,
                 forceContentSize = scaleContainerAndGetSize(text),
                 offset = Vector2(-getMultiRowSize(text)/4, size/4),
@@ -306,9 +310,49 @@ class UncivTooltip <T: Actor>(
             ))
         }
 
-        /** Hide and remove all tooltips */
-        fun Actor.removeTooltips() {
+        /** Shown instead of other tooltips, which come back once it is gone */
+        private class ReasonTooltip(target: Actor, label: Container<Label>, val replaced: MutableList<UncivTooltip<*>>) :
+            UncivTooltip<Container<Label>>(target, label, Align.top, Align.bottom, Vector2(0f, 4f), animate = false)
+
+        private fun Actor.getReasonTooltip() = listeners.filterIsInstance<ReasonTooltip>().firstOrNull()
+
+        private fun Actor.addTooltipListener(tooltip: UncivTooltip<*>) {
+            val reason = getReasonTooltip()
+            if (reason == null) addListener(tooltip) else reason.replaced += tooltip
+        }
+
+        /** Use [setBlockedReason][com.unciv.ui.components.extensions.setBlockedReason], which also keeps clicks from having an effect */
+        internal fun Actor.showReasonTooltip(reason: String?) {
+            val previous = getReasonTooltip()
+            val others = previous?.replaced ?: listeners.filterIsInstance<UncivTooltip<*>>().toMutableList()
+            val wasShown = previous != null && previous.state != TipState.Hidden
             for (tip in listeners.filterIsInstance<UncivTooltip<*>>()) {
+                tip.hide(true)
+                removeListener(tip)
+            }
+            if (reason == null) {
+                for (tip in others) addListener(tip)
+                return
+            }
+            val label = reason.toLabel(BaseScreen.skinStrings.skinConfig.baseColor)
+            label.setAlignment(Align.center)
+            if (label.prefWidth > MAX_REASON_WIDTH) label.wrap = true
+            val container = Container(label)
+            if (label.wrap) container.width(MAX_REASON_WIDTH)
+            container.background = BaseScreen.skinStrings.getUiBackground("General/Tooltip", BaseScreen.skinStrings.roundedEdgeRectangleShape, Color.LIGHT_GRAY)
+            container.pad(6f, 12f, 8f, 12f)
+            val tooltip = ReasonTooltip(this, container, others)
+            addListener(tooltip)
+            if (wasShown) tooltip.show()
+        }
+
+        private const val MAX_REASON_WIDTH = 360f
+
+        /** Hide and remove all tooltips, except the one saying why something is disabled */
+        fun Actor.removeTooltips() {
+            getReasonTooltip()?.replaced?.clear()
+            for (tip in listeners.filterIsInstance<UncivTooltip<*>>()) {
+                if (tip is ReasonTooltip) continue
                 tip.hide(true)
                 removeListener(tip)
             }

@@ -10,6 +10,7 @@ import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
 
 /** Used to stop activation events if this returns `true`. */
 internal fun Actor.isActive(): Boolean = isVisible && ((this as? Disableable)?.isDisabled != true)
+        && ActorAttachments.getOrNull(this)?.blockedReason == null
 
 /** Routes events from the listener to [ActorAttachments] */
 internal fun Actor.activate(type: ActivationTypes = ActivationTypes.Tap): Boolean {

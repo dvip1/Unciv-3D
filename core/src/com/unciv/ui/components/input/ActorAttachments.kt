@@ -36,8 +36,12 @@ internal class ActorAttachments private constructor(actor: Actor) {
      */
     val keyShortcuts = ActorKeyShortcutDispatcher(actor)
 
+    /** Why this can't be used right now, see [setBlockedReason][com.unciv.ui.components.extensions.setBlockedReason] */
+    var blockedReason: String? = null
+
     fun activate(type: ActivationTypes): Boolean {
         val actions = activationActions ?: return false
+        if (blockedReason != null) return false
         if ((actor as? Disableable)?.isDisabled == true) return false // Skip if disabled
         return actions.activate(type)
     }
