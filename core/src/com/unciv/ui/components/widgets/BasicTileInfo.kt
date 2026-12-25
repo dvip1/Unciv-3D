@@ -102,7 +102,7 @@ open class BasicTileInfo(
 
     private fun getStatsTable(tileView: TileView) = Table().apply {
         defaults().pad(2f)
-        for ((key, value) in tileView.getTileStats(civView, cityView)) {
+        for ((key, value) in tileView.getShownTileStats(civView, cityView)) {
             add((key.character + value.roundToInt().toString()).toLabel())
                 .align(Align.left).padRight(5f)
         }

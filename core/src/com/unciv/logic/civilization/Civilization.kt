@@ -1324,12 +1324,12 @@ class Civilization : IsPartOfGameInfoSerialization {
 
     @Readonly
     fun getLastSeenImprovement(position: HexCoord): String? {
-        if (isBarbarian || isSpectator) return null
+        if (isAI() || isSpectator) return null
         return lastSeenImprovement[position]
     }
     
     fun setLastSeenImprovement(position: HexCoord, improvement: String?) {
-        if (isBarbarian || isSpectator) return
+        if (isAI() || isSpectator) return
         if (improvement == null)
             lastSeenImprovement.remove(position)
         else

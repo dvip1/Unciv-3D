@@ -46,12 +46,9 @@ object AirInterception {
         if (potentialInterceptors.any { it.baseUnit.isAirUnit() })
             potentialInterceptors = potentialInterceptors.filter { it.baseUnit.isAirUnit() }
 
-        // Pick highest chance interceptor deterministically from game state
-        val seed = attacker.getCivInfo().gameInfo.gameId.hashCode().toLong() * 31L +
-            attacker.getCivInfo().gameInfo.turns.toLong() * 17L +
-            attackedTile.position.hashCode().toLong()
+        // Pick highest chance interceptor
         for (interceptor in potentialInterceptors
-            .shuffled(kotlin.random.Random(seed))  // randomize Civ deterministically
+            .shuffled()  // randomize Civ
             .sortedByDescending { it.interceptChance() }) {
             // No chance of Interceptor to miss (unlike regular Interception). Always want to deal damage
             // pairs of LocationAction for Notification, filtered by each viewer's actual unit visibility

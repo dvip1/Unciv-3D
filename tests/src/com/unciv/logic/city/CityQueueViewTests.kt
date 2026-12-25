@@ -1,4 +1,4 @@
-package com.unciv.logic
+package com.unciv.logic.city
 
 import com.unciv.Constants
 import com.unciv.testing.GdxTestRunner
@@ -10,8 +10,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
+/** Queueing and turn counts as the city screen uses them */
 @RunWith(GdxTestRunner::class)
-class Stage2HudAndCityTests {
+class CityQueueViewTests {
 
     @Test
     fun `turnsToConstruction without overflow avoids double-counting overflow on later queue entries`() {

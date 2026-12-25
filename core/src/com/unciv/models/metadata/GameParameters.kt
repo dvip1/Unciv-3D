@@ -68,7 +68,6 @@ class GameParameters : IsPartOfGameInfoSerialization { // Default values are the
     var mods = LinkedHashSet<String>()
 
     var maxTurns = 500
-    var enhancedAi = false
 
     var acceptedModCheckErrors = ""
 
@@ -114,7 +113,6 @@ class GameParameters : IsPartOfGameInfoSerialization { // Default values are the
         parameters.baseRuleset = baseRuleset
         parameters.mods = LinkedHashSet(mods)
         parameters.maxTurns = maxTurns
-        parameters.enhancedAi = enhancedAi
         parameters.acceptedModCheckErrors = acceptedModCheckErrors
         return parameters
     }

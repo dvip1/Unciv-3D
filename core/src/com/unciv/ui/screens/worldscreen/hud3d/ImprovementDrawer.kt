@@ -102,7 +102,7 @@ class ImprovementDrawer(
         bodyTable.clearChildren()
 
         // Current tile header & live yields
-        val currentStats = tile.getTileStats(civ)
+        val currentStats = tile.getShownTileStats(civ)
         val tileSummary = Table()
         val terrainText = tile.getAllTerrains().joinToString(" / ") { it.name.tr() }
         tileSummary.add(plainLabel(terrainText, Hud3D.ivory, 14)).left().expandX()

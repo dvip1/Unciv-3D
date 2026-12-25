@@ -389,10 +389,10 @@ class Tile : IsPartOfGameInfoSerialization, TileInterface<Tile> {
     }
 
     /** Whether [viewingCiv] currently has live sight of this tile for presentation purposes.
-     *  `null` (civ-agnostic / map editor) and spectators see live state. */
+     *  `null` (civ-agnostic / map editor), spectators and AI players see live state. Nothing is remembered for the latter. */
     @Readonly
     fun isShownVisible(viewingCiv: Civilization?): Boolean =
-        viewingCiv == null || viewingCiv.isSpectator || isVisible(viewingCiv)
+        viewingCiv == null || viewingCiv.isSpectator || viewingCiv.isAI() || isVisible(viewingCiv)
 
     /**
      *  Improvement to display, accounting for knowledge about a Tile possibly getting stale when a viewer is no longer actively watching it.

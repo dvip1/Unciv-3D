@@ -287,7 +287,7 @@ class MapSnapshotTest {
     }
 
     @Test
-    fun `hidden pillaging and unseen AI improvements do not leak through fog`() {
+    fun `hidden pillaging does not leak through fog`() {
         val game = createGame()
         game.exploreAll()
         val hidden = game.tileMap.values.first { it !in game.player.viewableTiles && it.isLand && !it.isCityCenter() }
@@ -302,24 +302,6 @@ class MapSnapshotTest {
         assertFalse(afterPillage.get(hidden)!!.pillaged)
         assertTrue(before.hasSameContent(afterPillage))
         assertEquals(ChunkHashes(before).chunks, ChunkHashes(afterPillage).chunks)
-
-        // Spectator-selected AI viewer must remember its last-seen improvement (e.g. Farm) even if replaced & pillaged in fog
-        val greece = game.getCivilization("Greece")
-        val hiddenForGreece = game.tileMap.values.first { it !in greece.viewableTiles && it.isLand && !it.isCityCenter() }
-        hiddenForGreece.setExplored(greece, true)
-        hiddenForGreece.setTerrain(Constants.plains)
-        hiddenForGreece.improvement = "Farm"
-        hiddenForGreece.improvementIsPillaged = false
-        greece.setLastSeenImprovement(hiddenForGreece.position, "Farm")
-        val greeceBefore = MapSnapshot.of(game.tileMap, GameView(game, greece).civView)
-        assertEquals(Improvement.Farm, greeceBefore.get(hiddenForGreece)!!.improvement)
-
-        hiddenForGreece.improvement = "Fort"
-        hiddenForGreece.improvementIsPillaged = true
-        val greeceAfter = MapSnapshot.of(game.tileMap, GameView(game, greece).civView)
-        assertEquals(Improvement.Farm, greeceAfter.get(hiddenForGreece)!!.improvement)
-        assertFalse(greeceAfter.get(hiddenForGreece)!!.pillaged)
-        assertTrue(greeceBefore.hasSameContent(greeceAfter))
     }
 
     @Test

@@ -85,9 +85,9 @@ class TileLayerYield(tileGroup: TileGroup, size: Float) : TileLayer(tileGroup, s
         y.run {
             // Update YieldGroup Icon
             if (tileGroup is CityTileGroup)
-                setStats(tileGroup.tileView.getTileStats(viewingCiv, tileGroup.cityView))
+                setStats(tileGroup.tileView.getShownTileStats(viewingCiv, tileGroup.cityView))
             else
-                setStats(tileGroup.tileView.getTileStats(viewingCiv))
+                setStats(tileGroup.tileView.getShownTileStats(viewingCiv))
             toFront()
             // Centre horizontally; recalculate Y now that height is known after setStats
             x = tileX + (tileGroup.width - width) / 2

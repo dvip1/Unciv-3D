@@ -219,7 +219,13 @@ class TileView internal constructor(private val tile: Tile, val tileMapView: Til
 
     @Readonly fun aerialDistanceTo(other: TileView): Int = tile.aerialDistanceTo(other.unwrap())
 
+    /** The actual yield, for automation. Use [getShownTileStats] for anything a player gets to see. */
     @Readonly fun getTileStats(viewingCiv: CivView?, cityView: CityView? = null): Stats {
+        val city = cityView?.unwrap() ?: tile.getCity()
+        return tile.stats.getTileStats(city, viewingCiv?.unwrap())
+    }
+    /** The yield as far as the player can know it: without what was built or pillaged out of sight */
+    @Readonly fun getShownTileStats(viewingCiv: CivView?, cityView: CityView? = null): Stats {
         val city = cityView?.unwrap() ?: tile.getCity()
         return tile.stats.getShownTileStats(city, viewingCiv?.unwrap(), forceVisible = isForceVisible())
     }

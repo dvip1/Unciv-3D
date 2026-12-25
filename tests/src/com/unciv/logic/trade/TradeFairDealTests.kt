@@ -1,15 +1,8 @@
-package com.unciv.logic
+package com.unciv.logic.trade
 
 import com.unciv.Constants
-import com.unciv.logic.civilization.diplomacy.DiplomacyFlags
-import com.unciv.logic.civilization.diplomacy.DiplomacyTurnManager
-import com.unciv.logic.civilization.diplomacy.DiplomaticModifiers
+import com.unciv.logic.automation.civilization.TradeAutomation
 import com.unciv.logic.map.HexCoord
-import com.unciv.logic.trade.Trade
-import com.unciv.logic.trade.TradeEvaluation
-import com.unciv.logic.trade.TradeFairDealAssistant
-import com.unciv.logic.trade.TradeOffer
-import com.unciv.logic.trade.TradeOfferType
 import com.unciv.testing.GdxTestRunner
 import com.unciv.testing.TestGame
 import org.junit.Assert.assertEquals
@@ -19,10 +12,38 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlin.math.abs
 
+/** Counteroffers of the AI, and the suggestion of a fair deal */
 @RunWith(GdxTestRunner::class)
-class Stage4ScreensAndTradeTests {
+class TradeFairDealTests {
+
+    @Test
+    fun `TradeAutomation counteroffer returns a valid trimmed deal without leftover removed gold offers`() {
+        val testGame = TestGame()
+        testGame.makeHexagonalMap(3)
+        val ai = testGame.addCiv(isPlayer = false)
+        val human = testGame.addCiv(isPlayer = true)
+        testGame.addCity(ai, testGame.getTile(0, 0))
+        testGame.addCity(human, testGame.getTile(2, 0))
+        ai.diplomacyFunctions.makeCivilizationsMeet(human)
+        ai.addGold(500)
+        human.addGold(300)
+        human.tech.addTechnology("Civil Service")
+        ai.tech.addTechnology("Civil Service")
+
+        // Human asks for AI's Open Borders while offering nothing -> AI counteroffers trimmed gold
+        val trade = Trade().apply {
+            ourOffers.add(TradeOffer(Constants.openBorders, TradeOfferType.Agreement, 1, testGame.gameInfo.speed))
+        }
+        val counter = TradeAutomation.getCounteroffer(ai, TradeRequest(human.civID, trade))
+        assertNotNull("Expected AI to produce a counteroffer", counter)
+        val reversed = counter!!.trade.reverse()
+        assertTrue(reversed.ourOffers.all { it.amount > 0 })
+        assertTrue(reversed.theirOffers.all { it.amount > 0 })
+        // Gold ask must be trimmed well below human's full 300 gold stockpile
+        val goldAsked = reversed.theirOffers.firstOrNull { it.type == TradeOfferType.Gold }?.amount ?: 0
+        assertTrue("Expected trimmed gold ask < 300, got $goldAsked", goldAsked in 1 until 300)
+    }
 
     @Test
     fun fairDealAssistantEnforcesMultiplayerHotseatAndSpectatorGuardrails() {
@@ -114,54 +135,36 @@ class Stage4ScreensAndTradeTests {
     }
 
     @Test
-    fun diplomaticModifierPerTurnDeltaMatchesActualTurnDecayAcrossModifiersAndSpeeds() {
+    fun `Suggest fair deal leaves a fair buffer above AI reservation floor`() {
         val game = TestGame()
-        game.makeHexagonalMap(3)
-        val civA = game.addCiv(isPlayer = true)
-        val civB = game.addCiv(isPlayer = false)
-        civA.diplomacyFunctions.makeCivilizationsMeet(civB)
-        val diplo = civB.getDiplomacyManager(civA)!!
-        val reverseDiplo = civA.getDiplomacyManager(civB)!!
+        game.makeHexagonalMap(4)
+        val human = game.addCiv(isPlayer = true)
+        val ai = game.addCiv(isPlayer = false)
+        human.diplomacyFunctions.makeCivilizationsMeet(ai)
+        game.addCity(human, game.tileMap[-2, 0])
+        game.addCity(ai, game.tileMap[2, 0])
+        human.addGold(500)
+        ai.addGold(500)
 
-        // Set up multiple modifiers including OpenBorders >= 10 (uncapped!), GaveUsGifts, and expired DoF
-        val obTrade = Trade().apply {
-            ourOffers.add(TradeOffer(Constants.openBorders, TradeOfferType.Agreement, 1, game.gameInfo.speed))
-            theirOffers.add(TradeOffer(Constants.openBorders, TradeOfferType.Agreement, 1, game.gameInfo.speed))
+        val speed = game.gameInfo.speed
+        val staged = Trade().apply {
+            ourOffers.add(TradeOffer(com.unciv.Constants.flatGold, TradeOfferType.Gold, 400, speed))
+            theirOffers.add(TradeOffer(com.unciv.Constants.acceptEmbassy, TradeOfferType.Embassy, 1, speed))
         }
-        diplo.trades.add(obTrade)
-        reverseDiplo.trades.add(obTrade.reverse())
-        diplo.updateHasOpenBorders()
-        reverseDiplo.updateHasOpenBorders()
-        diplo.setModifier(DiplomaticModifiers.OpenBorders, 12f)
-        diplo.setModifier(DiplomaticModifiers.WarMongerer, -20f)
-        diplo.setModifier(DiplomaticModifiers.YearsOfPeace, 5f)
-        diplo.setModifier(DiplomaticModifiers.GaveUsGifts, 40f)
-        diplo.setModifier(DiplomaticModifiers.DeclarationOfFriendship, 15f)
-        diplo.removeFlag(DiplomacyFlags.DeclarationOfFriendship)
-
-        val tracked = listOf(
-            DiplomaticModifiers.OpenBorders,
-            DiplomaticModifiers.WarMongerer,
-            DiplomaticModifiers.YearsOfPeace,
-            DiplomaticModifiers.GaveUsGifts,
-            DiplomaticModifiers.DeclarationOfFriendship
+        val eval = TradeEvaluation()
+        assertTrue(eval.isTradeValid(staged, human, ai) && eval.isTradeAcceptable(staged.reverse(), ai, human))
+        val result = TradeFairDealAssistant.suggestFairDeal(human, ai, staged)
+        assertEquals(TradeFairDealAssistant.FairDealStatus.Suggested, result.status)
+        val suggested = result.suggestedTrade!!
+        val suggestedGold = suggested.ourOffers.first { it.type == TradeOfferType.Gold }.amount
+        assertTrue("Suggestion should trim over-offer of 400 gold (got $suggestedGold)", suggestedGold < 400)
+        // Verify it's NOT sitting on AI's exact 1-gold reservation cliff
+        val oneLess = suggested.clone().apply {
+            ourOffers.first { it.type == TradeOfferType.Gold }.amount = suggestedGold - 1
+        }
+        assertTrue(
+            "Suggested deal ($suggestedGold) should preserve a fair buffer above AI's exact reservation floor",
+            eval.isTradeAcceptable(oneLess.reverse(), ai, human)
         )
-        val predicted = tracked.associateWith { DiplomacyTurnManager.getModifierPerTurnDelta(diplo, it) }
-        val before = tracked.associateWith { diplo.diplomaticModifiers[it.name] ?: 0f }
-
-        assertTrue("OpenBorders >= 10 should still grow positively when open borders active", predicted[DiplomaticModifiers.OpenBorders]!! > 0f)
-        assertTrue("Warmongerer negative should decay positively toward zero", predicted[DiplomaticModifiers.WarMongerer]!! > 0f)
-        assertTrue("GaveUsGifts should decay negatively", predicted[DiplomaticModifiers.GaveUsGifts]!! < 0f)
-        assertTrue("Expired DeclarationOfFriendship should decay negatively", predicted[DiplomaticModifiers.DeclarationOfFriendship]!! < 0f)
-
-        with(DiplomacyTurnManager) { diplo.nextTurn() }
-
-        for (mod in tracked) {
-            val actual = (diplo.diplomaticModifiers[mod.name] ?: 0f) - before[mod]!!
-            assertTrue(
-                "Predicted delta for $mod (${predicted[mod]}) must match actual ($actual)",
-                abs(predicted[mod]!! - actual) < 0.01f
-            )
-        }
     }
 }

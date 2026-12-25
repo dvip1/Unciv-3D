@@ -94,7 +94,7 @@ class CityTileGroup(val cityView: CityView, tileView: TileView, tileSetStrings: 
             }
 
             // Does not provide yields
-            tileView.getTileStats(cityView.viewingCiv(), cityView).isEmpty() -> {
+            tileView.getShownTileStats(cityView.viewingCiv(), cityView).isEmpty() -> {
                 // Do nothing except night-mode dimming
                 setUndimmed()
             }
