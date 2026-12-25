@@ -80,6 +80,7 @@ Shared colors, panels and buttons come first, so that each screen after that is 
 - [ ] Button and queue sounds. These are Unciv's own; adding a unit to the queue uses the promotion sound. Replacements are easy to swap in, low priority.
 - [ ] Moments worth noticing: founding a city, finishing a wonder, a new era, declaring war, winning.
 - [ ] Music for the ancient to medieval eras, if something fitting with an open license turns up.
+- [ ] Readability check of the 3D map: hills and explored land out of sight, a common complaint about Civ VI.
 - [ ] Terrain transitions and cliffs, left over from the last session.
 
 ## 5. AI and depth of play (biggest effort, needs its own plan)
@@ -124,6 +125,35 @@ From other Civilization games (Civ VI), to look into for this one:
 - Too few warships compared with land armies, which are really good
 - Banking and trading matter too little as a way to earn money
 - No boats on rivers
+
+## What players dislike about Civ VI
+
+Researched on 25 December 2026, mostly on CivFanatics and Steam. Reddit could not be reached. The order is a judgement, not a survey, and the linked threads are small samples.
+
+**The three points above**
+
+- **Weak navies: widely shared** ([2017](https://forums.civfanatics.com/threads/610378/), [2021](https://steamcommunity.com/app/289070/discussions/0/3046104336677386821), [2024](https://forums.civfanatics.com/threads/690681/)). Land units cross the sea too safely, few cities lie at the coast, and the AI ignores the sea. *Idea:* give ships something to protect or raid first (sea trade, helpless transports, blockades), then add more ships.
+- **Trade and banking: some demand, opinions differ** ([2017](https://forums.civfanatics.com/threads/625211/)). Winning by "most gold" is seen as dull; cornering markets, debt or buying out rivals sound better. Hardly anybody asks for loans. Best received was Civ V: Brave New World, where trade routes were [the main source of gold](https://www.pcgamer.com/civilization-v-brave-new-world-review) and being hated could ruin an economy. *Idea:* trade routes that can be seen and raided, then a market, then loans.
+- **Boats on rivers: few ask for it in Civ VI** ([2018](https://forums.civfanatics.com/threads/638690/)), **but the idea is liked in Civ VII** ([2025](https://forums.civfanatics.com/threads/696790/)), where rivers are criticized as too short and of little use. *Idea:* only with long rivers that reach the sea and matter for trade.
+
+**Other complaints**
+
+| Complaint | Sources | What to learn from it |
+|---|---|---|
+| The AI can't fight or take walled cities | [2019](https://forums.civfanatics.com/threads/643636/), [2020](https://forums.civfanatics.com/threads/664289/) | Add nothing the AI can't use |
+| The late game is long and already decided | [2021](https://forums.civfanatics.com/threads/667370/), [2023](https://forums.civfanatics.com/threads/685294/) | Automate, orders for many at once, end won games sooner |
+| The interface hides information | [most used mods](https://steamcommunity.com/workshop/browse/?appid=289070&browsesort=totaluniquesubscribers&section=readytouseitems): the first 7 are interface or planning aids | Cheapest win: build these in |
+| World Congress feels random | [2019](https://forums.civfanatics.com/threads/648658/) | Let players propose what is voted on |
+| Religion means moving crowds of units | [2019](https://forums.civfanatics.com/threads/651385/), [2021](https://forums.civfanatics.com/threads/666703/) | Fewer units, more passive spread |
+| Units block each other, much clicking | [2019](https://forums.civfanatics.com/threads/646374/), [2021](https://forums.civfanatics.com/threads/673033/) | Move groups, swap places |
+| Leaders like or hate you for odd reasons | [2020](https://forums.civfanatics.com/threads/664289/) | Show reasons |
+| Map hard to read: faint hills, parchment that looks like land | [2016](https://forums.civfanatics.com/threads/600464/), [2020](https://forums.civfanatics.com/threads/665096/) | **Concerns our 3D map:** hills obvious at a glance, enough contrast out of sight |
+
+**Loved, and worth borrowing:** cities that spread over the map (the look, not the management), city-states, unique great people, and an interesting decision on most turns ([2022](https://forums.civfanatics.com/threads/680808/)).
+
+## What players dislike about Unciv
+
+Research is running.
 
 ## Open questions
 
