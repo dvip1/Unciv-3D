@@ -73,6 +73,20 @@ class CivView(civ: Civilization,
     @Readonly fun isResearched(techName: String): Boolean = civ.tech.isResearched(techName)
     @Readonly fun currentTechnologyName(): String? = civ.tech.currentTechnologyName()
     @Readonly fun turnsToTech(techName: String): String = civ.tech.turnsToTech(techName)
+    /** `true` if [techName] is being researched, or planned to be */
+    @Readonly fun isPlannedToBeResearched(techName: String): Boolean = techName in civ.tech.techsToResearch
+    /** `true` if [tryResearch] would do something */
+    @Readonly fun canResearch(techName: String): Boolean = getPathToTech(techName).isNotEmpty()
+    @Readonly private fun getPathToTech(techName: String): List<String> {
+        val tech = civ.gameInfo.ruleset.technologies[techName] ?: return emptyList()
+        return civ.tech.getRequiredTechsToDestination(tech).map { it.name }
+    }
+    /** Turns until [techName] is researched, including what comes before it: what is planned if it is part of that, otherwise its missing prerequisites */
+    @Readonly fun turnsToTechWithPrerequisites(techName: String): String {
+        val planned = civ.tech.techsToResearch
+        val index = planned.indexOf(techName)
+        return civ.tech.turnsToTechs(if (index >= 0) planned.take(index + 1) else getPathToTech(techName))
+    }
     @Readonly fun canResearchTech(): Boolean = civ.tech.canResearchTech()
     @Readonly fun hasResearchedAnyTech(): Boolean = civ.tech.researchedTechnologies.isNotEmpty()
     @Readonly fun shouldOpenTechPicker(): Boolean = civ.shouldOpenTechPicker()
@@ -144,6 +158,13 @@ class CivView(civ: Civilization,
     @Readonly fun calculateScoreBreakdown(): HashMap<String, Double> = civ.calculateScoreBreakdown()
 
     // Actions
+    /** Researches [techName] and all its missing prerequisites next, replacing what was planned before
+     *  @return `false` if that isn't possible */
+    fun tryResearch(techName: String): Boolean {
+        if (!civ.isCurrentPlayer()) return false
+        val tech = civ.gameInfo.ruleset.technologies[techName] ?: return false
+        return civ.tech.researchPathTo(tech)
+    }
     fun tryDisableCivConstruction(name: String): Boolean {
         civ.cities.forEach { it.disabledConstructions.add(name) }
         civ.disabledCityConstructions.add(name)

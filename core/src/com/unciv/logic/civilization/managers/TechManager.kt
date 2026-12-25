@@ -20,6 +20,7 @@ import com.unciv.ui.components.MayaCalendar
 import com.unciv.ui.components.extensions.toPercent
 import com.unciv.ui.components.fonts.Fonts
 import com.unciv.utils.withItem
+import yairm210.purity.annotations.LocalState
 import yairm210.purity.annotations.Readonly
 import kotlin.math.ceil
 import kotlin.math.max
@@ -153,6 +154,18 @@ class TechManager : IsPartOfGameInfoSerialization {
         }
     }
     
+    /** Turns until all of [techNames] are researched, if we start with the first right now - formatted like [turnsToTech] */
+    @Readonly
+    fun turnsToTechs(techNames: Collection<String>): String {
+        val remainingCost = techNames.sumOf { costOfTech(it) - researchOfTech(it) } - getOverflowScience()
+        val science = civInfo.stats.statsForNextTurn.science
+        return when {
+            remainingCost <= 0 -> (0).tr()
+            science <= 0f -> Fonts.infinity.toString()
+            else -> ceil(remainingCost.toDouble() / science).toInt().tr()
+        }
+    }
+
     @Readonly fun isResearched(techName: String): Boolean { return techsResearched.contains(techName) }
     @Readonly fun isResearched(construction: INonPerpetualConstruction): Boolean = construction.requiredTechs().all{ requiredTech -> isResearched(requiredTech) }
 
@@ -188,10 +201,11 @@ class TechManager : IsPartOfGameInfoSerialization {
     //endregion
 
     /** Returns empty list if no path exists */
+    @Readonly
     fun getRequiredTechsToDestination(destinationTech: Technology): List<Technology> {
-        val prerequisites = mutableListOf<Technology>()
+        @LocalState val prerequisites = mutableListOf<Technology>()
 
-        val checkPrerequisites = ArrayDeque<Technology>()
+        @LocalState val checkPrerequisites = ArrayDeque<Technology>()
         if (isUnresearchable(destinationTech)) return listOf()
         checkPrerequisites.add(destinationTech)
 
@@ -289,6 +303,16 @@ class TechManager : IsPartOfGameInfoSerialization {
      * Checks whether the research on the current technology can be completed
      * and, if so, completes the research.
      */
+    /** Starts researching everything that leads to [tech], including itself, instead of what was planned before - like the tech picker does.
+     *  @return `false` if nothing changed because [tech] can't be researched, or already is */
+    fun researchPathTo(tech: Technology): Boolean {
+        val path = getRequiredTechsToDestination(tech)
+        if (path.isEmpty()) return false
+        techsToResearch = path.mapTo(ArrayList()) { it.name }
+        updateResearchProgress()
+        return true
+    }
+
     fun updateResearchProgress() {
         val currentTechnology = currentTechnologyName() ?: return
         val realOverflow = getOverflowScience()

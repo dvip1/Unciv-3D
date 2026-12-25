@@ -37,6 +37,15 @@ object GUI {
 
     @Readonly fun isAllowedChangeState(): Boolean = UncivGame.Current.worldScreen!!.canChangeState
 
+    /** Why [isAllowedChangeState] is `false` - for the player, `null` if it isn't */
+    @Readonly
+    fun getChangeStateProblem(): String? = when {
+        isAllowedChangeState() -> null
+        getWorldScreen().viewingCiv.isSpectator -> "Spectators can only watch"
+        else -> notYourTurn
+    }
+    const val notYourTurn = "It's not your turn"
+
     @Readonly fun getWorldScreen(): WorldScreen = UncivGame.Current.worldScreen!!
 
     @Readonly fun getWorldScreenIfActive(): WorldScreen? = UncivGame.Current.getWorldScreenIfActive()
