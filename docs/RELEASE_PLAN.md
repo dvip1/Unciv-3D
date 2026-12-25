@@ -6,6 +6,17 @@
 
 Written on 25 December 2026. Reviewed by Claude and by GPT 6.3 Astra. The claims about the code that the steps depend on were checked by reading it.
 
+## Continue here
+
+Last worked on: 26 December 2026.
+
+- **Done:** steps 1 and 2, and the first half of [step 3](#step-3-one-great-turn).
+- **Next, for the owner:** play one full game and write down what annoys.
+- **Next, for whoever codes:** [measure properly](#1-measure-properly-first), which doesn't have to wait for that game. Then the five worst annoyances.
+- **Still open:** a weak computer to test on, and the name NoCiv in the trademark registers.
+- **On another computer:** clone `https://github.com/dvip1/NoCiv.git`, then `./gradlew :desktop:run`. It needs JDK 21 or newer (25 is in use here), and the Android SDK only for Android. Saves and settings don't come along: from the sources they are in `android/assets`. The branch `experimental` is only on the owner's laptop.
+- **How we work:** large things in the main thread, small ones by helpers. Test windows run invisibly with `renderer-3d/dev/headless.sh` (Linux with GNOME's `mutter`), not on the owner's desktop. The checks are listed in [Design](DESIGN.md#checking-a-change). Speed counts a lot: 60 frames per second on weak computers, with code that stays simple.
+
 ## Scope
 
 | In | After the first public post |
@@ -21,7 +32,7 @@ Written on 25 December 2026. Reviewed by Claude and by GPT 6.3 Astra. The claims
 
 | # | Question | Recommendation | Needed for |
 |---|---|---|---|
-| 1 | Is there a Windows computer to test on? | **Yes**, a remote one. Which graphics card does it have? | Step 4 |
+| 1 | Is there a Windows computer to test on? | **Yes**, a remote one with a 12th generation i5. Good for testing the Windows version, but not the weak computer of step 4. | Step 4 |
 | 2 | May models be made by hand? `CLAUDE.md` says to change the scripts, never the files. | Yes. Otherwise no 3D artist can contribute. | Step 5 |
 | 3 | May GitHub Actions run? `CLAUDE.md` says they stay off. | Yes, one workflow that builds and tests pull requests. | Step 6 |
 | 4 | Is work made with AI welcome from others? | Yes, if they say so, have tested it and can explain it. | Step 6 |
