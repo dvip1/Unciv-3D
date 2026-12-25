@@ -20,8 +20,8 @@ A fork of [Unciv](https://github.com/yairm210/Unciv), the open source turn-based
 You need a JDK (21 or newer; 25 is known to work) and a graphics card with OpenGL 3.3. There are no ready-made downloads of this fork.
 
 ```bash
-git clone https://github.com/dvip1/Unciv-3D.git
-cd Unciv-3D
+git clone https://github.com/dvip1/NoCiv.git
+cd NoCiv
 ./gradlew :desktop:run
 ```
 

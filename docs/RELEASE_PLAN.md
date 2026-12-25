@@ -44,7 +44,7 @@ A weak computer is needed as well, see step 4: about 2017 to 2019, with graphics
 
 ## Step 2: An app of its own (done)
 
-- The app is called **NoCiv**, version 0.1.0. Name, version and links are in one place, `AppInfo.kt`, plus `appName` in `BuildConfig.kt`. **After renaming the repository, change `repoURL` there** and the clone address in the README. For another name, also run `extraImages/make_branding.py` for the banner and rename the files in `desktop/linuxFilesForJar`.
+- The app is called **NoCiv**, version 0.1.0. Name, version and links are in one place, `AppInfo.kt`, plus `appName` in `BuildConfig.kt`. For another name, also run `extraImages/make_branding.py` for the banner and rename the files in `desktop/linuxFilesForJar`.
 - An installed game keeps everything in a folder of its own (`%APPDATA%/NoCiv`, `~/.local/share/NoCiv`, `~/Library/Application Support/NoCiv`), and never looks for saves in the home folder. Run from the sources, it still uses `android/assets`.
 - Online multiplayer and the Discord status are off, and nothing links to Unciv's Discord, issues or e-mail any more. Unciv is credited on the About page and in crash reports. Its version number stays, as it says which saves can be read.
 - 3D is on for new players. Everybody else keeps the map they had.

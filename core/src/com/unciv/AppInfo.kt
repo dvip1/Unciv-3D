@@ -13,7 +13,7 @@ object AppInfo {
     const val version = "0.1.0"
 
     /** URL to the root of our own repository, including trailing slash */
-    const val repoURL = "https://github.com/dvip1/Unciv-3D/"
+    const val repoURL = "https://github.com/dvip1/NoCiv/"
     const val issuesURL = "${repoURL}issues"
 
     /** For error reports and the like */
