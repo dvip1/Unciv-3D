@@ -1,35 +1,56 @@
 package com.unciv.logic.map.mapunit.movement
 
+import com.unciv.Constants
+import com.unciv.logic.civilization.diplomacy.RelationshipLevel
+import com.unciv.logic.map.HexMath
 import com.unciv.logic.map.mapunit.MapUnit
 import com.unciv.logic.map.tile.Tile
 import com.unciv.models.ruleset.unique.UniqueType
 import yairm210.purity.annotations.LocalState
 import yairm210.purity.annotations.Readonly
-import java.util.PriorityQueue
-import kotlin.math.ceil
-import kotlin.math.max
+import java.util.BitSet
 import kotlin.math.min
 
 /**
  * Viewer-safe, formation-aware destination & path planner for multi-unit group orders.
  *
  * Guarantees:
+ * - Uses the single authoritative [MovementCost] ruleset (with `viewerSafe = true`) and exact
+ *   last-movement-point + turn-by-turn semantics matching [UnitMovement], so visible maps agree 100%.
  * - Spreads units competing for the same 1UPT slot into nearby explored hexes around the focal target.
  * - Plans escort pairs atomically against both military and civilian reservation sets and both units' constraints.
  * - Respects air-unit landing capacity and paratrooper 1UPT reservations.
- * - Strictly viewer-safe: preview planning and pathing NEVER inspect fogged tiles' units or invisible foreign units,
- *   so hidden enemies cannot alter displayed routes, turn estimates, or destination availability.
+ * - Strictly viewer-safe: preview planning and pathing NEVER inspect fogged tiles' units, fogged roads/pillage,
+ *   or invisible foreign units, so hidden enemies cannot alter displayed routes, turn estimates, or destination availability.
  */
 object GroupMovementPlanner {
 
     private const val MAX_SPREAD_RADIUS = 2
-    private const val MAX_PREVIEW_SEARCH_NODES = 600
 
     data class PlannedUnitMove(
         val destination: Tile,
         val path: List<Tile>,
         val turnsEstimate: Int
     )
+
+    private class TurnStepNode(
+        val tile: Tile,
+        val parent: Tile,
+        val totalMovement: Float
+    )
+
+    /**
+     * Viewer-safe check for whether [unit] can enter adjacent [tile] (ignoring live hidden occupancy/ZoC).
+     * Shared by [TileInfoTable] and the planner so terrain/border passability has one source of truth.
+     */
+    @Readonly
+    fun isViewerSafeAdjacentPassable(unit: MapUnit, tile: Tile): Boolean {
+        if (unit.cache.cannotMove) return false
+        val escortPartner = if (unit.isEscorting()) unit.getOtherEscortUnit() else null
+        if (!isTerrainAndBordersPassable(unit, tile, allowUnexplored = true)) return false
+        if (escortPartner != null && !isTerrainAndBordersPassable(escortPartner, tile, allowUnexplored = true)) return false
+        return true
+    }
 
     /**
      * Viewer-safe check for whether clicking [tile] should offer movement preview for [unit].
@@ -39,7 +60,7 @@ object GroupMovementPlanner {
     fun isViewerSafeDestinationCandidate(unit: MapUnit, tile: Tile): Boolean {
         if (unit.cache.cannotMove) return false
         if (unit.baseUnit.isAirUnit()) {
-            val maxRange = unit.getRange() * 2
+            val maxRange = unit.getAirUnitMovementRange()
             if (unit.getTile().aerialDistanceTo(tile) > maxRange) return false
             if (!unit.civ.hasExplored(tile)) return false
             return getViewerSafeFreeAirCapacity(unit, tile) > 0
@@ -48,27 +69,34 @@ object GroupMovementPlanner {
             val dist = unit.getTile().aerialDistanceTo(tile)
             if (tile !in unit.civ.viewableTiles || tile.isImpassible()) return false
             val matchesFilter = unit.cache.paradropDestinationTileFilters.any { (filter, maxDist) ->
-                dist <= maxDist && tile.matchesFilter(filter, unit.civ)
+                dist <= maxDist && tile.matchesShownFilter(filter, unit.civ)
             }
             if (!matchesFilter) return false
             if (!isTerrainAndBordersPassable(unit, tile, allowUnexplored = false)) return false
             return isViewerSafeOccupancyAllowed(unit, tile, emptySet())
         }
+        val escortPartner = if (unit.isEscorting()) unit.getOtherEscortUnit() else null
         if (!isTerrainAndBordersPassable(unit, tile, allowUnexplored = true)) return false
-        return isViewerSafeOccupancyAllowed(unit, tile, emptySet())
+        if (!isViewerSafeOccupancyAllowed(unit, tile, emptySet())) return false
+        if (escortPartner != null) {
+            if (!isTerrainAndBordersPassable(escortPartner, tile, allowUnexplored = true)) return false
+            if (!isViewerSafeOccupancyAllowed(escortPartner, tile, emptySet())) return false
+        }
+        return true
     }
 
     /**
      * Viewer-safe single-turn reachable tiles for HUD range highlighting.
-     * Uses only explored terrain, visible non-invisible units, and visible enemy ZoC so
-     * hidden/invisible enemies never alter displayed movement highlights.
+     * Uses the exact [MovementCost] ruleset (`viewerSafe = true`) and last-movement-point entry rule
+     * matching [UnitMovement.getMovementToTilesAtPosition] so visible maps match real movement 100%,
+     * while hidden/invisible enemies never alter displayed highlights.
      */
     fun getViewerSafeReachableTilesInCurrentTurn(unit: MapUnit): List<Tile> {
         val start = unit.getTile()
         if (unit.cache.cannotMove) return listOf(start)
         if (unit.baseUnit.isAirUnit()) {
             val result = ArrayList<Tile>()
-            start.forEachTileInDistanceRange(IntRange(1, unit.getRange() * 2)) { result.add(it) }
+            start.forEachTileInDistanceRange(IntRange(1, unit.getAirUnitMovementRange())) { result.add(it) }
             return result
         }
         if (unit.isPreparingParadrop()) {
@@ -81,45 +109,127 @@ object GroupMovementPlanner {
         }
 
         val escortPartner = if (unit.isEscorting()) unit.getOtherEscortUnit() else null
-        val budget = if (escortPartner != null) min(unit.currentMovement, escortPartner.currentMovement) else unit.currentMovement
-        val maxMove = if (escortPartner != null) min(unit.getMaxMovement(), escortPartner.getMaxMovement()).toFloat() else unit.getMaxMovement().toFloat()
-        if (budget <= 0f) return listOf(start)
+        val distanceToTiles = getViewerSafeMovementToTilesAtPosition(
+            unit = unit,
+            start = start,
+            unitMovement = unit.currentMovement,
+            considerZoneOfControl = true,
+            escortPartner = escortPartner,
+            escortMovement = escortPartner?.currentMovement ?: 0f,
+            tilesToIgnoreBitset = null,
+            passThroughCache = null,
+            movementCostCache = null
+        )
+        return distanceToTiles.keys.toList()
+    }
 
-        data class Node(val tile: Tile, val cost: Float)
-        val open = PriorityQueue<Node>(compareBy { it.cost })
-        val bestCost = HashMap<Tile, Float>()
-        bestCost[start] = 0f
-        open.add(Node(start, 0f))
+    /**
+     * Viewer-safe equivalent of [UnitMovement.getMovementToTilesAtPosition].
+     * Preserves exact Civ V / Unciv movement semantics:
+     * - Any remaining movement allows entering an adjacent passable tile (depleting movement to [usableMovement]).
+     * - Unexplored neighbors cost 1 movement.
+     * - Tiles that cannot be passed through are marked reachable at [usableMovement] (not expanded further),
+     *   matching [UnitMovement.getMovementToTilesAtPosition] so attackable/occupied edge tiles behave identically.
+     */
+    private fun getViewerSafeMovementToTilesAtPosition(
+        unit: MapUnit,
+        start: Tile,
+        unitMovement: Float,
+        considerZoneOfControl: Boolean,
+        escortPartner: MapUnit?,
+        escortMovement: Float,
+        tilesToIgnoreBitset: BitSet?,
+        passThroughCache: HashMap<Int, Boolean>?,
+        movementCostCache: HashMap<Int, Float>?
+    ): LinkedHashMap<Tile, TurnStepNode> {
+        val distanceToTiles = LinkedHashMap<Tile, TurnStepNode>()
+        distanceToTiles[start] = TurnStepNode(start, start, 0f)
 
-        while (open.isNotEmpty()) {
-            val cur = open.poll()
-            if (cur.cost > (bestCost[cur.tile] ?: Float.POSITIVE_INFINITY)) continue
-            if (cur.cost >= budget) continue
+        if (unitMovement <= 0f || unit.cache.cannotMove) return distanceToTiles
+        if (escortPartner != null && (escortMovement <= 0f || escortPartner.cache.cannotMove)) return distanceToTiles
 
-            for (neighbor in cur.tile.neighbors) {
-                if (!isTerrainAndBordersPassable(unit, neighbor, allowUnexplored = true)) continue
-                if (escortPartner != null && !isTerrainAndBordersPassable(escortPartner, neighbor, allowUnexplored = true)) continue
+        val usableMovement = if (escortPartner != null) min(unitMovement, escortMovement) else unitMovement
+        var tilesToCheck = listOf(start)
 
-                val canStepInto = isViewerSafePassThroughAllowed(unit, neighbor) &&
-                    (escortPartner == null || isViewerSafePassThroughAllowed(escortPartner, neighbor))
-                if (!canStepInto) continue
+        while (tilesToCheck.isNotEmpty()) {
+            val updatedTiles = ArrayList<Tile>()
+            for (tileToCheck in tilesToCheck) {
+                val tileToCheckMovement = distanceToTiles[tileToCheck]!!.totalMovement
+                for (neighbor in tileToCheck.neighbors) {
+                    if (tilesToIgnoreBitset != null && tilesToIgnoreBitset.get(neighbor.zeroBasedIndex)) continue
 
-                val stepPrimary = viewerSafeStepCost(unit, cur.tile, neighbor, max(1f, unit.getMaxMovement().toFloat()))
-                val stepCost = if (escortPartner != null) {
-                    max(stepPrimary, viewerSafeStepCost(escortPartner, cur.tile, neighbor, max(1f, escortPartner.getMaxMovement().toFloat())))
-                } else stepPrimary
-                val nextCost = if (cur.cost == 0f && stepCost >= maxMove) budget else cur.cost + stepCost
-                if (nextCost > budget && cur.cost > 0f) continue
+                    var totalDistanceToTile: Float = when {
+                        !neighbor.isExplored(unit.civ) ->
+                            tileToCheckMovement + 1f
 
-                val prev = bestCost[neighbor]
-                if (prev == null || nextCost < prev) {
-                    bestCost[neighbor] = nextCost
-                    open.add(Node(neighbor, nextCost))
+                        !canViewerSafePassThroughCached(unit, escortPartner, neighbor, passThroughCache) ->
+                            usableMovement
+
+                        else -> {
+                            val stepCost = if (movementCostCache != null) {
+                                val key = HexMath.tilesAndNeighborUniqueIndex(tileToCheck, neighbor)
+                                movementCostCache.getOrPut(key) {
+                                    MovementCost.getMovementCostBetweenAdjacentTilesEscort(
+                                        unit, tileToCheck, neighbor,
+                                        considerZoneOfControl = considerZoneOfControl,
+                                        includeEscortUnit = escortPartner != null,
+                                        viewerSafe = true
+                                    )
+                                }
+                            } else {
+                                MovementCost.getMovementCostBetweenAdjacentTilesEscort(
+                                    unit, tileToCheck, neighbor,
+                                    considerZoneOfControl = considerZoneOfControl,
+                                    includeEscortUnit = escortPartner != null,
+                                    viewerSafe = true
+                                )
+                            }
+                            tileToCheckMovement + stepCost
+                        }
+                    }
+
+                    val currentBestPath = distanceToTiles[neighbor]
+                    if (currentBestPath == null || currentBestPath.totalMovement > totalDistanceToTile) {
+                        if (totalDistanceToTile < usableMovement - Constants.minimumMovementEpsilon) {
+                            updatedTiles.add(neighbor)
+                        } else {
+                            totalDistanceToTile = usableMovement
+                        }
+                        distanceToTiles[neighbor] = TurnStepNode(neighbor, tileToCheck, totalDistanceToTile)
+                    }
                 }
             }
+            tilesToCheck = updatedTiles
         }
-        return bestCost.keys.toList()
+
+        return distanceToTiles
     }
+
+    private fun canViewerSafePassThroughCached(
+        unit: MapUnit,
+        escortPartner: MapUnit?,
+        tile: Tile,
+        cache: HashMap<Int, Boolean>?
+    ): Boolean {
+        if (cache == null) {
+            return isViewerSafePassThroughBoth(unit, escortPartner, tile)
+        }
+        return cache.getOrPut(tile.zeroBasedIndex) {
+            isViewerSafePassThroughBoth(unit, escortPartner, tile)
+        }
+    }
+
+    @Readonly
+    private fun isViewerSafePassThroughBoth(unit: MapUnit, escortPartner: MapUnit?, tile: Tile): Boolean {
+        if (!isTerrainAndBordersPassable(unit, tile, allowUnexplored = true)) return false
+        if (!isViewerSafePassThroughAllowed(unit, tile)) return false
+        if (escortPartner != null) {
+            if (!isTerrainAndBordersPassable(escortPartner, tile, allowUnexplored = true)) return false
+            if (!isViewerSafePassThroughAllowed(escortPartner, tile)) return false
+        }
+        return true
+    }
+
     /**
      * Plans executable destinations (and viewer-safe preview paths/turns) for each unit in [units]
      * moving toward [targetTile].
@@ -162,7 +272,7 @@ object GroupMovementPlanner {
             if (unit.baseUnit.isAirUnit()) {
                 val usedReserved = reservedAirSlots[targetTile] ?: 0
                 val freeAirCapacity = getViewerSafeFreeAirCapacity(unit, targetTile) - usedReserved
-                val withinRange = unit.getTile().aerialDistanceTo(targetTile) <= unit.getRange() * 2
+                val withinRange = unit.getTile().aerialDistanceTo(targetTile) <= unit.getAirUnitMovementRange()
                 if (withinRange && freeAirCapacity > 0 && unit.civ.hasExplored(targetTile)) {
                     reservedAirSlots[targetTile] = usedReserved + 1
                     plan[unit] = PlannedUnitMove(targetTile, listOf(targetTile), 1)
@@ -178,7 +288,7 @@ object GroupMovementPlanner {
                 val dist = unit.getTile().aerialDistanceTo(targetTile)
                 val matchesFilter = targetTile in unit.civ.viewableTiles && !targetTile.isImpassible() &&
                     unit.cache.paradropDestinationTileFilters.any { (filter, maxDist) ->
-                        dist <= maxDist && targetTile.matchesFilter(filter, unit.civ)
+                        dist <= maxDist && targetTile.matchesShownFilter(filter, unit.civ)
                     }
                 val canDrop = matchesFilter &&
                     targetTile !in slotSet &&
@@ -200,21 +310,20 @@ object GroupMovementPlanner {
                 buildCandidateRingOrder(unit, targetTile)
             }
 
-            var chosenMove: PlannedUnitMove? = null
-            for (candidate in candidates) {
-                if (!areSlotsAvailable(unit, escortPartner, candidate, reservedMilitary, reservedCivilian)) continue
-                if (!isTerrainAndBordersPassable(unit, candidate, allowUnexplored = true)) continue
-                if (!isViewerSafeOccupancyAllowed(unit, candidate, vacatingGroup)) continue
-                if (escortPartner != null) {
-                    if (!isTerrainAndBordersPassable(escortPartner, candidate, allowUnexplored = true)) continue
-                    if (!isViewerSafeOccupancyAllowed(escortPartner, candidate, vacatingGroup)) continue
-                }
-
-                // For escorts, compute ONE atomic shared path traversable by both units together
-                val move = computeViewerSafePath(unit, candidate, vacatingGroup, escortPartner) ?: continue
-                chosenMove = move
-                break
+            val validCandidates = candidates.filter { candidate ->
+                areSlotsAvailable(unit, escortPartner, candidate, reservedMilitary, reservedCivilian) &&
+                    isTerrainAndBordersPassable(unit, candidate, allowUnexplored = true) &&
+                    isViewerSafeOccupancyAllowed(unit, candidate, vacatingGroup) &&
+                    (escortPartner == null || (
+                        isTerrainAndBordersPassable(escortPartner, candidate, allowUnexplored = true) &&
+                            isViewerSafeOccupancyAllowed(escortPartner, candidate, vacatingGroup)
+                    ))
             }
+
+            // Compute ONE shared multi-target search across all valid candidates so unreachable
+            // destinations never repeat a full-map BFS per spread ring tile.
+            val chosenMove = if (validCandidates.isEmpty()) null
+            else computeViewerSafePath(unit, targetTile, validCandidates, vacatingGroup, escortPartner)
 
             plan[unit] = chosenMove
             if (escortPartner != null && escortPartner in units) {
@@ -307,123 +416,210 @@ object GroupMovementPlanner {
     }
 
     /**
-     * Viewer-safe Dijkstra pathfinder using ONLY explored/passable terrain, visible non-invisible units,
-     * and visible enemy ZoC. When [escortPartner] is non-null, validates ONE shared atomic path traversable
-     * by both units together at every step.
+     * Full-map, turn-by-turn viewer-safe pathfinder matching [UnitMovement.getShortestPath] semantics:
+     * - No artificial node cap: reaches any valid tile on the map just like [UnitMovement.canReach].
+     * - Uses exact [MovementCost] (`viewerSafe = true`) and last-movement-point entry per turn, so
+     *   multi-turn estimates on mixed flat/hills, roads, railroads, rivers, embarking, and unit uniques
+     *   match real execution 100% on visible maps.
+     * - When [escortPartner] is non-null, validates ONE shared atomic path traversable by both units together.
      */
     private fun computeViewerSafePath(
         unit: MapUnit,
-        destination: Tile,
+        focalDestination: Tile,
+        orderedCandidates: List<Tile>,
         vacatingGroup: Set<MapUnit>,
-        escortPartner: MapUnit? = null
+        escortPartner: MapUnit? = null,
+        avoidDamagingTerrain: Boolean = false
     ): PlannedUnitMove? {
+        if (orderedCandidates.isEmpty()) return null
         val start = unit.getTile()
-        if (start == destination) {
-            return PlannedUnitMove(destination, emptyList(), 1)
+        if (orderedCandidates.first() == start) {
+            return PlannedUnitMove(start, emptyList(), 1)
         }
 
-        val unitMaxMove = max(1f, unit.getMaxMovement().toFloat())
-        val partnerMaxMove = escortPartner?.let { max(1f, it.getMaxMovement().toFloat()) } ?: unitMaxMove
-        val maxMovement = min(unitMaxMove, partnerMaxMove)
-        val currentMove = (escortPartner?.let { min(unit.currentMovement, it.currentMovement) } ?: unit.currentMovement).coerceAtLeast(0f)
-
-        data class Node(val tile: Tile, val cost: Float, val fScore: Float)
-        val open = PriorityQueue<Node>(compareBy<Node> { it.fScore }.thenBy { it.cost })
-        val gScore = HashMap<Tile, Float>()
-        val parent = HashMap<Tile, Tile>()
-        val closed = HashSet<Tile>()
-
-        gScore[start] = 0f
-        open.add(Node(start, 0f, start.aerialDistanceTo(destination).toFloat()))
-
-        var expanded = 0
-        while (open.isNotEmpty() && expanded < MAX_PREVIEW_SEARCH_NODES) {
-            val current = open.poll()
-            if (current.tile in closed) continue
-            closed.add(current.tile)
-            expanded++
-
-            if (current.tile == destination) {
-                val path = ArrayList<Tile>()
-                var cursor: Tile? = destination
-                while (cursor != null && cursor != start) {
-                    path.add(cursor)
-                    cursor = parent[cursor]
-                }
-                path.reverse()
-                val totalCost = current.cost
-                val turns = if (currentMove >= totalCost) {
-                    1
-                } else {
-                    val afterFirstTurn = (totalCost - currentMove).coerceAtLeast(0f)
-                    1 + ceil(afterFirstTurn / maxMovement).toInt().coerceAtLeast(1)
-                }
-                return PlannedUnitMove(destination, path, turns)
-            }
-
-            for (neighbor in current.tile.neighbors) {
-                if (neighbor in closed) continue
-                if (!isTerrainAndBordersPassable(unit, neighbor, allowUnexplored = true)) continue
-                if (escortPartner != null && !isTerrainAndBordersPassable(escortPartner, neighbor, allowUnexplored = true)) continue
-
-                if (neighbor == destination) {
-                    if (!isViewerSafeOccupancyAllowed(unit, neighbor, vacatingGroup)) continue
-                    if (escortPartner != null && !isViewerSafeOccupancyAllowed(escortPartner, neighbor, vacatingGroup)) continue
-                } else {
-                    if (!isViewerSafePassThroughAllowed(unit, neighbor)) continue
-                    if (escortPartner != null && !isViewerSafePassThroughAllowed(escortPartner, neighbor)) continue
-                }
-
-                val primaryStep = viewerSafeStepCost(unit, current.tile, neighbor, unitMaxMove)
-                val stepCost = if (escortPartner != null) {
-                    max(primaryStep, viewerSafeStepCost(escortPartner, current.tile, neighbor, partnerMaxMove))
-                } else primaryStep
-                val tentativeG = current.cost + stepCost
-                val prevBest = gScore[neighbor]
-                if (prevBest == null || tentativeG < prevBest) {
-                    gScore[neighbor] = tentativeG
-                    parent[neighbor] = current.tile
-                    val heuristic = neighbor.aerialDistanceTo(destination) * 0.5f
-                    open.add(Node(neighbor, tentativeG, tentativeG + heuristic))
-                }
-            }
+        // First try a path avoiding damaging terrain for Carthage-like impassable-passing land units,
+        // without ever sacrificing candidate rank (e.g., if rank-0 targetTile is a Mountain, prefer reaching it).
+        val damageFreeCandidate: PlannedUnitMove? =
+            if (!avoidDamagingTerrain && unit.civ.passThroughImpassableUnlocked && unit.baseUnit.isLandUnit) {
+                computeViewerSafePath(
+                    unit, focalDestination, orderedCandidates, vacatingGroup, escortPartner, avoidDamagingTerrain = true
+                )
+            } else null
+        if (damageFreeCandidate != null && damageFreeCandidate.destination == orderedCandidates.first()) {
+            return damageFreeCandidate
         }
-        return null
+
+        val reachableCandidates = orderedCandidates.filter { candidate ->
+            candidate == start ||
+                candidate.neighbors.any { !it.isExplored(unit.civ) || isViewerSafePassThroughBoth(unit, escortPartner, it) }
+        }
+        if (reachableCandidates.isEmpty()) return null
+        val candidateRank = HashMap<Tile, Int>(reachableCandidates.size)
+        for ((index, tile) in reachableCandidates.withIndex()) candidateRank[tile] = index
+
+        val tileCount = start.tileMap.tileList.size
+        val visitedTilesBitset = BitSet(tileCount)
+        visitedTilesBitset.set(start.zeroBasedIndex)
+
+        val passThroughCache = HashMap<Int, Boolean>()
+        val zocCostCache = HashMap<Int, Float>()
+        val noZocCostCache = HashMap<Int, Float>()
+        val canEndTurnCache = HashMap<Tile, Boolean>()
+
+        // Maps each reached tile to the chain of single-hex steps taken within that turn from its turn-start tile,
+        // and maps each turn-start tile to its parent turn-start tile.
+        val turnParent = HashMap<Tile, Tile?>()
+        val turnSubPath = HashMap<Tile, List<Tile>>()
+        turnParent[start] = null
+
+        val unitMaxMovement = unit.getMaxMovement().toFloat()
+        val escortMaxMovement = escortPartner?.getMaxMovement()?.toFloat() ?: 0f
+
+        fun isUnfriendlyCityState(tile: Tile): Boolean = tile.getOwner().let {
+            it != null && it.isCityState &&
+                it.getDiplomacyManager(unit.civ)?.isRelationshipLevelLT(RelationshipLevel.Friend) == true
+        }
+
+        val comparison: Comparator<Tile> = if (unit.type.isLandUnit())
+            compareBy({ !it.isLand }, { it.aerialDistanceTo(focalDestination) }, ::isUnfriendlyCityState)
+        else
+            compareBy({ it.aerialDistanceTo(focalDestination) }, ::isUnfriendlyCityState)
+
+        // Track best candidate strictly by candidateRank (focal destination rank 0 always beats spread-ring tiles)
+        var bestCandidateRank = candidateRank[start] ?: Int.MAX_VALUE
+        var bestCandidateMove: PlannedUnitMove? = if (bestCandidateRank != Int.MAX_VALUE) {
+            PlannedUnitMove(start, emptyList(), 1)
+        } else null
+
+        var tilesToCheck = listOf(start)
+        val newTilesToCheck = ArrayList<Tile>()
+        var turnNumber = 1
+
+        while (tilesToCheck.isNotEmpty()) {
+            newTilesToCheck.clear()
+            val tilesByPreference = tilesToCheck.sortedWith(comparison)
+
+            for (tileToCheck in tilesByPreference) {
+                val isFirstTurn = (turnNumber == 1)
+                val stepMap = getViewerSafeMovementToTilesAtPosition(
+                    unit = unit,
+                    start = tileToCheck,
+                    unitMovement = if (isFirstTurn) unit.currentMovement else unitMaxMovement,
+                    considerZoneOfControl = isFirstTurn,
+                    escortPartner = escortPartner,
+                    escortMovement = if (isFirstTurn) (escortPartner?.currentMovement ?: 0f) else escortMaxMovement,
+                    tilesToIgnoreBitset = if (isFirstTurn) null else visitedTilesBitset,
+                    passThroughCache = passThroughCache,
+                    movementCostCache = if (isFirstTurn) zocCostCache else noZocCostCache
+                )
+
+                for (reachableTile in stepMap.keys) {
+                    if (reachableTile == tileToCheck) continue
+                    if (avoidDamagingTerrain && unit.getDamageFromTerrain(reachableTile) > 0) continue
+
+                    val rank = candidateRank[reachableTile]
+                    if (rank != null && rank < bestCandidateRank) {
+                        val fullPath = reconstructFullHexPath(
+                            start = start,
+                            turnStart = tileToCheck,
+                            destination = reachableTile,
+                            finalStepMap = stepMap,
+                            turnParent = turnParent,
+                            turnSubPath = turnSubPath
+                        )
+                        bestCandidateRank = rank
+                        bestCandidateMove = PlannedUnitMove(reachableTile, fullPath, turnNumber)
+                        if (rank == 0) return preferDamageFreeIfSameDestination(bestCandidateMove, damageFreeCandidate)
+                    }
+
+                    if (turnParent.containsKey(reachableTile)) continue
+
+                    val canEndTurnHere = canEndTurnCache.getOrPut(reachableTile) {
+                        !reachableTile.isExplored(unit.civ) || (
+                            isTerrainAndBordersPassable(unit, reachableTile, allowUnexplored = true) &&
+                                isViewerSafeOccupancyAllowed(unit, reachableTile, vacatingGroup) &&
+                                (escortPartner == null || (
+                                    isTerrainAndBordersPassable(escortPartner, reachableTile, allowUnexplored = true) &&
+                                        isViewerSafeOccupancyAllowed(escortPartner, reachableTile, vacatingGroup)
+                                ))
+                        )
+                    }
+                    if (!canEndTurnHere) continue
+
+                    turnParent[reachableTile] = tileToCheck
+                    turnSubPath[reachableTile] = extractSubPath(tileToCheck, reachableTile, stepMap)
+                    newTilesToCheck.add(reachableTile)
+                }
+            }
+
+            if (newTilesToCheck.isEmpty()) {
+                // Edge case: unit has 0 currentMovement on turn 1; stay on start and begin moving on turn 2
+                if (turnNumber == 1 && (unit.currentMovement <= Constants.minimumMovementEpsilon ||
+                        (escortPartner != null && escortPartner.currentMovement <= Constants.minimumMovementEpsilon))
+                ) {
+                    turnNumber++
+                    continue
+                }
+                return preferDamageFreeIfSameDestination(bestCandidateMove, damageFreeCandidate)
+            }
+
+            for (tile in newTilesToCheck) visitedTilesBitset.set(tile.zeroBasedIndex)
+            tilesToCheck = newTilesToCheck.filterNot { tile ->
+                tile.neighbors.all { visitedTilesBitset.get(it.zeroBasedIndex) }
+            }
+            turnNumber++
+        }
+
+        return preferDamageFreeIfSameDestination(bestCandidateMove, damageFreeCandidate)
     }
 
     @Readonly
-    private fun viewerSafeStepCost(unit: MapUnit, from: Tile, to: Tile, maxMovement: Float): Float {
-        if (!unit.civ.hasExplored(to)) return 1f
-        // Viewer-safe road check: only use road discount when both tiles are currently visible and have unpillaged roads
-        val roadDiscount = from in unit.civ.viewableTiles && to in unit.civ.viewableTiles &&
-            !from.roadIsPillaged && !to.roadIsPillaged &&
-            from.roadStatus != com.unciv.logic.map.tile.RoadStatus.None &&
-            to.roadStatus != com.unciv.logic.map.tile.RoadStatus.None &&
-            unit.baseUnit.isLandUnit
-        if (roadDiscount) return 0.5f
-
-        var cost = to.lastTerrain.movementCost.toFloat().coerceAtLeast(1f)
-        if (unit.baseUnit.isLandUnit && from.isConnectedByRiver(to) && !to.isCityCenter()) {
-            cost = maxMovement
-        }
-        // Apply ZoC ONLY from currently visible, non-invisible hostile units
-        if (to in unit.civ.viewableTiles && from in unit.civ.viewableTiles && isInVisibleEnemyZoc(unit, from) && isInVisibleEnemyZoc(unit, to)) {
-            cost = maxMovement
-        }
-        return cost.coerceAtMost(maxMovement)
+    private fun preferDamageFreeIfSameDestination(
+        normalMove: PlannedUnitMove?,
+        damageFreeMove: PlannedUnitMove?
+    ): PlannedUnitMove? {
+        if (normalMove == null) return damageFreeMove
+        if (damageFreeMove != null && damageFreeMove.destination == normalMove.destination) return damageFreeMove
+        return normalMove
     }
 
-    @Readonly
-    private fun isInVisibleEnemyZoc(unit: MapUnit, tile: Tile): Boolean {
-        if (unit.cache.ignoresZoneOfControl) return false
-        for (neighbor in tile.neighbors) {
-            if (neighbor !in unit.civ.viewableTiles) continue
-            val enemy = neighbor.militaryUnit ?: continue
-            if (enemy.civ != unit.civ && unit.civ.isAtWarWith(enemy.civ) && enemy.isVisibleTo(unit.civ) && enemy.baseUnit.isLandUnit == unit.baseUnit.isLandUnit) {
-                return true
-            }
+    private fun extractSubPath(
+        turnStart: Tile,
+        reached: Tile,
+        stepMap: Map<Tile, TurnStepNode>
+    ): List<Tile> {
+        val segment = ArrayList<Tile>()
+        var cursor = reached
+        while (cursor != turnStart) {
+            segment.add(cursor)
+            val node = stepMap[cursor] ?: break
+            if (node.parent == cursor) break
+            cursor = node.parent
         }
-        return false
+        segment.reverse()
+        return segment
+    }
+
+    private fun reconstructFullHexPath(
+        start: Tile,
+        turnStart: Tile,
+        destination: Tile,
+        finalStepMap: Map<Tile, TurnStepNode>,
+        turnParent: Map<Tile, Tile?>,
+        turnSubPath: Map<Tile, List<Tile>>
+    ): List<Tile> {
+        val segments = ArrayList<List<Tile>>()
+        segments.add(extractSubPath(turnStart, destination, finalStepMap))
+        var cursor: Tile? = turnStart
+        while (cursor != null && cursor != start) {
+            val sub = turnSubPath[cursor]
+            if (sub != null) segments.add(sub)
+            cursor = turnParent[cursor]
+        }
+        segments.reverse()
+        val fullPath = ArrayList<Tile>()
+        for (segment in segments) fullPath.addAll(segment)
+        return fullPath
     }
 
     @Readonly
@@ -439,6 +635,12 @@ object GroupMovementPlanner {
 
     @Readonly
     private fun isViewerSafeOccupancyAllowed(unit: MapUnit, tile: Tile, vacatingGroup: Set<MapUnit>): Boolean {
+        if (tile.isExplored(unit.civ)) {
+            val city = tile.getCity()
+            if (tile.isCityCenter() && city != null && city.civ != unit.civ && !city.hasJustBeenConquered) {
+                return false
+            }
+        }
         if (tile !in unit.civ.viewableTiles) return true
         val visibleUnits = tile.getUnits().filter { it.civ == unit.civ || it.isVisibleTo(unit.civ) }
         val blocker = visibleUnits.firstOrNull { other ->
@@ -451,7 +653,8 @@ object GroupMovementPlanner {
     private fun isSlotBlockedBy(unit: MapUnit, other: MapUnit): Boolean {
         if (other.baseUnit.isAirUnit()) return false
         if (other.civ != unit.civ) {
-            val isLandCapture = !(unit.baseUnit.isLandUnit && other.getTile().isWater && !unit.cache.canMoveOnWater)
+            val isLandCapture = !unit.isCivilian()
+                && !(unit.baseUnit.isLandUnit && other.getTile().isWater && !unit.cache.canMoveOnWater)
                 && other.isCivilian() && unit.civ.isAtWarWith(other.civ)
             return !isLandCapture
         }
@@ -470,24 +673,32 @@ object GroupMovementPlanner {
             if (!canPassImpassable) return false
         }
         if (tile.isLand && unit.baseUnit.isWaterUnit && !tile.isCityCenter()) return false
+        var specificOceanAllowed = false
         if (tile.isWater && unit.baseUnit.isLandUnit && !unit.cache.canMoveOnWater) {
             if (!unit.civ.tech.unitsCanEmbark || unit.cache.cannotEmbark) return false
-            if (tile.isOcean && !unit.civ.tech.embarkedUnitsCanEnterOcean) return false
-        }
-        if (tile.isOcean && !unit.civ.tech.allUnitsCanEnterOcean && unit.cache.cannotEnterOceanTiles) {
-            var hasUnitOceanUnique = false
-            unit.civ.forEachMatchingUnique(UniqueType.UnitsMayEnterOcean) { unique ->
-                if (!hasUnitOceanUnique && unit.matchesFilter(unique.params[0])) hasUnitOceanUnique = true
+            if (tile.isOcean && !unit.civ.tech.embarkedUnitsCanEnterOcean) {
+                if (!unitSpecificAllowOcean(unit)) return false
+                specificOceanAllowed = true
             }
-            if (!hasUnitOceanUnique) return false
         }
-        val city = tile.getCity()
-        if (tile.isCityCenter() && city != null && city.civ != unit.civ) return false
+        if (tile.isOcean && !unit.civ.tech.allUnitsCanEnterOcean && unit.cache.cannotEnterOceanTiles && !specificOceanAllowed) {
+            if (!unitSpecificAllowOcean(unit)) return false
+        }
         val owner = tile.getOwner()
         if (owner != null && owner != unit.civ) {
             if (unit.cache.canEnterCityStates && owner.isCityState) return true
             if (!unit.cache.canEnterForeignTerrain && !tile.canCivPassThrough(unit.civ)) return false
         }
         return true
+    }
+
+    @Readonly
+    private fun unitSpecificAllowOcean(unit: MapUnit): Boolean {
+        if (!unit.civ.tech.specificUnitsCanEnterOcean) return false
+        var allowed = false
+        unit.civ.forEachMatchingUnique(UniqueType.UnitsMayEnterOcean) { unique ->
+            if (!allowed && unit.matchesFilter(unique.params[0])) allowed = true
+        }
+        return allowed
     }
 }

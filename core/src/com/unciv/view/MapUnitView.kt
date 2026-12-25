@@ -163,6 +163,17 @@ class MapUnitView internal constructor(
     @Readonly fun isViewerSafeDestinationCandidate(tileView: TileView): Boolean =
         GroupMovementPlanner.isViewerSafeDestinationCandidate(unit, tileView.unwrap())
 
+    @Readonly fun canViewerSafeEnterAdjacent(tileView: TileView): Boolean =
+        GroupMovementPlanner.isViewerSafeAdjacentPassable(unit, tileView.unwrap())
+
+    @Readonly fun getViewerSafeMovementCostTo(tileView: TileView): Float =
+        com.unciv.logic.map.mapunit.movement.MovementCost.getMovementCostBetweenAdjacentTilesEscort(
+            unit, unit.getTile(), tileView.unwrap(),
+            considerZoneOfControl = true,
+            includeEscortUnit = true,
+            viewerSafe = true
+        )
+
     fun getViewerSafeReachableTilesInCurrentTurn(): List<TileView> =
         GroupMovementPlanner.getViewerSafeReachableTilesInCurrentTurn(unit)
             .map { gameView.tileMapView.getTile(it) }

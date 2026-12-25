@@ -1,9 +1,11 @@
 package com.unciv.logic.civilization
 
 import com.unciv.Constants
+import com.unciv.logic.GameInfo
 import com.unciv.logic.civilization.managers.ReligionState
 import com.unciv.logic.map.HexCoord
 import yairm210.purity.annotations.Readonly
+import java.util.WeakHashMap
 
 /**
  * Unified classification of turn-flow items so NextTurnButton, NextTurnMenu (Turn Checklist),
@@ -130,40 +132,54 @@ object TurnRecapBuilder {
 
     /**
      * Converts purely informational turn-start alerts ([AlertType.isTurnRecapInformational]) into
-     * viewer-safe recap entries.
+     * viewer-safe recap entries, skipping any alert already represented in [civ.notifications] so
+     * Tech completion, Wonder completion, and Golden Age never duplicate in the recap.
      */
     fun informationalAlertsToRecap(civ: Civilization): List<TurnRecapEntry> {
+        val existingTexts = civ.notifications.map { it.text }.toHashSet()
         val entries = ArrayList<TurnRecapEntry>()
         for (alert in civ.popupAlerts) {
             if (!alert.type.isTurnRecapInformational) continue
             when (alert.type) {
-                AlertType.TechResearched -> entries.add(
-                    TurnRecapEntry(
-                        text = "We have researched [${alert.value}]!",
-                        category = NotificationCategory.General,
-                        icons = listOf("TechIcons/${alert.value}"),
-                        safeLocation = null
-                    )
-                )
-                AlertType.WonderBuilt -> {
-                    val city = civ.cities.firstOrNull { it.cityConstructions.isBuilt(alert.value) }
+                AlertType.TechResearched -> {
+                    val text = "Research of [${alert.value}] has completed!"
+                    if (text in existingTexts) continue
                     entries.add(
                         TurnRecapEntry(
-                            text = "[${alert.value}] has been built!",
+                            text = text,
+                            category = NotificationCategory.General,
+                            icons = listOf("TechIcons/${alert.value}"),
+                            safeLocation = null
+                        )
+                    )
+                }
+                AlertType.WonderBuilt -> {
+                    val wonderPrefix = "[${alert.value}] has been built in ["
+                    if (existingTexts.any { it.startsWith(wonderPrefix) }) continue
+                    val city = civ.cities.firstOrNull { it.cityConstructions.isBuilt(alert.value) }
+                    val text = if (city != null) "[${alert.value}] has been built in [${city.name}]"
+                        else "[${alert.value}] has been built in a faraway land"
+                    entries.add(
+                        TurnRecapEntry(
+                            text = text,
                             category = NotificationCategory.Production,
                             icons = listOf("BuildingIcons/${alert.value}"),
                             safeLocation = city?.location
                         )
                     )
                 }
-                AlertType.GoldenAge -> entries.add(
-                    TurnRecapEntry(
-                        text = "You have entered a Golden Age!",
-                        category = NotificationCategory.General,
-                        icons = listOf(NotificationIcon.Happiness),
-                        safeLocation = civ.getCapital()?.location
+                AlertType.GoldenAge -> {
+                    val text = "You have entered a Golden Age!"
+                    if (text in existingTexts) continue
+                    entries.add(
+                        TurnRecapEntry(
+                            text = text,
+                            category = NotificationCategory.General,
+                            icons = listOf(NotificationIcon.Happiness),
+                            safeLocation = civ.getCapital()?.location
+                        )
                     )
-                )
+                }
                 else -> Unit
             }
         }
@@ -240,25 +256,27 @@ object TurnRecapBuilder {
 }
 
 /**
- * In-memory session cache holding the turn-start recap snapshot and dismissal state per
- * `(gameId, turn, civID)` so window resizes or mid-turn updates never mutate the turn-start snapshot
- * or resurrect a dismissed recap.
+ * In-memory session cache holding the turn-start recap snapshot and dismissal state scoped to
+ * the live [GameInfo] object instance plus `(turn, civID)`.
+ *
+ * Keying on the live [GameInfo] instance guarantees that reloading an earlier save and replaying
+ * to the same turn never replays an abandoned timeline's recap, and cache hits during screen
+ * rebuilds/resizes never delete newly-added mid-turn popup alerts.
  */
 object TurnRecapSessionCache {
-    private data class Key(val gameId: String, val turn: Int, val civId: String)
+    private data class TurnCivKey(val turn: Int, val civId: String)
     private data class Snapshot(val entries: List<TurnRecapEntry>, var dismissed: Boolean = false)
 
-    private const val MAX_CACHED_KEYS = 8
-    private val cache = LinkedHashMap<Key, Snapshot>()
+    private const val MAX_CACHED_KEYS_PER_GAME = 8
+    private val cache = WeakHashMap<GameInfo, LinkedHashMap<TurnCivKey, Snapshot>>()
 
     fun getOrCapture(
         civ: Civilization,
         consumeInformationalAlerts: Boolean
     ): Pair<List<TurnRecapEntry>, Boolean> {
-        val key = Key(civ.gameInfo.gameId, civ.gameInfo.turns, civ.civID)
-        cache[key]?.let { existing ->
-            // Still consume any newly-added informational alerts on the same turn if requested
-            if (consumeInformationalAlerts) civ.popupAlerts.removeAll { it.type.isTurnRecapInformational }
+        val gameMap = cache.getOrPut(civ.gameInfo) { LinkedHashMap() }
+        val key = TurnCivKey(civ.gameInfo.turns, civ.civID)
+        gameMap[key]?.let { existing ->
             return existing.entries to existing.dismissed
         }
         val entries = if (consumeInformationalAlerts) {
@@ -266,21 +284,34 @@ object TurnRecapSessionCache {
         } else {
             TurnRecapBuilder.buildViewerSafeRecap(civ)
         }
-        while (cache.size >= MAX_CACHED_KEYS) {
-            cache.remove(cache.keys.first())
+        while (gameMap.size >= MAX_CACHED_KEYS_PER_GAME) {
+            gameMap.remove(gameMap.keys.first())
         }
-        cache[key] = Snapshot(entries, dismissed = false)
+        gameMap[key] = Snapshot(entries, dismissed = false)
         return entries to false
     }
 
     fun setDismissed(civ: Civilization, dismissed: Boolean) {
-        val key = Key(civ.gameInfo.gameId, civ.gameInfo.turns, civ.civID)
-        cache[key]?.dismissed = dismissed
+        val key = TurnCivKey(civ.gameInfo.turns, civ.civID)
+        cache[civ.gameInfo]?.get(key)?.dismissed = dismissed
     }
 
     fun isDismissed(civ: Civilization): Boolean {
-        val key = Key(civ.gameInfo.gameId, civ.gameInfo.turns, civ.civID)
-        return cache[key]?.dismissed ?: false
+        val key = TurnCivKey(civ.gameInfo.turns, civ.civID)
+        return cache[civ.gameInfo]?.get(key)?.dismissed ?: false
+    }
+
+    /**
+     * Carries the turn-start recap snapshot and dismissal state across an in-turn Undo restore
+     * (which loads a cloned [GameInfo] instance) without affecting real save reloads.
+     */
+    fun transfer(from: GameInfo, to: GameInfo) {
+        val existing = cache[from] ?: return
+        val copied = LinkedHashMap<TurnCivKey, Snapshot>(existing.size)
+        for ((key, snap) in existing) {
+            copied[key] = Snapshot(snap.entries, snap.dismissed)
+        }
+        cache[to] = copied
     }
 
     fun clear() {

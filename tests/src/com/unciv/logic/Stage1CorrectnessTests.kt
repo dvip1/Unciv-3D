@@ -200,10 +200,14 @@ class Stage1CorrectnessTests {
 
         val spy = human.espionageManager.addSpy()
         spy.moveTo(homeCity)
-        // Reassigning a spy to its current city is disallowed so it cannot accidentally reset to Moving
-        assertFalse(spy.canMoveTo(homeCity))
+        // Core Spy.canMoveTo allows remaining in current city (used by AI EspionageAutomation),
+        // while UI SpyView blocks reassigning a spy to its current city so players cannot accidentally reset to Moving
+        val gameView = GameView(testGame.gameInfo, human)
+        assertTrue(spy.canMoveTo(homeCity))
+        assertFalse(gameView.getSpyView(spy).canMoveTo(gameView.getForeignCityView(homeCity)))
         // Human can still choose to move to a promised civ's city (confirmed by shared dialog)
         assertTrue(spy.canMoveTo(targetCity))
+        assertTrue(gameView.getSpyView(spy).canMoveTo(gameView.getForeignCityView(targetCity)))
         assertTrue(spy.wouldRiskBreakingSpyPromise(targetCity))
     }
 

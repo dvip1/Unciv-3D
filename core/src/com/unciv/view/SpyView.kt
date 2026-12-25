@@ -17,7 +17,10 @@ class SpyView(private val spy: Spy,
     // Data retrieval
     val name: String get() = spy.name
     @Readonly fun getEffectiveRank(): Int = spy.getEffectiveRank()
-    @Readonly fun canMoveTo(foreignCityView: ForeignCityView): Boolean = spy.canMoveTo(foreignCityView.unwrap())
+    @Readonly fun canMoveTo(foreignCityView: ForeignCityView): Boolean {
+        val targetCity = foreignCityView.unwrap()
+        return spy.getCityOrNull() != targetCity && spy.canMoveTo(targetCity)
+    }
     @Readonly fun wouldRiskBreakingSpyPromise(foreignCityView: ForeignCityView): Boolean =
         spy.wouldRiskBreakingSpyPromise(foreignCityView.unwrap())
 

@@ -226,3 +226,22 @@ Every item below has been verified directly against the `renderer-3d` codebase. 
 4. **Replay & performance:** Viewer-safe Turn Recap by default + on-demand pan (no forced camera pans); abstract trade routes animated from logical state; GPU-inclusive 1440p `p95 <= 16.7 ms` gate.
 5. **HUD layout:** Keep the two-sided `HudLayout3D` architecture with a responsive, overflow-safe Top Bar and update `docs/PHASES.md:27` so the repo has one canonical spec.
 6. **AI boundary:** Universal bugfixes in Stage 1; optional heuristic & valuation upgrades in Track AI measured via cloned-start deterministic simulations.
+
+---
+
+### Cross-Stage Audit Log (Claude Opus 5.6 Medium — Stages 1–4)
+
+After Stage 4 (`351a7aff7`), a read-only theory & implementation audit by **Claude Opus 5.6 Medium** reported **0 P0s, 5 P1s, and P2 items** to remediate before Track AI, Stage 5, and Stage 6:
+
+- **P1-1 (Movement range & turn estimate mismatch):** `GroupMovementPlanner.viewerSafeStepCost` re-implemented `MovementCost` without last-movement-point entry, `ignoresTerrainCost`, double movement, rough-terrain penalty, railroads, road speed, embarking/disembarking, or enemy territory penalties. **Fix:** Unify all movement costs in `MovementCost` with `viewerSafe: Boolean = false` and drive `GroupMovementPlanner`, `WorldMapTileUpdater`, and `TileInfoTable` from that single model.
+- **P1-2 (Distant moves lose "Move here" button):** `GroupMovementPlanner` capped search at 600 nodes (`MAX_PREVIEW_SEARCH_NODES`), returning `null` around 20 tiles while `canReach` remained true. **Fix:** Replace capped A* with full-map turn-by-turn viewer-safe pathing matching `UnitMovement.getShortestPath`.
+- **P1-3 (Visible attacker reported as "Unknown" on lethal hit):** `Battle.postBattleNotifications` checked `attackerTile in defenderCiv.viewableTiles` after `takeDamage()` removed the killed lone defender's sight. **Fix:** Snapshot `attackerVisibleToDefender` before damage is applied and pass it through notifications and improvement-destruction hooks.
+- **P1-4 (Turn Recap replays abandoned timeline on reload & drops mid-turn alerts):** `TurnRecapSessionCache` keyed on `(gameId, turn, civID)` without clearing on save reload, and deleted `popupAlerts` on cache hits. **Fix:** Key cache by `WeakHashMap<GameInfo, ...>` instance identity + `(turn, civID)` and never mutate alerts on cache hits.
+- **P1-5 (Hidden enemies named in combat text):** `AirInterception.kt` (`:160,164,261,262`) and `Battle.kt` (`:843` withdrawal, `:867` destroyed improvement) redacted icons but leaked unseen unit names in notification text. **Fix:** Redact unseen unit names consistently in all combat/interception notification text.
+- **P2 Remediations:**
+  - Eliminate Tech / Wonder / Golden Age duplication in Turn Recap by matching existing localized notifications; provide a dismissible popup fallback when `TurnRecapTable.reopen()` runs in a narrow `<180px` layout.
+  - Unify `TileInfoTable` movement cost with `MovementCost(..., viewerSafe = true)` and display `"All remaining movement"` for `>= 100f`.
+  - Move Spy current-city rejection from `Spy.canMoveTo` (which broke AI `EspionageAutomation`) into UI-only `SpyView.canMoveTo`.
+  - Soften `TradeFairDealAssistant` with a fair buffer above the AI's exact reservation limit so one click does not oracle the hidden floor/ceiling.
+  - Add missing `Undo` key to `template.properties` and remove synthetic untranslated recap strings.
+  - *Note on pre-existing upstream fog model:* Terrain feature chopping and city-size changes in fog (plus remembering fogged road/pillage state) predate this plan; full per-civ terrain/city fog snapshots are tracked separately so save sizes stay bounded, while all new systems strictly honor viewer-safe boundaries.

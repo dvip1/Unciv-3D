@@ -20,12 +20,13 @@ object MovementCost {
         to: Tile,
         considerZoneOfControl: Boolean = true,
         includeEscortUnit: Boolean = true,
+        viewerSafe: Boolean = false,
     ): Float = timeThis("MovementCost.getMovementCostBetweenAdjacentTilesEscort")  {
         val movementCost = if (includeEscortUnit && unit.isEscorting()) {
-            maxOf(getMovementCostBetweenAdjacentTiles(unit, from, to, considerZoneOfControl),
-                getMovementCostBetweenAdjacentTiles(unit.getOtherEscortUnit()!!, from, to, considerZoneOfControl))
+            maxOf(getMovementCostBetweenAdjacentTiles(unit, from, to, considerZoneOfControl, viewerSafe),
+                getMovementCostBetweenAdjacentTiles(unit.getOtherEscortUnit()!!, from, to, considerZoneOfControl, viewerSafe))
         } else {
-            getMovementCostBetweenAdjacentTiles(unit, from, to, considerZoneOfControl)
+            getMovementCostBetweenAdjacentTiles(unit, from, to, considerZoneOfControl, viewerSafe)
         }
         if (movementCost < 0) throw Exception("Got a negative movement cost?!")
         return movementCost
@@ -34,6 +35,8 @@ object MovementCost {
     // This function is called ALL THE TIME and should be as time-optimal as possible!
     /**
      * Does not include escort unit
+     * @param viewerSafe When true, never inspects fogged roads/pillage, hidden enemy units, or
+     *                   invisible foreign units for ZoC or conditional double-movement checks.
      * @return The cost of movment for the unit between two tiles
      */
     @Readonly
@@ -42,6 +45,7 @@ object MovementCost {
         from: Tile,
         to: Tile,
         considerZoneOfControl: Boolean = true,
+        viewerSafe: Boolean = false,
     ): Float {
         val civ = unit.civ
 
@@ -52,7 +56,7 @@ object MovementCost {
             else unit.cache.costToEmbark ?: 100f
 
         // If the movement is affected by a Zone of Control, all movement points are expended
-        if (considerZoneOfControl && isMovementAffectedByZoneOfControl(unit, from, to))
+        if (considerZoneOfControl && isMovementAffectedByZoneOfControl(unit, from, to, viewerSafe))
             return 100f
 
         // land units will still spend all movement points to embark even with this unique
@@ -67,12 +71,13 @@ object MovementCost {
             civ.isAtWarWith(toOwner)
         ) getEnemyMovementPenalty(toOwner, unit) else 0f
 
-        if (from.getUnpillagedRoad() == RoadStatus.Railroad && to.getUnpillagedRoad() == RoadStatus.Railroad)
+        val canUseRoads = !viewerSafe || (from in civ.viewableTiles && to in civ.viewableTiles)
+        if (canUseRoads && from.getUnpillagedRoad() == RoadStatus.Railroad && to.getUnpillagedRoad() == RoadStatus.Railroad)
             return RoadStatus.Railroad.movement + extraCost
 
         // Each of these two function calls `hasUnique(UniqueType.CityStateTerritoryAlwaysFriendly)`
         // when entering territory of a city state
-        val areConnectedByRoad = from.hasConnection(civ) && to.hasConnection(civ)
+        val areConnectedByRoad = canUseRoads && from.hasConnection(civ) && to.hasConnection(civ)
 
         // You might think "wait doesn't isAdjacentToRiver() call isConnectedByRiver() anyway, why have those checks?"
         // The answer is that the isAdjacentToRiver values are CACHED per tile, but the isConnectedByRiver are not - this is an efficiency optimization
@@ -92,7 +97,7 @@ object MovementCost {
         if (unit.cache.noTerrainMovementUniques)
             return terrainCost + extraCost
 
-        val gameContext = GameContext(unit.civ, unit = unit, tile = to)
+        val gameContext = GameContext(unit.civ, unit = unit, tile = to, viewerSafeFor = if (viewerSafe) civ else null)
 
         if (to.terrainFeatures.any { hasDoubleMovement(unit, it, MapUnitCache.DoubleMovementTerrainTarget.Feature, gameContext) })
             return terrainCost * 0.5f + extraCost
@@ -117,7 +122,7 @@ object MovementCost {
             return terrainCost + extraCost
         if (unit.cache.doubleMovementInTerrain.any {
                 hasDoubleMovement(it.value, MapUnitCache.DoubleMovementTerrainTarget.Filter, gameContext)
-                    && to.matchesFilter(it.key)
+                    && (if (viewerSafe) to.matchesShownFilter(it.key, civ) else to.matchesFilter(it.key))
             })
             return terrainCost * 0.5f + extraCost
 
@@ -164,7 +169,7 @@ object MovementCost {
 
     /** Returns whether the movement between the adjacent tiles [from] and [to] is affected by Zone of Control */
     @Readonly
-    private fun isMovementAffectedByZoneOfControl(unit: MapUnit, from: Tile, to: Tile): Boolean {
+    private fun isMovementAffectedByZoneOfControl(unit: MapUnit, from: Tile, to: Tile, viewerSafe: Boolean = false): Boolean {
         // Sources:
         // - https://civilization.fandom.com/wiki/Zone_of_control_(Civ5)
         // - https://forums.civfanatics.com/resources/understanding-the-zone-of-control-vanilla.25582/
@@ -181,7 +186,7 @@ object MovementCost {
         // these two tiles can perhaps be optimized. Using a hex-math-based "commonAdjacentTiles"
         // function is surprisingly less efficient than the current neighbor-intersection approach.
         // See #4085 for more details.
-        if (!anyTilesExertingZoneOfControl(unit, from, to))
+        if (!anyTilesExertingZoneOfControl(unit, from, to, viewerSafe))
             return false
 
         // Even though this is a very fast check, we perform it last. This is because very few units
@@ -194,16 +199,20 @@ object MovementCost {
     }
 
     @Readonly
-    private fun anyTilesExertingZoneOfControl(unit: MapUnit, from: Tile, to:Tile): Boolean {
+    private fun anyTilesExertingZoneOfControl(unit: MapUnit, from: Tile, to: Tile, viewerSafe: Boolean = false): Boolean {
         for (neighbor in from.neighbors) {
             if (neighbor.isCityCenter()) {
-                if (neighbor.aerialDistanceTo(to) == 1
+                if ((!viewerSafe || neighbor.isExplored(unit.civ))
+                    && neighbor.aerialDistanceTo(to) == 1
                     && unit.civ.isAtWarWith(neighbor.getOwner()!!))
                         return true
             } else if (neighbor.militaryUnit != null) {
+                val enemyUnit = neighbor.militaryUnit!!
+                if (viewerSafe && (neighbor !in unit.civ.viewableTiles || !enemyUnit.isVisibleTo(unit.civ)))
+                    continue
                 if (neighbor.aerialDistanceTo(to) == 1
-                    && (neighbor.militaryUnit!!.type.isWaterUnit() || (unit.type.isLandUnit() && !neighbor.militaryUnit!!.isEmbarked()))
-                    && unit.civ.isAtWarWith(neighbor.militaryUnit!!.civ))
+                    && (enemyUnit.type.isWaterUnit() || (unit.type.isLandUnit() && !enemyUnit.isEmbarked()))
+                    && unit.civ.isAtWarWith(enemyUnit.civ))
                         return true
             }
         }

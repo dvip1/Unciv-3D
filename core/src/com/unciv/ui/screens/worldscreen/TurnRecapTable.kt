@@ -16,6 +16,7 @@ import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.input.keyShortcuts
 import com.unciv.ui.components.input.onClick
 import com.unciv.ui.components.widgets.AutoScrollPane
+import com.unciv.ui.popups.Popup
 import com.unciv.ui.popups.hasOpenPopups
 import com.unciv.ui.screens.basescreen.BaseScreen
 import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
@@ -59,9 +60,63 @@ class TurnRecapTable(private val worldScreen: WorldScreen) : Table() {
         dismissed = false
         manuallyOpened = true
         TurnRecapSessionCache.setDismissed(worldScreen.viewingCiv, false)
-        val width = computeAvailableBounds()?.third ?: return
+        val width = computeAvailableBounds()?.third
+        if (width == null) {
+            showNarrowFallbackPopup()
+            return
+        }
         rebuild(width)
         updateVisibilityAndPosition(uiEnabled = true, tutorialVisible = false)
+    }
+
+    private fun showNarrowFallbackPopup() {
+        val entries = worldScreen.turnRecapEntries
+        if (entries.isEmpty()) return
+        val popup = Popup(worldScreen)
+        popup.addGoodSizedLabel("Turn recap", 22).row()
+        popup.addSeparator()
+        val content = Table()
+        val ruleset = worldScreen.gameInfo.ruleset
+        val maxLabelWidth = (worldScreen.stage.width * 0.65f).coerceIn(180f, 360f)
+        for (entry in entries) {
+            val rowTable = Table().apply {
+                touchable = Touchable.enabled
+                pad(4f)
+            }
+            val iconTable = Table()
+            for (icon in entry.icons.take(2)) {
+                val img = if (Hud3D.isActive) NotificationIcon.getImageForDarkBackground(icon, ruleset, 18f)
+                else NotificationIcon.getImage(icon, ruleset, 18f)
+                iconTable.add(img).size(18f).padRight(3f)
+            }
+            rowTable.add(iconTable).left().padRight(4f)
+            val displayText = if (entry.count > 1) "${entry.text.tr()} (×${entry.count})" else entry.text.tr()
+            val label = displayText.toLabel(
+                fontColor = if (Hud3D.isActive) Hud3D.ivory else Color.WHITE,
+                fontSize = 15
+            ).apply {
+                wrap = true
+                setAlignment(Align.left)
+            }
+            rowTable.add(label).width(maxLabelWidth).left().expandX()
+            val safeLoc = entry.safeLocation
+            if (safeLoc != null) {
+                rowTable.onClick {
+                    popup.close()
+                    worldScreen.mapHolder.setCenterPosition(safeLoc, immediately = false, selectUnit = false)
+                }
+            }
+            content.add(rowTable).growX().row()
+        }
+        val scroll = AutoScrollPane(content).apply {
+            setScrollingDisabled(true, false)
+            setOverscroll(false, false)
+        }
+        content.pack()
+        val scrollHeight = min(content.prefHeight, worldScreen.stage.height * 0.45f)
+        popup.add(scroll).width(maxLabelWidth + 56f).height(scrollHeight).row()
+        popup.addCloseButton()
+        popup.open(force = true)
     }
 
     private var builtForEntries: List<TurnRecapEntry>? = null

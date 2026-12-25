@@ -46,26 +46,19 @@ class TileInfoTable(
 
     override fun Table.addAdditionalContent(tileView: TileView) {
         val selectedUnit = worldScreen.bottomUnitTable.selectedUnit
-        // Pure terrain/road/river movement preview on visible tiles (never inspects live unit occupancy or enemy ZoC, so invisible units cannot leak)
+        // Unified viewer-safe movement preview via MovementCost(..., viewerSafe = true): matches real rules without leaking invisible units or fogged state
         if (selectedUnit != null && tileView.isShownVisible() && selectedUnit.getTile() != tileView && selectedUnit.getTile().aerialDistanceTo(tileView) == 1) {
-            val isImpassableTerrain = tileView.isImpassible()
-                || (selectedUnit.getBaseUnit().isWaterUnit && tileView.isLand && !tileView.isCityCenter())
-            val costText = if (isImpassableTerrain) "Impassable for [${selectedUnit.name}]".tr()
-            else {
-                val fromTile = selectedUnit.getTile()
-                val bothRoads = fromTile.getShownRoadStatus() != com.unciv.logic.map.tile.RoadStatus.None
-                    && !fromTile.isShownRoadPillaged()
-                    && tileView.getShownRoadStatus() != com.unciv.logic.map.tile.RoadStatus.None
-                    && !tileView.isShownRoadPillaged()
-                val cost = if (bothRoads) {
-                    if (fromTile.getShownRoadStatus() == com.unciv.logic.map.tile.RoadStatus.Railroad
-                        && tileView.getShownRoadStatus() == com.unciv.logic.map.tile.RoadStatus.Railroad) 1f / 3f
-                    else 0.5f
+            val costText = if (!selectedUnit.canViewerSafeEnterAdjacent(tileView)) {
+                "Impassable for [${selectedUnit.name}]".tr()
+            } else {
+                val cost = selectedUnit.getViewerSafeMovementCostTo(tileView)
+                if (cost >= 100f) {
+                    "${"Movement cost".tr()}: ${"All remaining movement".tr()}"
                 } else {
-                    (tileView.getAllTerrains().maxOfOrNull { it.movementCost } ?: 1).toFloat()
+                    val tenths = (cost * 10f).roundToInt()
+                    val formatted = if (tenths % 10 == 0) (tenths / 10).toString() else "${tenths / 10}.${tenths % 10}"
+                    "${"Movement cost".tr()}: $formatted${Fonts.movement}"
                 }
-                val formatted = if (kotlin.math.abs(cost - cost.roundToInt()) < 0.05f) cost.roundToInt().toString() else "%.1f".format(cost)
-                "${"Movement cost".tr()}: $formatted${Fonts.movement}"
             }
             add(costText.toLabel(fontSize = 15, hideIcons = true)).colspan(2).padTop(3f).row()
         }

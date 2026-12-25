@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.worldscreen
 
+import com.unciv.logic.civilization.TurnRecapSessionCache
 import com.unciv.utils.Concurrency
 import yairm210.purity.annotations.Readonly
 
@@ -22,6 +23,8 @@ class UndoHandler(private val worldScreen: WorldScreen) {
             // Most of the time we won't load this, so we only set transients once we see it's relevant
             preActionGameInfo.setTransients()
             preActionGameInfo.isUpToDate = worldScreen.gameInfo.isUpToDate  // Multiplayer!
+            // Preserve the current turn's recap snapshot and dismissal state across Undo
+            TurnRecapSessionCache.transfer(worldScreen.gameInfo, preActionGameInfo)
             worldScreen.game.loadGame(preActionGameInfo)
         }
     }

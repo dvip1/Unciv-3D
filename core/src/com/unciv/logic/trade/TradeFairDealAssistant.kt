@@ -147,7 +147,8 @@ object TradeFairDealAssistant {
             candidate.ourOffers.all { it.type == TradeOfferType.Gold || it.type == TradeOfferType.Gold_Per_Turn }
         if (isPureGoldGift) return null
 
-        // 1. Trim any excess lump gold / GPT on our side when asking for something from AI
+        // 1. Trim excessive lump gold / GPT on our side toward a fair midpoint above AI's floor
+        // (keeps ~15% buffer above AI's exact reservation price so one click never oracles the exact floor)
         if (candidate.theirOffers.isNotEmpty()) {
             for (offerType in listOf(TradeOfferType.Gold, TradeOfferType.Gold_Per_Turn)) {
                 val ourOffer = candidate.ourOffers.firstOrNull { it.type == offerType } ?: continue
@@ -156,7 +157,7 @@ object TradeFairDealAssistant {
 
                 var low = 0
                 var high = originalAmount
-                var best = originalAmount
+                var floorAccepted = originalAmount
                 while (low <= high) {
                     val mid = (low + high) / 2
                     val test = candidate.clone()
@@ -166,21 +167,26 @@ object TradeFairDealAssistant {
                         && evaluation.isTradeValid(test, ourCiv, theirCiv)
                         && evaluation.isTradeAcceptable(test.reverse(), theirCiv, ourCiv)
                     if (stillValid) {
-                        best = mid
+                        floorAccepted = mid
                         high = mid - 1
                     } else {
                         low = mid + 1
                     }
                 }
-                if (best < originalAmount) {
-                    if (best == 0) candidate.ourOffers.remove(ourOffer) else ourOffer.amount = best
+                val buffered = if (floorAccepted == 0) 0 else {
+                    val margin = kotlin.math.max(1, kotlin.math.ceil(floorAccepted * 0.15).toInt())
+                    (floorAccepted + margin).coerceAtMost(originalAmount)
+                }
+                if (buffered < originalAmount) {
+                    if (buffered == 0) candidate.ourOffers.remove(ourOffer) else ourOffer.amount = buffered
                     changed = true
                 }
             }
             if (changed) return candidate
         }
 
-        // 2. If player offered items (and is not offering gold/GPT), scale AI GPT & lump gold upward while AI still accepts
+        // 2. If player offered items (and is not offering gold/GPT), scale AI GPT & lump gold toward a fair level
+        // (~85% of AI's ceiling so one click proposes a fair deal without revealing AI's exact max reservation price)
         if (candidate.ourOffers.isNotEmpty() &&
             candidate.ourOffers.none { it.type == TradeOfferType.Gold || it.type == TradeOfferType.Gold_Per_Turn }
         ) {
@@ -191,7 +197,7 @@ object TradeFairDealAssistant {
             if (maxTheirGpt > startGpt) {
                 var low = startGpt + 1
                 var high = maxTheirGpt
-                var bestGpt = startGpt
+                var ceilingGpt = startGpt
                 while (low <= high) {
                     val mid = (low + high) / 2
                     val test = candidate.clone()
@@ -201,15 +207,18 @@ object TradeFairDealAssistant {
                     if (evaluation.isTradeValid(test, ourCiv, theirCiv) &&
                         evaluation.isTradeAcceptable(test.reverse(), theirCiv, ourCiv)
                     ) {
-                        bestGpt = mid
+                        ceilingGpt = mid
                         low = mid + 1
                     } else {
                         high = mid - 1
                     }
                 }
-                if (bestGpt > startGpt) {
-                    if (existingGpt != null) existingGpt.amount = bestGpt
-                    else candidate.theirOffers.add(TradeOffer(Constants.goldPerTurn, TradeOfferType.Gold_Per_Turn, bestGpt, speed))
+                val fairGpt = if (ceilingGpt > startGpt) {
+                    (startGpt + ((ceilingGpt - startGpt) * 85) / 100).coerceAtLeast(startGpt + 1)
+                } else startGpt
+                if (fairGpt > startGpt) {
+                    if (existingGpt != null) existingGpt.amount = fairGpt
+                    else candidate.theirOffers.add(TradeOffer(Constants.goldPerTurn, TradeOfferType.Gold_Per_Turn, fairGpt, speed))
                     changed = true
                 }
             }
@@ -220,7 +229,7 @@ object TradeFairDealAssistant {
             if (maxTheirGold > startGold) {
                 var low = startGold + 1
                 var high = maxTheirGold
-                var bestGold = startGold
+                var ceilingGold = startGold
                 while (low <= high) {
                     val mid = (low + high) / 2
                     val test = candidate.clone()
@@ -230,15 +239,18 @@ object TradeFairDealAssistant {
                     if (evaluation.isTradeValid(test, ourCiv, theirCiv) &&
                         evaluation.isTradeAcceptable(test.reverse(), theirCiv, ourCiv)
                     ) {
-                        bestGold = mid
+                        ceilingGold = mid
                         low = mid + 1
                     } else {
                         high = mid - 1
                     }
                 }
-                if (bestGold > startGold) {
-                    if (existingGold != null) existingGold.amount = bestGold
-                    else candidate.theirOffers.add(TradeOffer(Constants.flatGold, TradeOfferType.Gold, bestGold, speed))
+                val fairGold = if (ceilingGold > startGold) {
+                    (startGold + ((ceilingGold - startGold) * 85) / 100).coerceAtLeast(startGold + 1)
+                } else startGold
+                if (fairGold > startGold) {
+                    if (existingGold != null) existingGold.amount = fairGold
+                    else candidate.theirOffers.add(TradeOffer(Constants.flatGold, TradeOfferType.Gold, fairGold, speed))
                     changed = true
                 }
             }

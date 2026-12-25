@@ -155,13 +155,14 @@ object AirInterception {
             if (interceptorVisibleToAttacker) interceptorName else NotificationIcon.Question
         )
 
+        val visibleAttackerName = if (attackerVisibleToInterceptor) attackerName else "Unknown"
         val interceptorText =
             if (attacker.isDefeated())
-                "Our [$interceptorName] ([-${damageDealt.attackerDealt}] HP) intercepted and destroyed an enemy [$attackerName] ([-${damageDealt.defenderDealt}] HP)"
+                "Our [$interceptorName] ([-${damageDealt.attackerDealt}] HP) intercepted and destroyed an enemy [$visibleAttackerName] ([-${damageDealt.defenderDealt}] HP)"
             else if (MapUnitCombatant(interceptor).isDefeated()) {
                 if (attackerVisibleToInterceptor) "Our [$interceptorName] ([-${damageDealt.attackerDealt}] HP) intercepted and was destroyed by an enemy [$attackerName] ([-${damageDealt.defenderDealt}] HP)"
                 else "Our [$interceptorName] ([-${damageDealt.attackerDealt}] HP) intercepted and was destroyed by an unknown enemy"
-            } else "Our [$interceptorName] ([-${damageDealt.attackerDealt}] HP) intercepted and attacked an enemy [$attackerName] ([-${damageDealt.defenderDealt}] HP)"
+            } else "Our [$interceptorName] ([-${damageDealt.attackerDealt}] HP) intercepted and attacked an enemy [$visibleAttackerName] ([-${damageDealt.defenderDealt}] HP)"
 
         interceptor.civ.addNotification(
             interceptorText, locations, NotificationCategory.War,
@@ -211,11 +212,19 @@ object AirInterception {
 
         damage = (damage.toFloat() * damageFactor).toInt().coerceAtMost(attacker.unit.health)
 
+        val attackerCiv = attacker.getCivInfo()
+        val interceptorCiv = interceptor.civ
+        val interceptorVisibleToAttacker = interceptor.currentTile in attackerCiv.viewableTiles && interceptor.isVisibleTo(attackerCiv)
+        val attackerVisibleToInterceptor = attacker.unit.currentTile in interceptorCiv.viewableTiles && attacker.unit.isVisibleTo(interceptorCiv)
+
         attacker.takeDamage(damage)
         if (damage > 0)
             Battle.addXp(MapUnitCombatant(interceptor), 2, attacker)
 
-        addInterceptionNotifications(attacker, interceptor, damage)
+        addInterceptionNotifications(
+            attacker, interceptor, damage,
+            interceptorVisibleToAttacker, attackerVisibleToInterceptor
+        )
 
         return Battle.DamageDealt(0, damage)
     }
@@ -223,15 +232,14 @@ object AirInterception {
     private fun addInterceptionNotifications(
         attacker: MapUnitCombatant,
         interceptor: MapUnit,
-        damage: Int
+        damage: Int,
+        interceptorVisibleToAttacker: Boolean,
+        attackerVisibleToInterceptor: Boolean
     ) {
         val attackerName = attacker.getName()
         val interceptorName = interceptor.name
         val attackerCiv = attacker.getCivInfo()
         val interceptorCiv = interceptor.civ
-
-        val interceptorVisibleToAttacker = interceptor.currentTile in attackerCiv.viewableTiles && interceptor.isVisibleTo(attackerCiv)
-        val attackerVisibleToInterceptor = attacker.unit.currentTile in interceptorCiv.viewableTiles && attacker.unit.isVisibleTo(interceptorCiv)
 
         val locationsForAttacker = LocationAction(
             interceptor.currentTile.takeIf { interceptorVisibleToAttacker }?.position,
@@ -257,9 +265,10 @@ object AirInterception {
             if (interceptorVisibleToAttacker) interceptorName else NotificationIcon.Question
         )
 
+        val visibleAttackerName = if (attackerVisibleToInterceptor) attackerName else "Unknown"
         val interceptorText = if (attacker.isDefeated())
-            "Our [$interceptorName] ([-0] HP) intercepted and destroyed an enemy [$attackerName] ([-$damage] HP)"
-        else "Our [$interceptorName] ([-0] HP) intercepted and attacked an enemy [$attackerName] ([-$damage] HP)"
+            "Our [$interceptorName] ([-0] HP) intercepted and destroyed an enemy [$visibleAttackerName] ([-$damage] HP)"
+        else "Our [$interceptorName] ([-0] HP) intercepted and attacked an enemy [$visibleAttackerName] ([-$damage] HP)"
         interceptorCiv.addNotification(
             interceptorText, locationsForInterceptor, NotificationCategory.War,
             interceptorName, NotificationIcon.War,

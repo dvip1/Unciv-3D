@@ -117,6 +117,11 @@ object Battle {
         }
 
         val interceptDamage: DamageDealt
+        val defenderCiv = defender.getCivInfo()
+        val attackerTileBeforeDamage = attacker.getTile()
+        val attackerVisibleToDefender = attackerTileBeforeDamage in defenderCiv.viewableTiles &&
+            (attacker !is MapUnitCombatant || attacker.unit.isVisibleTo(defenderCiv))
+
         if (attacker is MapUnitCombatant && attacker.unit.baseUnit.isAirUnit()) {
             interceptDamage = AirInterception.tryInterceptAirAttack(attacker, attackedTile, defender.getCivInfo(), defender)
             if (attacker.isDefeated()) return interceptDamage
@@ -128,7 +133,10 @@ object Battle {
         // withdraws before the melee attack. A defender killed by it cannot withdraw.
         if (!defender.isDefeated() && hasWithdrawnFromMelee(attacker, defender, attackedTile)) {
             if (extraRangedAttackDamage != DamageDealt.None)
-                postBattleNotifications(attacker, defender, attackedTile, attacker.getTile(), extraRangedAttackDamage)
+                postBattleNotifications(
+                    attacker, defender, attackedTile, attackerTileBeforeDamage,
+                    extraRangedAttackDamage, attackerVisibleToDefender
+                )
             return extraRangedAttackDamage
         }
 
@@ -143,7 +151,10 @@ object Battle {
         val captureMilitaryUnitSuccess = BattleUnitCapture.tryCaptureMilitaryUnit(attacker, defender, attackedTile)
 
         if (!captureMilitaryUnitSuccess) // capture creates a new unit, but `defender` still is the original, so this function would still show a kill message
-            postBattleNotifications(attacker, defender, attackedTile, attacker.getTile(), damageDealt)
+            postBattleNotifications(
+                attacker, defender, attackedTile, attackerTileBeforeDamage,
+                damageDealt, attackerVisibleToDefender
+            )
 
         if (defender.getCivInfo().isBarbarian && attackedTile.isBarbarianEncampment())
             defender.getCivInfo().gameInfo.barbarians.campAttacked(attackedTile.position)
@@ -170,7 +181,7 @@ object Battle {
                 attacker.unit.destroy()
             else if (attacker.unit.isMoving())
                 attacker.unit.action = null
-            doDestroyImprovementsAbility(attacker, attackedTile, defender)
+            doDestroyImprovementsAbility(attacker, attackedTile, defender, attackerVisibleToDefender)
         }
 
         // Should be called after tryCaptureUnit(), as that might spawn a unit on the tile we go to
@@ -525,7 +536,8 @@ object Battle {
         defender: ICombatant,
         attackedTile: Tile,
         attackerTile: Tile? = null,
-        damageDealt: DamageDealt? = null
+        damageDealt: DamageDealt? = null,
+        attackerVisibleBeforeDamage: Boolean? = null
     ) {
         if (attacker.getCivInfo() == defender.getCivInfo()) return
 
@@ -543,9 +555,9 @@ object Battle {
                 NotificationIcon.Death to "has destroyed"
         }
         val defenderCiv = defender.getCivInfo()
-        val attackerVisibleToDefender = attackerTile != null &&
+        val attackerVisibleToDefender = attackerVisibleBeforeDamage ?: (attackerTile != null &&
             attackerTile in defenderCiv.viewableTiles &&
-            (attacker !is MapUnitCombatant || attacker.unit.isVisibleTo(defenderCiv))
+            (attacker !is MapUnitCombatant || attacker.unit.isVisibleTo(defenderCiv)))
 
         val attackerString = when {
             attacker.isCity() -> "Enemy city [" + (if (attackerVisibleToDefender || (attackerTile != null && defenderCiv.hasExplored(attackerTile))) attacker.getName() else "Unknown") + "]"
@@ -830,6 +842,15 @@ object Battle {
             secondCandidateTiles.any() -> secondCandidateTiles.toList().random(rng)
             else -> return false
         }
+        val defenderCiv = defender.getCivInfo()
+        val attackerCiv = attacker.getCivInfo()
+        // Snapshot visibility BEFORE moving defender away so neither side loses knowledge of a unit
+        // it could see prior to withdrawal, while still hiding an unseen retreat destination tile.
+        val attackerVisibleBeforeMove = attackerTile in defenderCiv.viewableTiles &&
+            attacker.unit.isVisibleTo(defenderCiv)
+        val defenderVisibleBeforeMove = fromTile in attackerCiv.viewableTiles &&
+            defender.unit.isVisibleTo(attackerCiv)
+
         // Withdraw success: Do it - move defender to toTile for no cost
         // NOT defender.unit.movement.moveToTile(toTile) - we want a free teleport
         defender.unit.removeFromTile()
@@ -840,20 +861,32 @@ object Battle {
 
         val attackerName = attacker.getName()
         val defenderName = defender.getName()
-        val notificationString = "[$defenderName] withdrew from a [$attackerName]"
-        val defenderCiv = defender.getCivInfo()
-        val attackerCiv = attacker.getCivInfo()
-        val attackerVisibleToDefender = attacker.getTile() in defenderCiv.viewableTiles &&
-            attacker.unit.isVisibleTo(defenderCiv)
-        val defenderVisibleToAttacker = toTile in attackerCiv.viewableTiles && defender.unit.isVisibleTo(attackerCiv)
-        val defenderLocations = LocationAction(toTile.position, attacker.getTile().takeIf { attackerVisibleToDefender }?.position)
-        val attackerLocations = LocationAction(toTile.position.takeIf { defenderVisibleToAttacker }, attacker.getTile().position)
-        defenderCiv.addNotification(notificationString, defenderLocations, NotificationCategory.War, defenderName, NotificationIcon.War, if (attackerVisibleToDefender) attackerName else NotificationIcon.Question)
-        attackerCiv.addNotification(notificationString, attackerLocations, NotificationCategory.War, if (defenderVisibleToAttacker) defenderName else NotificationIcon.Question, NotificationIcon.War, attackerName)
+        val defenderVisibleAtNewTile = toTile in attackerCiv.viewableTiles && defender.unit.isVisibleTo(attackerCiv)
+        val defenderLocations = LocationAction(toTile.position, attackerTile.takeIf { attackerVisibleBeforeMove }?.position)
+        val attackerLocations = LocationAction(toTile.position.takeIf { defenderVisibleAtNewTile }, attackerTile.position)
+        val visibleAttackerName = if (attackerVisibleBeforeMove) attackerName else "Unknown"
+        val visibleDefenderName = if (defenderVisibleBeforeMove) defenderName else "Unknown"
+        defenderCiv.addNotification(
+            "[$defenderName] withdrew from a [$visibleAttackerName]",
+            defenderLocations, NotificationCategory.War,
+            defenderName, NotificationIcon.War,
+            if (attackerVisibleBeforeMove) attackerName else NotificationIcon.Question
+        )
+        attackerCiv.addNotification(
+            "[$visibleDefenderName] withdrew from a [$attackerName]",
+            attackerLocations, NotificationCategory.War,
+            if (defenderVisibleBeforeMove) defenderName else NotificationIcon.Question,
+            NotificationIcon.War, attackerName
+        )
         return true
     }
 
-    private fun doDestroyImprovementsAbility(attacker: MapUnitCombatant, attackedTile: Tile, defender: ICombatant) {
+    private fun doDestroyImprovementsAbility(
+        attacker: MapUnitCombatant,
+        attackedTile: Tile,
+        defender: ICombatant,
+        attackerVisibleBeforeDamage: Boolean? = null
+    ) {
         val currentTileImprovement = attackedTile.tileImprovement ?: return
 
         val conditionalState = GameContext(attacker.getCivInfo(), ourCombatant = attacker, theirCombatant = defender, combatAction = CombatAction.Attack, attackedTile = attackedTile)
@@ -861,10 +894,13 @@ object Battle {
         ) {
             attackedTile.removeImprovement()
             val defenderCiv = defender.getCivInfo()
-            val attackerVisibleToDefender = attacker.getTile() in defenderCiv.viewableTiles && attacker.unit.isVisibleTo(defenderCiv)
+            val attackerVisibleToDefender = attackerVisibleBeforeDamage ?: (
+                attacker.getTile() in defenderCiv.viewableTiles && attacker.unit.isVisibleTo(defenderCiv)
+            )
             val visibleAttackerPos = attacker.getTile().takeIf { attackerVisibleToDefender }?.position
+            val visibleAttackerName = if (attackerVisibleToDefender) attacker.unit.baseUnit.name else "Unknown"
             defenderCiv.addNotification(
-                "An enemy [${attacker.unit.baseUnit.name}] has destroyed our tile improvement [${currentTileImprovement.name}]",
+                "An enemy [$visibleAttackerName] has destroyed our tile improvement [${currentTileImprovement.name}]",
                 LocationAction(attackedTile.position, visibleAttackerPos),
                 NotificationCategory.War, if (attackerVisibleToDefender) attacker.unit.baseUnit.name else NotificationIcon.Question,
                 NotificationIcon.War)
