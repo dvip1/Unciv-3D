@@ -64,10 +64,14 @@ class Notification() : IsPartOfGameInfoSerialization, Json.Serializable {
     /** For round-robin activation in [execute] */
     private var index = 0
 
-    fun addNotificationIconsTo(table: Table, ruleset: Ruleset, iconSize: Float) {
+    /** @param onDarkBackground Puts the icons that are just a dark shape on a light disc */
+    fun addNotificationIconsTo(table: Table, ruleset: Ruleset, iconSize: Float, onDarkBackground: Boolean = false) {
         if (icons.isEmpty()) return
-        for (icon in icons.reversed())
-            table.add(NotificationIcon.getImage(icon, ruleset, iconSize)).size(iconSize).padRight(5f)
+        for (icon in icons.reversed()) {
+            val image = if (onDarkBackground) NotificationIcon.getImageForDarkBackground(icon, ruleset, iconSize)
+                else NotificationIcon.getImage(icon, ruleset, iconSize)
+            table.add(image).size(iconSize).padRight(5f)
+        }
     }
 
     fun execute(worldScreen: WorldScreen) {

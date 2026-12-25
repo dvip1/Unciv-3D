@@ -12,12 +12,14 @@ import com.badlogic.gdx.scenes.scene2d.ui.Cell
 import com.badlogic.gdx.scenes.scene2d.ui.Container
 import com.badlogic.gdx.scenes.scene2d.ui.Image
 import com.badlogic.gdx.scenes.scene2d.ui.Label
+import com.badlogic.gdx.scenes.scene2d.ui.Stack
 import com.badlogic.gdx.scenes.scene2d.ui.Table
 import com.badlogic.gdx.scenes.scene2d.utils.NinePatchDrawable
 import com.badlogic.gdx.utils.Align
 import com.unciv.GUI
 import com.unciv.logic.civilization.Notification
 import com.unciv.logic.civilization.NotificationCategory
+import com.unciv.models.stats.Stat
 import com.unciv.models.translations.tr
 import com.unciv.ui.components.MayaCalendar.toMayaNumerals
 import com.unciv.ui.components.extensions.packIfNeeded
@@ -57,6 +59,13 @@ class NotificationsScroll(
         const val inverseScaleFactor = 1f / scaleFactor
         /** Limit width by wrapping labels to this percentage of the stage */
         const val maxWidthOfStage = 0.333f
+        /** All are as wide as the widest there, so that shouldn't be too much */
+        const val maxWidthOfStage3D = 0.27f
+        const val headerFontSize3D = 30
+        const val iconSize3D = 36f
+        const val outlineWidth3D = 3f
+        val captionOutline3D = listOf(-2f to -2f, -3f to 0f, -2f to 2f, 0f to -3f, 0f to 3f, 2f to -2f, 3f to 0f, 2f to 2f)
+        val captionOutlineColor3D: Color = Color.valueOf("#0f1924ff")
         /** Logical size of the notification icons */
         const val iconSize = 30f
         /** Logical font size used in notification and category labels */
@@ -98,7 +107,7 @@ class NotificationsScroll(
     private var topSpacerCell: Cell<Actor?>? = null
     private var bottomSpacerCell: Cell<Actor?>? = null
 
-    private val maxEntryWidth = worldScreen.stage.width * maxWidthOfStage * inverseScaleFactor
+    private val maxEntryWidth = worldScreen.stage.width * (if (Hud3D.isActive) maxWidthOfStage3D else maxWidthOfStage) * inverseScaleFactor
 
     /** For category header decoration lines */
     private val minCategoryLineWidth = worldScreen.stage.width * 0.075f
@@ -266,6 +275,8 @@ class NotificationsScroll(
 
         val categoryHeaders = mutableListOf<CategoryHeader>()
         val itemWidths = mutableListOf<Float>()
+        val allItems = mutableListOf<ListItem>()
+        var rowWidth3D = 0f
 
         topSpacerCell = notificationsTable.add()
             .height(coveredNotificationsTop * inverseScaleFactor)
@@ -290,11 +301,13 @@ class NotificationsScroll(
             }
 
             val notificationCategoryTable = Table()
+            val items = mutableListOf<ListItem>()
 
             fun fillNotificationCategoryTable() {
                 for (notification in categoryNotifications) {
                     val item = ListItem(notification, backgroundDrawable)
                     itemWidths.add(item.itemWidth)
+                    items.add(item)
                     val itemCell = notificationCategoryTable.add(item)
                     if (notification == highlightNotification) selectedCell = itemCell
                     itemCell.right().row()
@@ -302,6 +315,7 @@ class NotificationsScroll(
             }
 
             fillNotificationCategoryTable()
+            allItems.addAll(items)
             notificationsTable.add(notificationCategoryTable).right().row()
 
             header?.onClick {
@@ -309,17 +323,23 @@ class NotificationsScroll(
                     notificationCategoryTable.clear()
                     notificationCategoryTable.pack()
                 } else {
+                    items.clear()
                     fillNotificationCategoryTable()
+                    if (Hud3D.isActive) for (item in items) item.setBoxWidth(rowWidth3D)
                     notificationCategoryTable.pack()
                 }
             }
         }
 
-        // I think average looks better than max or non-equalized
-        // (Note: if itemWidths ever were empty, average would return Double.NaN!)
-        val newHeaderWidth = itemWidths.average().toFloat()
-        for (header in categoryHeaders) {
-            header.increaseWidthTo(newHeaderWidth)
+        if (Hud3D.isActive) {
+            rowWidth3D = itemWidths.max()
+            for (item in allItems) item.setBoxWidth(rowWidth3D)
+            for (header in categoryHeaders) header.setWidth3D(rowWidth3D)
+        } else {
+            // I think average looks better than max or non-equalized
+            // (Note: if itemWidths ever were empty, average would return Double.NaN!)
+            val newHeaderWidth = itemWidths.average().toFloat()
+            for (header in categoryHeaders) header.increaseWidthTo(newHeaderWidth)
         }
 
         bottomSpacerCell = notificationsTable.add()
@@ -333,18 +353,39 @@ class NotificationsScroll(
         category: NotificationCategory,
         backgroundDrawable: NinePatchDrawable
     ) : Table() {
-        private val leftLineCell: Cell<Image>
-        private val rightLineCell: Cell<Image>
-        private val captionWidth: Float
+        private lateinit var leftLineCell: Cell<Image>
+        private lateinit var rightLineCell: Cell<Image>
+        private var captionWidth = 0f
+        private var captionCell3D: Cell<*>? = null
 
         init {
             touchable = Touchable.enabled // stop clicks going through to map
+            if (Hud3D.isActive) captionCell3D = addCaption3D(category)
+            else addCaptionWithLines(category, backgroundDrawable)
+        }
+
+        private fun addCaption3D(category: NotificationCategory): Cell<*> {
+            // Some have the same name as a statistic, which would add its icon
+            val text = category.name.tr(hideIcons = true).filter { it !in Stat.fontChars }
+            fun getLabel(color: Color) = "".toLabel(color, headerFontSize3D).apply { setText(text) }
+            // Legible on any landscape, without a box around it
+            val caption = Stack()
+            for ((x, y) in captionOutline3D) caption.add(Container(getLabel(captionOutlineColor3D))
+                .padLeft(outlineWidth3D + x).padRight(outlineWidth3D - x).padBottom(outlineWidth3D + y).padTop(outlineWidth3D - y))
+            caption.add(Container(getLabel(Hud3D.brightGold)).pad(outlineWidth3D))
+            return add(Table().apply { add(caption).left().expandX() }).pad(categoryTopPad, listItemPad, listItemPad, rightPadToScreenEdge)
+        }
+
+        /** Lines the caption up with the notifications below */
+        fun setWidth3D(width: Float) { captionCell3D?.width(width) }
+
+        private fun addCaptionWithLines(category: NotificationCategory, backgroundDrawable: NinePatchDrawable) {
             add().padTop(categoryTopPad).colspan(3).row()
             leftLineCell = add(getLine())
                 .minHeight(2f).width(minCategoryLineWidth)
             add(Table().apply {
                 background = backgroundDrawable
-                val label = ColorMarkupLabel(category.name, if (Hud3D.isActive) Hud3D.gold else textColor, fontSize = fontSize)
+                val label = ColorMarkupLabel(category.name, textColor, fontSize = fontSize)
                 add(label)
                 captionWidth = prefWidth  // of this wrapper including background rims
                 captionWidth
@@ -358,7 +399,7 @@ class NotificationsScroll(
                 .padRight(rightPad)
         }
 
-        private fun getLine() = if (Hud3D.isActive) ImageGetter.getDot(Hud3D.gold.cpy().apply { a = 0.6f }) else ImageGetter.getWhiteDot()
+        private fun getLine() = ImageGetter.getWhiteDot()
 
         /** Equalizes width by adjusting length of the decoration lines.
          *  Does nothing if that would leave the lines shorter than [minCategoryLineWidth].
@@ -379,12 +420,16 @@ class NotificationsScroll(
         /** Returns width of the visible Notification including background padding but not
          *  including outer touchable area padding */
         val itemWidth: Float
+        private val boxCell: Cell<Table>
+
+        fun setBoxWidth(width: Float) { boxCell.width(width) }
 
         init {
             val isSelected = notification === highlightNotification  // Notification does not implement equality contract
             val isEnlarged = isSelected && enlargeHighlight
             val labelFontSize = if (isEnlarged) fontSize + fontSize / 2 else fontSize
-            val itemIconSize = if (isEnlarged) iconSize * 1.5f else iconSize
+            val normalIconSize = if (Hud3D.isActive) iconSize3D else iconSize
+            val itemIconSize = if (isEnlarged) normalIconSize * 1.5f else normalIconSize
             val topBottomPad = if (isEnlarged) selectedListItemPad else listItemPad
 
             val listItem = Table()
@@ -394,7 +439,7 @@ class NotificationsScroll(
 
             val maxLabelWidth = maxEntryWidth - (itemIconSize + 5f) * notification.icons.size - 10f
             val label = WrappableLabel(notification.text, maxLabelWidth, textColor, labelFontSize, hideIcons = true)
-            label.setAlignment(Align.center)
+            label.setAlignment(if (Hud3D.isActive) Align.left else Align.center)
             label.removeFontColorFromStatIcons()
             if (label.prefWidth > maxLabelWidth * scaleFactor) {  // can't explain why the comparison needs scaleFactor
                 label.wrap = true
@@ -403,13 +448,15 @@ class NotificationsScroll(
                 listItem.add(label).padRight(10f)
             }
 
-            notification.addNotificationIconsTo(listItem, worldScreen.gameInfo.ruleset, itemIconSize)
+            if (Hud3D.isActive) listItem.cells.first().left().expandX() // Icons are at the right edge then
+
+            notification.addNotificationIconsTo(listItem, worldScreen.gameInfo.ruleset, itemIconSize, onDarkBackground = Hud3D.isActive)
 
             itemWidth = listItem.prefWidth  // includes the background NinePatch's leftWidth+rightWidth
 
             // using a large click area with no gap in between each message item.
             // this avoids accidentally clicking in between the messages, resulting in a map click
-            add(listItem).pad(topBottomPad, listItemPad, topBottomPad, rightPadToScreenEdge)
+            boxCell = add(listItem).pad(topBottomPad, listItemPad, topBottomPad, rightPadToScreenEdge)
             touchable = Touchable.enabled
             onClick {
                 notification.execute(worldScreen)

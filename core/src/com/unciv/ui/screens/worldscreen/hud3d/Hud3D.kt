@@ -79,7 +79,7 @@ object Hud3D {
     }
 
     /** For separators within panels */
-    val line: Color = Color.valueOf("#a88b5570")
+    val line: Color = Color.valueOf("#7d91a570")
 
     /** Text colors meant for a darker background */
     internal fun soften(color: Color): Color = color.cpy().lerp(ivory, 0.35f)

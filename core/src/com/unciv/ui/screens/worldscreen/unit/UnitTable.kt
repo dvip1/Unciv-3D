@@ -1,5 +1,8 @@
 package com.unciv.ui.screens.worldscreen.unit
 
+import com.unciv.ui.components.extensions.getCloseButton
+import com.badlogic.gdx.scenes.scene2d.ui.Cell
+import com.badlogic.gdx.graphics.Color
 import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.unciv.view.isPreparingAirSweep
 import com.badlogic.gdx.Gdx
@@ -44,6 +47,8 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
     internal val promotionsTable = Table().apply { defaults().padRight(5f) }
     internal val descriptionTable = Table(BaseScreen.skin)
     internal val closeButton: Actor
+    /** Within the title row, unlike in 2D */
+    private var closeButtonCell3D: Cell<*>? = null
     internal val separator: Actor
 
     /**
@@ -106,10 +111,12 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
 
         promotionsTable.touchable = Touchable.enabled
 
-        closeButton = addRoundCloseButton(this) {
+        fun close() {
             selectUnit()
             worldScreen.shouldUpdate = true
         }
+        closeButton = if (Hud3D.isActive) getCloseButton(CLOSE_BUTTON_SIZE_3D, 12f, Color.CLEAR, action = ::close)
+            else addRoundCloseButton(this, ::close)
         closeButton.keyShortcuts.clear() // This is the only place we don't want the BACK keyshortcut getCloseButton assigns
 
         add(Table().apply {
@@ -121,6 +128,7 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
                 unitNameLabel.touchable = Touchable.enabled
                 add(unitIconNameGroup)
                 add(nextIdleUnitButton)
+                if (Hud3D.isActive) closeButtonCell3D = add(closeButton).padLeft(4f)
             }
             add(moveBetweenUnitsTable).fill().row()
 
@@ -188,13 +196,16 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
         resetUnitTable()
 
         presenter.updateWhenNeeded()
+        closeButtonCell3D?.width(if (closeButton.isVisible) CLOSE_BUTTON_SIZE_3D else 0f)
         
         pack()
-        closeButton.setPosition(
-            width - closeButton.width * 3 / 4,
-            height - closeButton.height * 3 / 4
-        )
-        closeButton.toFront()
+        if (!Hud3D.isActive) {
+            closeButton.setPosition(
+                width - closeButton.width * 3 / 4,
+                height - closeButton.height * 3 / 4
+            )
+            closeButton.toFront()
+        }
         bg.setSize(width - 3f, height - 3f)
         bg.center(this)
         shouldUpdate = false
@@ -278,6 +289,10 @@ class UnitTable(val worldScreen: WorldScreen) : Table() {
 
         if (selectedUnit != previouslySelectedUnit || selectedUnits.size != previousNumberOfSelectedUnits)
             shouldUpdate = true
+    }
+
+    private companion object {
+        const val CLOSE_BUTTON_SIZE_3D = 28f
     }
 
     interface Presenter {
