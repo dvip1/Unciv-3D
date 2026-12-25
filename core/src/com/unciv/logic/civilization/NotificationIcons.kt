@@ -1,5 +1,9 @@
 package com.unciv.logic.civilization
 
+import com.unciv.ui.components.extensions.surroundWithCircle
+import com.badlogic.gdx.scenes.scene2d.ui.Image
+import com.badlogic.gdx.scenes.scene2d.Actor
+import com.badlogic.gdx.graphics.Color
 import com.unciv.models.ruleset.Ruleset
 import com.unciv.ui.images.ImageGetter
 
@@ -56,5 +60,16 @@ object NotificationIcon {
             ImageGetter.getResourcePortrait(icon, iconSize)
         else ->
             ImageGetter.getImage(icon)
+    }
+
+    /** Like [getImage], but for the icons that are made for a light background it brings one along */
+    fun getImageForDarkBackground(icon: String, ruleset: Ruleset, iconSize: Float): Actor {
+        val image = getImage(icon, ruleset, iconSize)
+        // Those of statistics and portraits are colored discs already
+        if (image !is Image || icon.startsWith("StatIcons/")) return image
+        // The images of units are white, others are black
+        if (icon.startsWith("UnitIcons/")) image.color = ImageGetter.CHARCOAL
+        image.setSize(iconSize * 0.68f, iconSize * 0.68f)
+        return image.surroundWithCircle(iconSize, resizeActor = false, color = Color.valueOf("#ece5d3"))
     }
 }

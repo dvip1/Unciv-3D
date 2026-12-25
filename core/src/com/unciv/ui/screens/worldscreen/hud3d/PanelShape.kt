@@ -18,6 +18,8 @@ import kotlin.math.min
  *
  *  Not image files, as these would have to be packed into the atlases shared with all other platforms.
  *
+ *  Ordinary edges are steel. Gold is only for what is selected, under the pointer, or the one thing to do next.
+ *
  *  @param shadow Width of the shadow, which is drawn outside the bounds of the actor
  *  @param inner Color of a second, thinner line inside the edge
  */
@@ -28,23 +30,23 @@ internal enum class PanelShape(
     private val shadow: Float = 6f,
     inner: String? = null,
 ) {
-    Panel("#22344af2", "#111c2af5", "#a88b55ff", inner = "#ffffff14"),
+    Panel("#22344af2", "#111c2af5", "#5f7489ff", inner = "#ffffff14"),
     /** In front of other panels */
-    Popup("#22344aff", "#111c2aff", "#a88b55ff", shadow = 10f, inner = "#ffffff14"),
-    Note("#1f3045e0", "#152334e8", "#8f7a50c0", radius = 5f, edgeWidth = 1f, shadow = 4f),
-    Bar("#22344afa", "#131f2efa", "#a88b55ff"),
-    Inset("#0b131dff", "#131f2dff", "#6d6147ff", shadow = 0f),
-    CheckBox("#0b131dff", "#1a2836ff", "#9a8355ff", radius = 4f, shadow = 0f),
+    Popup("#22344aff", "#111c2aff", "#5f7489ff", shadow = 10f, inner = "#ffffff14"),
+    Note("#1f3045e0", "#152334e8", "#5f7489b0", radius = 5f, edgeWidth = 1f, shadow = 4f),
+    Bar("#22344afa", "#131f2efa", "#5f7489ff"),
+    Inset("#0b131dff", "#131f2dff", "#4c5d6eff", shadow = 0f),
+    CheckBox("#0b131dff", "#1a2836ff", "#7d91a5ff", radius = 4f, shadow = 0f),
     /** Of a section within a panel */
-    Header("#33506f80", "#22344a80", "#a88b5560", radius = 4f, edgeWidth = 1f, shadow = 0f),
-    Button("#33506fff", "#1c2f45ff", "#a88b55ff", shadow = 4f, inner = "#ffffff1c"),
+    Header("#33506f80", "#22344a80", "#7d91a560", radius = 4f, edgeWidth = 1f, shadow = 0f),
+    Button("#33506fff", "#1c2f45ff", "#5f7489ff", shadow = 4f, inner = "#ffffff1c"),
     ButtonHover("#44688fff", "#28435fff", "#f0d48cff", shadow = 4f, inner = "#ffffff28"),
     ButtonPressed("#1a2b3fff", "#243b55ff", "#f0d48cff", shadow = 2f),
     /** The one of several that is shown now */
     ButtonSelected("#6e5c34ff", "#463a20ff", "#f0d48cff", shadow = 3f, inner = "#ffffff1c"),
-    ButtonDisabled("#28323ddd", "#1b232cdd", "#5d5847ff", shadow = 2f),
-    ButtonPositive("#35714bff", "#1e4a30ff", "#a88b55ff", shadow = 4f, inner = "#ffffff1c"),
-    ButtonNegative("#8a3a32ff", "#5a211cff", "#a88b55ff", shadow = 4f, inner = "#ffffff1c"),
+    ButtonDisabled("#28323ddd", "#1b232cdd", "#46525eff", shadow = 2f),
+    ButtonPositive("#35714bff", "#1e4a30ff", "#5f7489ff", shadow = 4f, inner = "#ffffff1c"),
+    ButtonNegative("#8a3a32ff", "#5a211cff", "#5f7489ff", shadow = 4f, inner = "#ffffff1c"),
     ButtonNegativeHover("#a94a40ff", "#742c26ff", "#f0d48cff", shadow = 4f, inner = "#ffffff28"),
     /** For the one thing to do next */
     Prominent("#3f7396ff", "#1b3a56ff", "#e3c479ff", radius = 9f, edgeWidth = 2f, shadow = 8f, inner = "#f0d48c55"),

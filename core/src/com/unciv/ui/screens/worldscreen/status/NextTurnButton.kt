@@ -1,5 +1,7 @@
 package com.unciv.ui.screens.worldscreen.status
 
+import com.unciv.ui.components.extensions.setFontSize
+import com.badlogic.gdx.graphics.Color
 import com.unciv.GUI
 import com.unciv.ui.components.extensions.enableUnless
 import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
@@ -35,6 +37,8 @@ class NextTurnButton(
         if (Hud3D.isActive) {
             style = Hud3D.getNextTurnButtonStyle()
             pad(10f, 18f, 10f, 18f)
+            unitsDueLabel.setFontSize(16)
+            unitsDueLabel.color = Hud3D.ivory
         }
         onActivation { nextTurnAction.action(worldScreen) }
         addContextMenu { NextTurnMenu(stage, this, worldScreen) }
@@ -80,7 +84,12 @@ class NextTurnButton(
 
     internal fun updateButton(nextTurnAction: NextTurnAction) {
         label.setText(nextTurnAction.getText(worldScreen).tr())
-        val color = if (Hud3D.isActive) Hud3D.soften(nextTurnAction.color) else nextTurnAction.color
+        val color = when {
+            !Hud3D.isActive -> nextTurnAction.color
+            // Gray would look as if it was disabled
+            nextTurnAction.color == Color.LIGHT_GRAY -> Hud3D.ivory
+            else -> Hud3D.soften(nextTurnAction.color)
+        }
         label.color = color
         if (nextTurnAction.icon != null && ImageGetter.imageExists(nextTurnAction.icon!!))
             iconCell.setActor(ImageGetter.getImage(nextTurnAction.icon).apply {

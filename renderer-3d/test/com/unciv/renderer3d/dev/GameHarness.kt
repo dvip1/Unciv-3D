@@ -22,6 +22,7 @@ import com.unciv.logic.battle.Battle
 import com.unciv.logic.battle.MapUnitCombatant
 import com.unciv.logic.battle.TargetHelper
 import com.unciv.logic.civilization.NotificationCategory
+import com.unciv.logic.civilization.NotificationIcon
 import com.unciv.logic.civilization.PlayerType
 import com.unciv.logic.map.MapShape
 import com.unciv.logic.map.MapSize
@@ -461,6 +462,9 @@ object GameHarness {
             val warrior = onGL {
                 for ((index, text) in notifications.withIndex())
                     world.viewingCiv.addNotification(text, if (index == 1) NotificationCategory.War else NotificationCategory.General, "OtherIcons/Notifications")
+                world.viewingCiv.addNotification("[Monument] has been built in [Rome]", NotificationCategory.Production, "BuildingIcons/Monument", NotificationIcon.Construction)
+                world.viewingCiv.addNotification("We have encountered [Greece]!", NotificationCategory.Diplomacy, NotificationIcon.Diplomacy, "Greece")
+                world.viewingCiv.addNotification("An enemy [Archer] has attacked our [Warrior]", NotificationCategory.War, "Archer", NotificationIcon.War, "UnitIcons/Warrior")
                 world.viewingCiv.units.getCivUnits().first { it.isMilitary() }
             }
             onGL { map.setCenterPosition(warrior.getTile().position, immediately = true, selectUnit = false); world.bottomUnitTable.selectUnit(); world.shouldUpdate = true }
@@ -509,6 +513,15 @@ object GameHarness {
         check("minimap back to normal", onGL { world.minimapWrapper.height } == before)
         click(action.x, action.y)
         check("unit fortified by its button", onGL { world.viewingCiv.units.getCivUnits().any { it.isFortified() } })
+        onGL { world.bottomUnitTable.selectUnit(world.selectedGameView.getMapUnitView(world.viewingCiv.units.getCivUnits().first())); world.shouldUpdate = true }
+        Thread.sleep(300)
+        val tile = onGL { world.viewingCiv.units.getCivUnits().first().getTile() }
+        val tilePosition = onGL { screenPosition(tile).cpy() }
+        click(world.bottomUnitTable.closeButton)
+        Thread.sleep(500)
+        check("unit deselected by the close button", onGL { world.bottomUnitTable.selectedUnit == null })
+        check("map stays where it was", onGL { screenPosition(tile).dst(tilePosition) } < 1f)
+        capture("unit-closed")
         click(world.nextTurnButton)
         waitFor("screen of the next turn button", 10) { UncivGame.Current.screen !is WorldScreen }
         onGL { UncivGame.Current.popScreen() }

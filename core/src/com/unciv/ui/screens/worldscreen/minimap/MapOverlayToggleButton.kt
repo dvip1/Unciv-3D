@@ -1,5 +1,7 @@
 package com.unciv.ui.screens.worldscreen.minimap
 
+import com.unciv.ui.screens.worldscreen.hud3d.PanelShape
+import com.unciv.ui.screens.worldscreen.hud3d.GlyphIcons
 import com.unciv.ui.screens.worldscreen.hud3d.Hud3D
 import com.badlogic.gdx.scenes.scene2d.ui.Image
 import com.unciv.GUI
@@ -29,9 +31,17 @@ class MapOverlayToggleButton(
     },
     resizeActor = false
 ) {
+    /** Replaces the circles with a button like all others */
+    private val background3D = if (Hud3D.isActive) Image() else null
+
     init {
         circle.color = ImageGetter.CHARCOAL
-        if (Hud3D.isActive) actor.setColor(1f, 0.58f, 1f, 1f) // From green to teal
+        if (background3D != null) {
+            circle.isVisible = false
+            background3D.setSize(width, height)
+            addActorAt(0, background3D)
+            actor.drawable = GlyphIcons.get(iconPath)
+        }
         onClick(::toggle)
     }
 
@@ -44,7 +54,13 @@ class MapOverlayToggleButton(
 
     /** Update. Called via [WorldScreen.shouldUpdate] on toggle. */
     fun update() {
-        actor.color.a = if (getter()) 1f else 0.5f
-        if (Hud3D.isActive) circle.color = if (getter()) Hud3D.brightGold else ImageGetter.CHARCOAL
+        val isOn = getter()
+        if (background3D == null) {
+            actor.color.a = if (isOn) 1f else 0.5f
+            return
+        }
+        background3D.drawable = (if (isOn) PanelShape.ButtonSelected else PanelShape.Button).create()
+        actor.color = Hud3D.ivory
+        actor.color.a = if (isOn) 1f else 0.6f
     }
 }

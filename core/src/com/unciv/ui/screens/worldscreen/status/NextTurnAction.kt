@@ -1,5 +1,6 @@
 package com.unciv.ui.screens.worldscreen.status
 
+import com.unciv.UncivGame
 import com.unciv.view.isMoving
 import com.unciv.view.isExploring
 import com.unciv.view.currentConstructionName
@@ -239,10 +240,19 @@ enum class NextTurnAction(protected val text: String, val color: Color) {
         */
         private fun getIdleUnitsText(worldScreen: WorldScreen): String? {
             val count = worldScreen.selectedGameView.civView.dueUnitsCount()
-            if (count > 0) {
-                return "[$count] units idle"
+            return when {
+                count <= 0 -> null
+                count == 1 && isTranslated(oneUnitIdle) -> oneUnitIdle
+                else -> "[$count] units idle"
             }
-            return null
+        }
+
+        private const val oneUnitIdle = "1 unit idle"
+
+        /** Until somebody translated it, the plural is better than English */
+        private fun isTranslated(text: String): Boolean {
+            val language = UncivGame.Current.settings.language
+            return language == Constants.english || UncivGame.Current.translations[text]?.containsKey(language) == true
         }
     }
 }
