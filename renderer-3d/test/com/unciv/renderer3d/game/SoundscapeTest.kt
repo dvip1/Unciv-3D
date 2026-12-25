@@ -63,10 +63,17 @@ class SoundscapeTest {
     @Test
     fun `all sounds exist`() {
         val names = listOf(Soundscape.WIND, Soundscape.FOREST, Soundscape.JUNGLE, Soundscape.SEA, Soundscape.RIVER, Soundscape.TOWN,
-            Soundscape.INDUSTRY, Soundscape.TRAFFIC, "impactArrows", "impactBlast", "impactSplash", "impactFall", "select") +
+            Soundscape.INDUSTRY, Soundscape.TRAFFIC, "impactArrows", "impactBlast", "impactSplash", "impactFall") +
             UnitModel.values().map { it.movementSound }
         val folder = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "android/assets/sounds") }.first { it.isDirectory }
-        for (name in names) assertTrue(name, File(folder, "$name.ogg").isFile)
+        for (name in names) {
+            val takes = Soundscape.TAKES[name]?.let { count -> (1..count).map { "$name$it" } } ?: listOf(name)
+            for (take in takes) assertTrue(take, File(folder, "$take.ogg").isFile)
+            if (takes.size > 1) for (last in takes) repeat(20) {
+                val next = Soundscape.chooseTake(name, last)
+                assertTrue(next in takes && next != last)
+            }
+        }
     }
 
     private class FakeMusic {

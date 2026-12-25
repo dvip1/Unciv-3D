@@ -141,7 +141,14 @@ class GameMapRenderer3D : WorldMapRenderer3D {
         else -> UnitModel.similarTo(unit.getBaseUnit())
     }?.name
 
-    override fun getMovementSound(unit: ForeignMapUnitView) = getUnitModel(unit, false)?.let { UncivSound(UnitModel.valueOf(it).movementSound) }
+    override fun getMovementSound(unit: ForeignMapUnitView) = getUnitModel(unit, false)?.let { chooseSound(UnitModel.valueOf(it).movementSound) }
+
+    private var lastTake = ""
+
+    private fun chooseSound(name: String): UncivSound {
+        lastTake = Soundscape.chooseTake(name, lastTake)
+        return UncivSound(lastTake)
+    }
 
     override fun getImpactSound(attacker: CombatantView, defender: CombatantView): UncivSound? {
         if (attacker !is MapUnitCombatantView) return null
@@ -152,7 +159,7 @@ class GameMapRenderer3D : WorldMapRenderer3D {
             defender.isDefeated() && !defender.isCity() && defender.getTile().isLand -> "impactFall"
             else -> return null
         }
-        return UncivSound(name)
+        return chooseSound(name)
     }
 
     /** While positive, the frames for which units stay as they are, because the results of an attack are not to be seen yet */

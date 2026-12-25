@@ -21,6 +21,15 @@ object Soundscape {
     const val INDUSTRY = "ambienceIndustry"
     const val TRAFFIC = "ambienceTraffic"
 
+    /** Sounds with several recordings, to choose from at random */
+    val TAKES = mapOf("moveMarch" to 3, "moveHorses" to 3, "moveWheels" to 3, "moveSail" to 2, "moveOars" to 2, "impactBlast" to 3)
+
+    /** @param last What was played before, which is not chosen again */
+    fun chooseTake(name: String, last: String? = null): String {
+        val takes = TAKES[name] ?: return name
+        return (1..takes).map { "$name$it" }.filter { it != last }.random()
+    }
+
     /** @param x,y What the camera looks at
      *  @param zoom 0 = close-up, 1 = strategic overview
      *  @return Loudness by name of the loop

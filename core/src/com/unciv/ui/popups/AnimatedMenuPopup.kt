@@ -142,7 +142,7 @@ open class AnimatedMenuPopup private constructor (stage: Stage) : Popup(stage, S
     object Helpers {
         fun addIndicator(actor: Group, indicatorMinSizeRelative: Float) {
             val setting = UncivGame.Current.settings.showLongPressIndicators
-            if (setting == LongPressIndicatorSetting.Off) return
+            if (setting != LongPressIndicatorSetting.Debug && !setting.toBoolean()) return
             if (setting == LongPressIndicatorSetting.Debug || Gdx.app.type == Application.ApplicationType.Android)
                 addIndicatorAndroid(actor, indicatorMinSizeRelative)
             else addIndicatorDesktop(actor, indicatorMinSizeRelative)

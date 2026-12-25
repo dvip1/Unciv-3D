@@ -71,9 +71,9 @@ class GameSettings {
 
     enum class LongPressIndicatorSetting {
         Default, Off, On, Debug; // Debug only offered on Debug page of Options
-        /** Android defaults to off - Desktop defaults to on.
+        /** Defaults to off, unlike in the original Unciv: on desktop the icon looks like a broken mouse pointer.
          * Manually setting it once turns it into "On" or "Off" properly */
-        fun toBoolean() = this == On || Gdx.app.type == ApplicationType.Desktop && this == Default
+        fun toBoolean() = this == On
         companion object {
             fun of(bool: Boolean) = if (bool) On else Off
         }

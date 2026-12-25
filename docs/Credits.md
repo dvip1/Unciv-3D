@@ -909,19 +909,16 @@ All made by `renderer-3d/assets-src/make_sounds.py` from recordings dedicated to
 - [urbanmarket2](https://freesound.org/people/kayaker25/sounds/849935/) by kayaker25 for ambienceTown
 - [Industrial ambience](https://freesound.org/people/Lewente/sounds/393398/) by Lewente for ambienceIndustry
 - [Downtown LA, Little Tokyo, late night semi distant traffic.wav](https://freesound.org/people/janbezouska/sounds/330427/) by janbezouska for ambienceTraffic
-- [Footsteps_Boots_Gritty_Ground_(Gravel).wav](https://freesound.org/people/Nox_Sound/sounds/530589/) by Nox_Sound for moveMarch
-- [sfx-horse-steps-1.wav](https://freesound.org/people/davilca/sounds/159498/) by davilca for moveHorses
+- [R16-15-Army Marching.wav](https://freesound.org/people/craigsmith/sounds/480656/) by craigsmith for moveMarch
+- [R13-66-Large Group of Horses.wav](https://freesound.org/people/craigsmith/sounds/479737/) by craigsmith for moveHorses
 - [G52-05-Ox Cart.wav](https://freesound.org/people/craigsmith/sounds/437078/) by craigsmith for moveWheels
 - [Driving Tank Engine.flac](https://freesound.org/people/qubodup/sounds/187676/) by qubodup for moveEngine
 - [Helicopter good overhead pass 77mel 190918.flac](https://freesound.org/people/TRP/sounds/573942/) by TRP for moveHelicopter
-- [Sailing boat, bow wave (close perspective)](https://freesound.org/people/Pfannkuchn/sounds/360631/) by Pfannkuchn for moveSail, moveOars, moveSteamer
-- [R28-03-Large Wood Ship Creaking.wav](https://freesound.org/people/craigsmith/sounds/483355/) by craigsmith for moveSail
+- [Sailing boat, bow wave (close perspective)](https://freesound.org/people/Pfannkuchn/sounds/360631/) by Pfannkuchn for moveSail
 - [Paddles rowing on a calm water stream](https://freesound.org/people/brunoboselli/sounds/249707/) by brunoboselli for moveOars
 - [Running ship steam engine](https://freesound.org/people/derplayer/sounds/587171/) by derplayer for moveSteamer
-- [ARROW_WOOD_IMPACT_SINGLE_ARCHERY_01](https://freesound.org/people/JoeDinesSound/sounds/534956/) by JoeDinesSound for impactArrows, select
-- [Arrow Impact](https://freesound.org/people/Twisted_Euphoria/sounds/205938/) by Twisted_Euphoria for impactArrows
-- [Distant Explosion](https://freesound.org/people/Mr_KeybOred/sounds/372086/) by Mr_KeybOred for impactBlast
-- [Rocks.wav](https://freesound.org/people/adamgryu/sounds/336023/) by adamgryu for impactBlast
+- [ARROW_WOOD_IMPACT_SINGLE_ARCHERY_01](https://freesound.org/people/JoeDinesSound/sounds/534956/) by JoeDinesSound for impactArrows
+- [R30-07-Big Explosions Some Debris.wav](https://freesound.org/people/craigsmith/sounds/483295/) by craigsmith for impactBlast
 - [Big Water Splash](https://freesound.org/people/qubodup/sounds/442773/) by qubodup for impactSplash
 - [BODY FALL - V HVY - DIRT](https://freesound.org/people/leonelmail/sounds/504626/) by leonelmail for impactFall
 

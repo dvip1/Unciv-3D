@@ -142,7 +142,7 @@ class WorldMapHolder(
                     return
                 }
                 if (child is WorldTileGroup) {
-                    Concurrency.runOnGLThread("Sound") { SoundPlayer.play(if (projection3D != null) UncivSound("select") else UncivSound.Click) }
+                    Concurrency.runOnGLThread("Sound") { SoundPlayer.play(UncivSound.Click) }
 
                     if (button == 0) onTileClicked(child.tileView) // Regular click
                     else if (button == 1) { // Right button click = move unit to tile
