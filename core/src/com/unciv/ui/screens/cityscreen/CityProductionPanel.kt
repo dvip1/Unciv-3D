@@ -161,8 +161,11 @@ internal class CityProductionPanel(private val cityScreen: CityScreen) : Table()
             touchable = Touchable.enabled
             pad(3f, 4f, 3f, 4f)
             val isCurrent = index == 0
-            if (canChange && queue.size > 1) add(getGrip()).padRight(6f)
-            add(ImageGetter.getConstructionPortrait(constructionName, if (isCurrent) 40f else 24f)).padRight(8f)
+            val grip = if (canChange && queue.size > 1) getGrip() else null
+            val portraitSize = if (isCurrent) 40f else 24f
+            val removeButton = if (canChange) getRemoveButton() else null
+            if (grip != null) add(grip).padRight(6f)
+            add(ImageGetter.getConstructionPortrait(constructionName, portraitSize)).padRight(8f)
             val text = Table()
             text.add(constructionName.toLabel(Hud3D.ivory, if (isCurrent) TITLE_SIZE else NAME_SIZE, hideIcons = true).apply { setEllipsis(true) }).growX().minWidth(0f).left()
             text.add(getTurns(queue).toLabel(Hud3D.ivory, NAME_SIZE)).right()
@@ -170,11 +173,15 @@ internal class CityProductionPanel(private val cityScreen: CityScreen) : Table()
                 val done = constructions.getWorkDone(constructionName)
                 val cost = cityView.getConstructionProductionCost(construction)
                 text.row()
-                text.add(getBar(CONTENT_WIDTH - 110f, 7f, done / cost.coerceAtLeast(1).toFloat(), Hud3D.gold)).left().padTop(3f)
-                text.add("$done/$cost".toLabel(MUTED, SMALL_SIZE)).right().padTop(2f)
+                val progress = "$done/$cost".toLabel(MUTED, SMALL_SIZE)
+                // Bars can't shrink, so this takes what all the others leave
+                val barWidth = CONTENT_WIDTH - padLeft - padRight - portraitSize - 8f - progress.prefWidth - 8f -
+                    (if (grip == null) 0f else grip.prefWidth + 6f) - (if (removeButton == null) 0f else removeButton.prefWidth + 6f)
+                text.add(getBar(barWidth, 7f, done / cost.coerceAtLeast(1).toFloat(), Hud3D.gold)).left().padTop(3f)
+                text.add(progress).right().padTop(2f)
             }
             add(text).growX()
-            if (canChange) add(getRemoveButton()).padLeft(6f)
+            if (removeButton != null) add(removeButton).padLeft(6f)
 
             val isSelected = index == selectedQueueEntry
             background = if (isSelected) SELECTED() else EMPTY()
