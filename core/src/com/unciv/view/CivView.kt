@@ -77,7 +77,8 @@ class CivView(civ: Civilization,
     @Readonly fun isPlannedToBeResearched(techName: String): Boolean = techName in civ.tech.techsToResearch
     /** `true` if [tryResearch] would do something */
     @Readonly fun canResearch(techName: String): Boolean = getPathToTech(techName).isNotEmpty()
-    @Readonly private fun getPathToTech(techName: String): List<String> {
+    /** [techName] with everything it still needs, empty if it can't be researched */
+    @Readonly fun getPathToTech(techName: String): List<String> {
         val tech = civ.gameInfo.ruleset.technologies[techName] ?: return emptyList()
         return civ.tech.getRequiredTechsToDestination(tech).map { it.name }
     }

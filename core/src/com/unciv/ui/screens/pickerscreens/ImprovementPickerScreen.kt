@@ -44,6 +44,36 @@ class ImprovementPickerScreen(
     companion object {
         /** Return true if we can report improvements associated with the [problems] (or there are no problems for it at all). */
         fun canReport(problems: Collection<ImprovementBuildingProblem>) = problems.all { it.reportable }
+
+        /** The key to build [improvement], `null` if it has none or if a more advanced one that can be built has the same */
+        fun getShortcutKey(improvement: TileImprovement, tile: TileView, unit: MapUnitView): Char? {
+            val shortcutKey = improvement.shortcutKey ?: return null
+            val ruleset = tile.getRuleset()
+            fun getRequiredTechColumn(improvement: TileImprovement) =
+                ruleset.technologies[improvement.techRequired]?.column?.columnNumber ?: -1
+            val techLevel = getRequiredTechColumn(improvement)
+            val isSuperseded = ruleset.tileImprovements.values.asSequence()
+                // *other* improvements with same shortcutKey
+                .filter { it.shortcutKey == shortcutKey && it != improvement }
+                // civ can build it (checks tech researched)
+                .filter { tile.getImprovementBuildingProblems(it, unit).isEmpty() }
+                // is technologically more advanced, or same tech with alphabetically earlier name (tie-breaking
+                // prevents two improvements at the same tech level both registering the same shortcut key,
+                // which would trigger accept() twice and cause a spurious "exit game?" dialog)
+                .any { getRequiredTechColumn(it) > techLevel
+                       || (getRequiredTechColumn(it) == techLevel && it.name < improvement.name) }
+            return if (isSuperseded) null else shortcutKey
+        }
+
+        /** Whether [improvement] would increase the yield of [tile], but no city is close enough to work it.
+         *  @param stats what it would change */
+        fun isOutOfWorkRange(improvement: TileImprovement, tile: TileView, stats: Stats) =
+            tile.owningCity() != null
+                && !improvement.isRoad()
+                && stats.max() > 0f
+                && !improvement.name.startsWith(Constants.remove)
+                && !tile.getExploredTilesInDistance(tile.getRuleset().modOptions.constants.cityWorkRange)
+                    .any { it.isCityCenter() && it.getCity()?.isOwnedByViewer() == true }
     }
 
     private var selectedImprovement: TileImprovement? = null
@@ -56,9 +86,6 @@ class ImprovementPickerScreen(
     private val lastTerrainName = tile.getAllTerrains().last().name
     private val canRemoveLastTerrain = Constants.remove + lastTerrainName in ruleset.tileImprovements
     private val maxErasForward = ruleset.modOptions.constants.maxImprovementTechErasForward.takeUnless { it < 0 } ?: Int.MAX_VALUE
-
-    private fun getRequiredTechColumn(improvement: TileImprovement) =
-        ruleset.technologies[improvement.techRequired]?.column?.columnNumber ?: -1
 
     private fun accept(improvement: TileImprovement?, secondImprovement: TileImprovement? = null) {
         if (improvement == null || tileMarkedForCreatesOneImprovement) return
@@ -133,22 +160,7 @@ class ImprovementPickerScreen(
     private fun Table.addImprovementRow(improvement: TileImprovement, problemReport: ProblemReport) {
         val image = ImageGetter.getImprovementPortrait(improvement.name, 30f)
 
-        // allow multiple key mappings to technologically supersede each other
-        var shortcutKey = improvement.shortcutKey
-        if (shortcutKey != null) {
-            val techLevel = getRequiredTechColumn(improvement)
-            val isSuperseded = ruleset.tileImprovements.values.asSequence()
-                // *other* improvements with same shortcutKey
-                .filter { it.shortcutKey == improvement.shortcutKey && it != improvement }
-                // civ can build it (checks tech researched)
-                .filter { tile.getImprovementBuildingProblems(it, unit).isEmpty() }
-                // is technologically more advanced, or same tech with alphabetically earlier name (tie-breaking
-                // prevents two improvements at the same tech level both registering the same shortcut key,
-                // which would trigger accept() twice and cause a spurious "exit game?" dialog)
-                .any { getRequiredTechColumn(it) > techLevel
-                       || (getRequiredTechColumn(it) == techLevel && it.name < improvement.name) }
-            if (isSuperseded) shortcutKey = null
-        }
+        var shortcutKey = getShortcutKey(improvement, tile, unit)
 
         var labelText = improvement.name.tr(true)
         val turnsToBuild = if (tile.improvementInProgress == improvement.name) tile.turnsToImprovement
@@ -171,16 +183,7 @@ class ImprovementPickerScreen(
         // Add per-turn maintenance costs as negative stats.
         stats.add(tile.getImprovementMaintenance(improvement, currentPlayerCiv))
 
-        //Warn when the current improvement will increase a stat for the tile,
-        // but the tile is outside of the range (> 3 tiles from any city center) that can be
-        // worked by a city's population
-        if (tile.owningCity() != null
-            && !improvement.isRoad()
-            && stats.max() > 0f
-            && !improvement.name.startsWith(Constants.remove)
-            && !tile.getExploredTilesInDistance(ruleset.modOptions.constants.cityWorkRange)
-                .any { it.isCityCenter() && it.getCity()?.isOwnedByViewer() == true }
-        )
+        if (isOutOfWorkRange(improvement, tile, stats))
             labelText += "\n" + "Not in city work range".tr()
 
         val statsTable = getStatsTable(stats)

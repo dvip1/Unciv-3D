@@ -14,11 +14,16 @@ import com.unciv.models.ruleset.unique.UniqueType
 import com.unciv.models.stats.Stats
 import com.unciv.models.translations.tr
 import com.unciv.ui.components.SmallButtonStyle
+import com.unciv.ui.components.UncivTooltip.Companion.addTooltip
 import com.unciv.ui.components.extensions.addSeparator
 import com.unciv.ui.components.extensions.setFontSize
 import com.unciv.ui.components.extensions.toLabel
 import com.unciv.ui.components.extensions.toTextButton
 import com.unciv.ui.components.fonts.Fonts
+import com.unciv.ui.components.input.KeyCharAndCode
+import com.unciv.ui.components.input.KeyShortcutDispatcher
+import com.unciv.ui.components.input.KeyboardBinding
+import com.unciv.ui.components.input.keyShortcuts
 import com.unciv.ui.components.input.onActivation
 import com.unciv.ui.components.input.onClick
 import com.unciv.ui.images.ImageGetter
@@ -119,6 +124,14 @@ class ImprovementDrawer(
             candidates.add(improvement to report)
         }
 
+        // Whatever needs several more technologies doesn't matter now, the full picker has it all
+        fun isFarAway(report: DrawerProblemReport): Boolean {
+            val tech = report.researchableTech?.name ?: return false
+            return !civ.isPlannedToBeResearched(tech) && civ.getPathToTech(tech).size > 1
+        }
+        if (candidates.any { !isFarAway(it.second) })
+            candidates.removeAll { isFarAway(it.second) }
+
         // Order: directly buildable first, then one-click clear-and-build, then researchable/blocked
         candidates.sortBy { (_, report) ->
             when {
@@ -167,14 +180,29 @@ class ImprovementDrawer(
         }
         infoTable.add(subLine).left().row()
 
-        if (report.isQueueable()) {
-            infoTable.add("${Constants.remove}[${lastTerrainName}] first".toLabel(MenuFrame.secondaryText, 12)).left().row()
-        } else if (!report.isEmpty()) {
-            val hint = report.reasons.joinToString(", ") { it.tr() }
-            infoTable.add(plainLabel(hint, MenuFrame.secondaryText, 12).apply {
+        fun addHint(alreadyTranslated: String) {
+            infoTable.add(plainLabel(alreadyTranslated, MenuFrame.secondaryText, 12).apply {
                 wrap = true
                 setAlignment(Align.left)
             }).growX().left().row()
+        }
+        val currentImprovement = tile.improvement
+        if (currentImprovement != null && !improvement.isRoad() && !improvement.name.startsWith(Constants.remove)
+                && improvement.name != Constants.cancelImprovementOrder)
+            addHint("Replaces [$currentImprovement]".tr())
+        if (ImprovementPickerScreen.isOutOfWorkRange(improvement, tile, diffStats))
+            addHint("Not in city work range".tr())
+
+        val researchableTech = report.researchableTech
+        val offersResearch = researchableTech != null && worldScreen.canChangeState && !tile.isMarkedForCreatesOneImprovement()
+            && (civ.isPlannedToBeResearched(researchableTech.name) || civ.canResearch(researchableTech.name))
+
+        if (report.isQueueable()) {
+            infoTable.add("${Constants.remove}[${lastTerrainName}] first".toLabel(MenuFrame.secondaryText, 12)).left().row()
+        } else if (!report.isEmpty()) {
+            // The button below says so already
+            val reasons = if (offersResearch) report.reasons - "Research [${researchableTech!!.name}] first" else report.reasons
+            if (reasons.isNotEmpty()) addHint(reasons.joinToString(", ") { it.tr() })
         }
 
         // Action bar placed neatly inside the info column so narrow 1000x600 drawers never clip right-hand buttons
@@ -189,6 +217,12 @@ class ImprovementDrawer(
             report.isEmpty() && canAct -> {
                 val buildBtn = "Pick now!".toTextButton(SmallButtonStyle()).apply {
                     onActivation { accept(improvement) }
+                    val shortcutKey = ImprovementPickerScreen.getShortcutKey(improvement, tile, unit)
+                    if (shortcutKey != null) {
+                        // Before the unit's own actions, or "M" would automate the worker instead of building a mine
+                        keyShortcuts.add(KeyShortcutDispatcher.KeyShortcut(KeyboardBinding.None, KeyCharAndCode(shortcutKey), priority = 2))
+                        addTooltip(KeyCharAndCode(shortcutKey))
+                    }
                 }
                 actionBar.add(buildBtn).left()
             }
